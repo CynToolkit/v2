@@ -29,6 +29,7 @@ import {
   ReleasePersistence,
 } from "@pipelab/core-node/desktop";
 import { PostHog } from "posthog-node";
+import { createCrashReporter } from "./main/crash-reporter";
 import { parseArgs } from "node:util";
 import { readWorkflowEnvironmentForWorkflow } from "./main/workflow-environment";
 
@@ -56,20 +57,21 @@ if (isProduction) {
   });
 }
 
+const crashReporter = createCrashReporter({
+  client: posthog,
+  distinctId: "desktop-main-process",
+  version: app.getVersion(),
+});
+
+// The main process keeps running after an uncaught exception; only report it, and wait
+// briefly so the event is actually sent.
 process.on("uncaughtException", (error) => {
   console.error("Uncaught Exception in Main Process:", error);
-  if (posthog) {
-    posthog.capture({
-      distinctId: "desktop-main-process",
-      event: "uncaught_exception",
-      properties: {
-        message: error.message,
-        stack: error.stack,
-        platform: process.platform,
-        version: app.getVersion(),
-      },
-    });
-  }
+  void crashReporter.report("uncaught_exception", error);
+});
+process.on("unhandledRejection", (reason) => {
+  console.error("Unhandled Rejection in Main Process:", reason);
+  void crashReporter.report("unhandled_rejection", reason);
 });
 
 const getEnv = () => {
@@ -709,6 +711,7 @@ app.on("before-quit", (event) => {
   if (installingUpdate) return;
   event.preventDefault();
   void stopServerOnce()
+    .then(() => crashReporter.shutdown())
     .then(() => app.exit(0))
     .catch(handleShutdownFailure);
 });
