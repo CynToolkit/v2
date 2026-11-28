@@ -131,7 +131,7 @@ The workflow passes
 `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_PROJECT_ID`, and `POSTHOG_API_KEY` into the
 bundle build. Desktop packaging starts after successful CLI publication.
 
-Production builds on `main` read `SUPABASE_PUBLISHABLE_KEY` from Doppler and GitHub Actions secrets; `develop` and PR preview builds omit production Supabase values. Do not put service-role or secret keys in browser build variables.
+Production builds on `main` read `SUPABASE_PUBLISHABLE_KEY` from GitHub Actions secrets; `develop` and PR preview builds omit production Supabase values. Do not put service-role or secret keys in browser build variables.
 
 Desktop automatic update selection uses the v2 repository and filters releases
 to the installed app major and channel. Stable builds select final releases.

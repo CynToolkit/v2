@@ -68,11 +68,10 @@ this ordinary-property control.
 
 A portable Release Workflow JSON file can run without a saved workflow index or a local Connection registry. Keep the workflow file and its referenced source files available in the runner workspace; relative provider file and directory settings resolve from the workflow file's folder.
 
-Pass provider Connection fields for the current run with repeatable `--connection alias.field=VALUE` options. Use `env:NAME` for secrets from the CLI process environment. Doppler can provide that environment directly:
+Pass provider Connection fields for the current run with repeatable `--connection alias.field=VALUE` options. Use `env:NAME` for secrets from the CLI process environment.
 
 ```sh
-doppler run --project pipelab --config dev_personal -- \
-  pipelab workflow run ./release.json \
+pipelab workflow run ./release.json \
   --connection itch-production.apiKey=env:WORK_ITCH_KEY
 ```
 
