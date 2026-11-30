@@ -605,24 +605,12 @@
       modal
       :style="dialogStyle"
       ><template #header>
-        <div class="dialog-header-row">
-          <span class="p-dialog-title">{{ t("release-flow.edit-destination-short") }}</span>
-          <label
-            class="dialog-state-toggle"
-            :for="`destination-enabled-${settingsDestination!.id}`"
-          >
-            <span>{{
-              settingsDestination!.enabled
-                ? t("release-flow.state-enabled")
-                : t("release-flow.state-disabled")
-            }}</span>
-            <ToggleSwitch
-              v-model="settingsDestination!.enabled"
-              :inputId="`destination-enabled-${settingsDestination!.id}`"
-              :aria-label="t('release-flow.destination-enabled')"
-            />
-          </label>
-        </div>
+        <span class="p-dialog-title">{{ t("release-flow.edit-destination-short") }}</span>
+        <Tag
+          v-if="settingsDestination && !settingsDestination.enabled"
+          severity="secondary"
+          :value="t('release-flow.state-disabled')"
+        />
       </template>
       <div v-if="settingsDestination" class="settings-grid">
         <div class="release-field wide">
@@ -685,21 +673,12 @@
     </Dialog>
     <Dialog class="pl-dialog" v-model:visible="slotSettingsVisible" modal :style="dialogStyle"
       ><template #header>
-        <div class="dialog-header-row">
-          <span class="p-dialog-title">{{ t("release-flow.deployment-settings") }}</span>
-          <label class="dialog-state-toggle" :for="`slot-enabled-${settingsSlot!.id}`">
-            <span>{{
-              settingsSlot!.enabled
-                ? t("release-flow.state-enabled")
-                : t("release-flow.state-disabled")
-            }}</span>
-            <ToggleSwitch
-              v-model="settingsSlot!.enabled"
-              :inputId="`slot-enabled-${settingsSlot!.id}`"
-              :aria-label="t('release-flow.deployment-enabled')"
-            />
-          </label>
-        </div>
+        <span class="p-dialog-title">{{ t("release-flow.deployment-settings") }}</span>
+        <Tag
+          v-if="settingsSlot && !settingsSlot.enabled"
+          severity="secondary"
+          :value="t('release-flow.state-disabled')"
+        />
       </template>
       <div v-if="settingsDestination && settingsSlot" class="settings-grid">
         <div class="release-field wide">
@@ -2645,25 +2624,6 @@ watch([flowId, projectId], () => {
   width: 22px;
   height: 22px;
   object-fit: contain;
-}
-.dialog-header-row {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: space-between;
-  gap: 32px;
-  padding-right: 20px;
-}
-.dialog-state-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding-left: 20px;
-  border-left: 1px solid var(--pl-border, var(--p-content-border-color));
-  color: var(--pl-muted);
-  font-size: 0.8rem;
-  font-weight: 600;
-  cursor: pointer;
 }
 .destination-toggle {
   flex: 0 0 auto;
