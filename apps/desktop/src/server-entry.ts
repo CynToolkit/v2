@@ -36,11 +36,13 @@ if (!authToken) {
   process.exit(2);
 }
 
-// Crash reporting is only on in packaged production builds (decided by Desktop).
+// Crash reporting is only on in packaged production builds (decided by Desktop), which also
+// passes the PostHog key that was inlined into its own bundle.
+const posthogApiKey = process.env.PIPELAB_POSTHOG_API_KEY;
 const crashReporter = createCrashReporter({
   client:
-    process.env.PIPELAB_CRASH_REPORTING === "1"
-      ? new PostHog(process.env.POSTHOG_API_KEY || "", { host: "https://eu.i.posthog.com" })
+    process.env.PIPELAB_CRASH_REPORTING === "1" && posthogApiKey
+      ? new PostHog(posthogApiKey, { host: "https://eu.i.posthog.com" })
       : undefined,
   distinctId: "desktop-server-process",
   version: process.env.PIPELAB_APP_VERSION || "unknown",
