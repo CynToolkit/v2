@@ -4,29 +4,32 @@
       <div class="list-heading">
         <WorkflowRunsSwitch :flow-id="flowId" :project-id="projectId" active="runs" />
         <span v-if="!loading && !historyError && !workflowError" class="run-count"
-          >{{ entries.length }} {{ entries.length === 1 ? "run" : "runs" }}</span
+          >{{ entries.length }}
+          {{ $t(entries.length === 1 ? "workflow-runs.run" : "workflow-runs.runs") }}</span
         >
       </div>
       <Message v-if="workflowError" severity="error" :closable="false" role="alert">
         <div class="state-copy">
-          <strong>Couldn’t load workflow</strong><span>{{ workflowError }}</span
-          ><Button label="Try again" text size="small" @click="loadRuns" />
+          <strong>{{ $t("workflow-runs.load-workflow-error") }}</strong
+          ><span>{{ workflowError }}</span
+          ><Button :label="$t('workflow-runs.try-again')" text size="small" @click="loadRuns" />
         </div>
       </Message>
       <Message v-if="historyError" severity="error" :closable="false" role="alert">
         <div class="state-copy">
-          <strong>Couldn’t load run history</strong><span>{{ historyError }}</span
-          ><Button label="Try again" text size="small" @click="loadRuns" />
+          <strong>{{ $t("workflow-runs.load-history-error") }}</strong
+          ><span>{{ historyError }}</span
+          ><Button :label="$t('workflow-runs.try-again')" text size="small" @click="loadRuns" />
         </div>
       </Message>
       <p v-if="!agent.isReady.value && !entries.length" class="inline-state" role="status">
-        Run history is unavailable while the engine is disconnected.
+        {{ $t("workflow-runs.disconnected") }}
       </p>
       <div
         v-else-if="loading && !entries.length"
         class="history-skeleton"
         aria-busy="true"
-        aria-label="Loading runs"
+        :aria-label="$t('workflow-runs.loading')"
       >
         <div v-for="n in 4" :key="n" class="skeleton-row"><span /><span /><span /></div>
       </div>
@@ -36,10 +39,10 @@
         role="status"
       >
         <i class="mdi mdi-rocket-launch-outline" aria-hidden="true" />
-        <strong>No runs yet</strong
-        ><span>Ship this workflow to see its execution history here.</span>
+        <strong>{{ $t("workflow-runs.empty-title") }}</strong
+        ><span>{{ $t("workflow-runs.empty-description") }}</span>
         <Button
-          label="Configure workflow"
+          :label="$t('workflow-runs.configure')"
           icon="pi pi-arrow-left"
           text
           @click="router.push(basePath)"
@@ -49,7 +52,7 @@
         v-else-if="!loading && entries.length"
         class="run-list"
         role="list"
-        aria-label="Workflow runs"
+        :aria-label="$t('workflow-runs.aria-label')"
       >
         <div v-for="entry in entries" :key="entry.id" role="listitem">
           <button
@@ -70,7 +73,7 @@
               <strong>{{
                 entry.version
                   ? `Release ${entry.version}`
-                  : entry.workflowName || entry.projectName || "Workflow run"
+                  : entry.workflowName || entry.projectName || $t("workflow-runs.workflow-run")
               }}</strong>
               <small
                 ><span class="run-id">#{{ shortId(entry.id) }}</span
@@ -83,10 +86,26 @@
             >
             <span class="run-duration">{{ formatDuration(entry) }}</span>
             <span class="run-summary"
-              ><strong>{{ entry.completedSteps }}/{{ entry.totalSteps }} steps</strong
+              ><strong
+                >{{ entry.completedSteps }}/{{ entry.totalSteps }}
+                {{ $t("workflow-runs.steps") }}</strong
               ><small
-                >{{ entry.artifacts?.length || 0 }} artifacts ·
-                {{ entry.deliveries?.length || 0 }} deliveries</small
+                >{{ entry.artifacts?.length || 0 }}
+                {{
+                  $t(
+                    entry.artifacts?.length === 1
+                      ? "workflow-runs.artifact"
+                      : "workflow-runs.artifacts",
+                  )
+                }}
+                · {{ entry.deliveries?.length || 0 }}
+                {{
+                  $t(
+                    entry.deliveries?.length === 1
+                      ? "workflow-runs.delivery"
+                      : "workflow-runs.deliveries",
+                  )
+                }}</small
               ></span
             >
             <i class="mdi mdi-chevron-right row-chevron" aria-hidden="true" />
@@ -109,8 +128,10 @@ import { useAPI } from "@renderer/composables/api";
 import type { BuildHistoryEntry } from "@pipelab/shared";
 import { resolveWorkflowRunsState, scheduleWorkflowRunsRefresh } from "./workflow-runs-state";
 import { useAgentAvailability } from "@renderer/composables/useAgentAvailability";
+import { useI18n } from "vue-i18n";
 
 const route = useRoute();
+const { t } = useI18n();
 useWorkflowTab(() => void loadRuns());
 const router = useRouter();
 const api = useAPI();
@@ -119,7 +140,7 @@ const flowId = computed(() => String(route.params.flowId));
 const projectId = computed(() => String(route.params.projectId));
 const basePath = computed(() => `/workflows/${flowId.value}/${projectId.value}`);
 const entries = ref<BuildHistoryEntry[]>([]);
-const workflowName = ref("Workflow");
+const workflowName = ref(t("workflow-runs.workflow-run"));
 const loading = ref(true);
 useRouteReadiness(computed(() => !agent.isReady.value || !loading.value));
 const historyError = ref("");
@@ -203,7 +224,7 @@ const statusIcon = (status: BuildHistoryEntry["status"]) =>
     failed: "mdi mdi-close-circle",
     cancelled: "mdi mdi-cancel",
   })[status];
-const statusLabel = (status: BuildHistoryEntry["status"]) => status.replaceAll("-", " ");
+const statusLabel = (status: BuildHistoryEntry["status"]) => t(`home.run-status-${status}`);
 watch(
   agent.isReady,
   (ready) => {
@@ -218,7 +239,7 @@ watch(
 );
 watch([flowId, projectId], () => {
   entries.value = [];
-  workflowName.value = "Workflow";
+  workflowName.value = t("workflow-runs.workflow-run");
   if (agent.isReady.value) void loadRuns();
   else loading.value = true;
 });

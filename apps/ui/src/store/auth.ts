@@ -22,6 +22,7 @@ import type {
   InvokeFunctionOptions,
   ResetPasswordResult,
 } from "./auth.types";
+import { i18n } from "../i18n";
 
 export type Subscription = BillingSubscription;
 
@@ -160,26 +161,25 @@ export const useAuth = defineStore("auth", () => {
       }
 
       const messages: Record<string, string> = {
-        unauthorized: "Your sign-in session may have expired. Sign in again and retry.",
-        origin_not_allowed: "This Editor address is not allowed to use billing. Contact support.",
-        billing_unavailable: "Billing is not configured on the server. Contact support and retry.",
-        authentication_unavailable:
-          "Billing could not verify your session. Check your connection and retry.",
-        billing_provider_unavailable:
-          "The billing provider is temporarily unavailable. Try again shortly.",
-        billing_customer_not_found:
-          "No billing customer was found for this account. Contact support.",
-        invalid_products: "The selected plan is no longer available. Refresh plans and retry.",
+        unauthorized: i18n.global.t("auth.billing-session-expired"),
+        origin_not_allowed: i18n.global.t("auth.billing-origin-not-allowed"),
+        billing_unavailable: i18n.global.t("auth.billing-not-configured"),
+        authentication_unavailable: i18n.global.t("auth.billing-session-check-failed"),
+        billing_provider_unavailable: i18n.global.t("auth.billing-provider-unavailable"),
+        billing_customer_not_found: i18n.global.t("auth.billing-customer-not-found"),
+        invalid_products: i18n.global.t("auth.billing-invalid-products"),
       };
       return new Error(
         messages[code ?? ""] ??
-          `Billing request failed with status ${response?.status ?? "unknown"}. Check your connection and retry.`,
+          i18n.global.t("auth.billing-request-status", {
+            status: response?.status ?? i18n.global.t("auth.unknown-error"),
+          }),
       );
     }
     if (error instanceof FunctionsFetchError || error instanceof FunctionsRelayError) {
-      return new Error("Unable to reach the billing service. Check your connection and retry.");
+      return new Error(i18n.global.t("auth.billing-service-unreachable"));
     }
-    return error instanceof Error ? error : new Error("Billing request failed. Please retry.");
+    return error instanceof Error ? error : new Error(i18n.global.t("auth.billing-request-failed"));
   };
 
   const invokeFunction = async (name: string, options?: InvokeFunctionOptions) => {
@@ -188,14 +188,12 @@ export const useAuth = defineStore("auth", () => {
         if (!browserClient) {
           return {
             data: null,
-            error: new Error(
-              "Billing needs SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY configured for this Editor build.",
-            ),
+            error: new Error(i18n.global.t("auth.billing-config-missing")),
           };
         }
         const result = await withRequestTimeout(
           browserClient.functions.invoke(name, options),
-          "Cloud request timed out. Please try again.",
+          i18n.global.t("auth.cloud-request-timeout"),
         );
         return {
           data: result.data,
@@ -203,17 +201,23 @@ export const useAuth = defineStore("auth", () => {
         };
       }
       if (!isReady.value)
-        return { data: null, error: new Error("Desktop agent is not connected.") };
+        return { data: null, error: new Error(i18n.global.t("auth.desktop-agent-not-connected")) };
 
       const result = await withRequestTimeout(
         api.execute("auth:invoke", { name, options }),
-        "Cloud request timed out. Please try again.",
+        i18n.global.t("auth.cloud-request-timeout"),
       );
       if (result.type === "error") return { data: null, error: new Error(result.ipcError) };
       const { data, error } = result.result;
-      return { data, error: error ? new Error(error.message || "Cloud request failed.") : null };
+      return {
+        data,
+        error: error
+          ? new Error(error.message || i18n.global.t("auth.cloud-request-failed"))
+          : null,
+      };
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Cloud request failed.";
+      const message =
+        error instanceof Error ? error.message : i18n.global.t("auth.cloud-request-failed");
       return { data: null, error: new Error(message) };
     }
   };
@@ -240,7 +244,7 @@ export const useAuth = defineStore("auth", () => {
     }
     if (!isAuthTransportReady.value) return;
     if (!currentUser.email) {
-      subscriptionError.value = "User email not available";
+      subscriptionError.value = i18n.global.t("auth.user-email-unavailable");
       subscriptionStatus.value = "error";
       return;
     }
@@ -262,14 +266,15 @@ export const useAuth = defineStore("auth", () => {
           !("subscriptions" in data) ||
           !Array.isArray(data.subscriptions)
         ) {
-          throw new Error("Invalid response: subscriptions is not an array");
+          throw new Error(i18n.global.t("auth.invalid-subscriptions-response"));
         }
         if (requestId !== subscriptionRequestId || user.value?.id !== userId) return;
         subscriptions.value = data.subscriptions;
         subscriptionStatus.value = "ready";
       } catch (error) {
         if (requestId !== subscriptionRequestId || user.value?.id !== userId) return;
-        subscriptionError.value = error instanceof Error ? error.message : "Unknown error";
+        subscriptionError.value =
+          error instanceof Error ? error.message : i18n.global.t("auth.unknown-error");
         subscriptionStatus.value = "error";
       } finally {
         if (inFlightSubscription?.requestId === requestId) inFlightSubscription = undefined;
@@ -315,7 +320,7 @@ export const useAuth = defineStore("auth", () => {
         subscriptions.value = [];
         subscriptionError.value = undefined;
         subscriptionStatus.value = "ready";
-        errorMessage.value = "Browser authentication is not configured for this deployment.";
+        errorMessage.value = i18n.global.t("auth.browser-auth-unavailable");
         authState.value = "ERROR";
         return;
       }
@@ -327,7 +332,7 @@ export const useAuth = defineStore("auth", () => {
         try {
           const { data, error } = await withRequestTimeout(
             browserClient.auth.getSession(),
-            "Session restoration timed out. Try again.",
+            i18n.global.t("auth.session-restoration-timeout"),
           );
           if (requestId !== authRequestId) return;
           if (error) throw error;
@@ -338,7 +343,7 @@ export const useAuth = defineStore("auth", () => {
           setUser(undefined);
           authState.value = "ERROR";
           subscriptionStatus.value = "ready";
-          errorMessage.value = "Unable to restore your browser session. Try again.";
+          errorMessage.value = i18n.global.t("auth.restore-session-failed");
         } finally {
           if (requestId === authRequestId) initPromise = undefined;
         }
@@ -368,7 +373,7 @@ export const useAuth = defineStore("auth", () => {
       try {
         const result = await withRequestTimeout(
           api.execute("auth:getUser"),
-          "Session restoration timed out. Try again.",
+          i18n.global.t("auth.session-restoration-timeout"),
         );
         if (requestId !== authRequestId) return;
         if (result.type === "error") throw new Error(result.ipcError);
@@ -391,7 +396,7 @@ export const useAuth = defineStore("auth", () => {
         if (requestId !== authRequestId) return;
         logger.logger().error("[Auth] Unexpected error during init:", e);
         authState.value = "ERROR"; // Set error state if init fails unexpectedly
-        errorMessage.value = "Failed to initialize authentication.";
+        errorMessage.value = i18n.global.t("auth.auth-initialize-failed");
       } finally {
         if (requestId === authRequestId) initPromise = undefined;
       }
@@ -440,10 +445,10 @@ export const useAuth = defineStore("auth", () => {
     try {
       let result: AuthActionResponse;
       if (isBrowserRuntime) {
-        if (!browserClient) throw new Error("Browser authentication is not configured.");
+        if (!browserClient) throw new Error(i18n.global.t("auth.browser-auth-not-configured"));
         result = await withRequestTimeout(
           browserClient.auth.signInWithPassword({ email, password: pwd }),
-          "Sign-in timed out. Check your connection and try again.",
+          i18n.global.t("auth.sign-in-timeout"),
         );
       } else {
         const response = await withRequestTimeout(
@@ -452,7 +457,7 @@ export const useAuth = defineStore("auth", () => {
             password: pwd,
             ...(allowPlaintextSession && { allowPlaintextSession }),
           }),
-          "Sign-in timed out. Check your connection and try again.",
+          i18n.global.t("auth.sign-in-timeout"),
         );
         result =
           response.type === "success"
@@ -463,7 +468,7 @@ export const useAuth = defineStore("auth", () => {
               }
             : {
                 data: { user: null, session: null },
-                error: new Error(response.ipcError || "Sign-in failed."),
+                error: new Error(response.ipcError || i18n.global.t("auth.sign-in-failed")),
               };
       }
       if (requestId !== authRequestId) {
@@ -474,8 +479,7 @@ export const useAuth = defineStore("auth", () => {
         setAuthState(user.value ? "SIGNED_IN" : "SIGNED_OUT");
       } else if (result.error) {
         setAuthState("ERROR");
-        errorMessage.value =
-          result.error.message || "Sign-in failed. Check your details and try again.";
+        errorMessage.value = result.error.message || i18n.global.t("auth.sign-in-details-failed");
       } else {
         if (isBrowserRuntime) {
           applyBrowserSession(result.data.session);
@@ -492,11 +496,11 @@ export const useAuth = defineStore("auth", () => {
         errorMessage.value =
           error instanceof Error && /timed out/i.test(error.message)
             ? error.message
-            : "Unable to sign in. Check your connection and try again.";
+            : i18n.global.t("auth.unable-sign-in");
       }
       return {
         data: { user: null, session: null },
-        error: error instanceof Error ? error : new Error("Sign-in failed."),
+        error: error instanceof Error ? error : new Error(i18n.global.t("auth.sign-in-failed")),
       };
     } finally {
       isAuthenticating.value = false;
@@ -516,14 +520,14 @@ export const useAuth = defineStore("auth", () => {
     try {
       let result: AuthActionResponse;
       if (isBrowserRuntime) {
-        if (!browserClient) throw new Error("Browser authentication is not configured.");
+        if (!browserClient) throw new Error(i18n.global.t("auth.browser-auth-not-configured"));
         result = await withRequestTimeout(
           browserClient.auth.signUp({
             email,
             password: pwd,
             options: { emailRedirectTo: callbackUrl() },
           }),
-          "Registration timed out. Check your connection and try again.",
+          i18n.global.t("auth.registration-timeout"),
         );
       } else {
         const response = await withRequestTimeout(
@@ -532,7 +536,7 @@ export const useAuth = defineStore("auth", () => {
             password: pwd,
             ...(allowPlaintextSession && { allowPlaintextSession }),
           }),
-          "Registration timed out. Check your connection and try again.",
+          i18n.global.t("auth.registration-timeout"),
         );
         result =
           response.type === "success"
@@ -543,7 +547,7 @@ export const useAuth = defineStore("auth", () => {
               }
             : {
                 data: { user: null, session: null },
-                error: new Error(response.ipcError || "Registration failed."),
+                error: new Error(response.ipcError || i18n.global.t("auth.registration-failed")),
               };
       }
 
@@ -552,7 +556,7 @@ export const useAuth = defineStore("auth", () => {
         setAuthState(user.value ? "SIGNED_IN" : "SIGNED_OUT");
       } else if (result.error) {
         setAuthState("ERROR");
-        errorMessage.value = result.error.message || "Failed to register. Please try again.";
+        errorMessage.value = result.error.message || i18n.global.t("auth.registration-failed");
       } else {
         if (isBrowserRuntime && result.data.session) {
           applyBrowserSession(result.data.session);
@@ -564,9 +568,12 @@ export const useAuth = defineStore("auth", () => {
     } catch {
       if (requestId === authRequestId) {
         setAuthState("ERROR");
-        errorMessage.value = "Unable to register. Check your connection and try again.";
+        errorMessage.value = i18n.global.t("auth.unable-register");
       }
-      return { data: { user: null, session: null }, error: new Error("Registration failed.") };
+      return {
+        data: { user: null, session: null },
+        error: new Error(i18n.global.t("auth.registration-failed")),
+      };
     } finally {
       isAuthenticating.value = false;
     }
@@ -580,18 +587,19 @@ export const useAuth = defineStore("auth", () => {
     clearError();
     try {
       if (isBrowserRuntime) {
-        if (!browserClient) throw new Error("Browser authentication is not configured.");
+        if (!browserClient) throw new Error(i18n.global.t("auth.browser-auth-not-configured"));
         const { error } = await withRequestTimeout(
           browserClient.auth.signOut({ scope: "local" }),
-          "Sign-out timed out. Check your connection and try again.",
+          i18n.global.t("auth.sign-out-timeout"),
         );
         if (error) throw error;
       } else {
         const result = await withRequestTimeout(
           api.execute("auth:signOut"),
-          "Sign-out timed out. Check your connection and try again.",
+          i18n.global.t("auth.sign-out-timeout"),
         );
-        if (result.type === "error") throw new Error(result.ipcError || "Sign-out failed.");
+        if (result.type === "error")
+          throw new Error(result.ipcError || i18n.global.t("auth.sign-out-failed"));
       }
       if (requestId !== authRequestId) return;
       logger.logger().info("[Auth] Signed out.");
@@ -605,7 +613,7 @@ export const useAuth = defineStore("auth", () => {
     } catch {
       if (requestId !== authRequestId) return;
       setAuthState("ERROR");
-      errorMessage.value = "Failed to logout.";
+      errorMessage.value = i18n.global.t("auth.logout-failed");
     } finally {
       isAuthenticating.value = false;
     }
@@ -620,25 +628,26 @@ export const useAuth = defineStore("auth", () => {
     try {
       let error: Error | null;
       if (isBrowserRuntime) {
-        if (!browserClient) throw new Error("Browser authentication is not configured.");
+        if (!browserClient) throw new Error(i18n.global.t("auth.browser-auth-not-configured"));
         const result = await withRequestTimeout(
           browserClient.auth.resetPasswordForEmail(email, {
             redirectTo: callbackUrl("recovery"),
           }),
-          "Password reset request timed out. Check your connection and try again.",
+          i18n.global.t("auth.password-reset-timeout"),
         );
         error = result.error;
       } else {
         const result = await withRequestTimeout(
           api.execute("auth:resetPasswordForEmail", { email }),
-          "Password reset request timed out. Check your connection and try again.",
+          i18n.global.t("auth.password-reset-timeout"),
         );
-        if (result.type === "error") throw new Error(result.ipcError || "Reset request failed.");
+        if (result.type === "error")
+          throw new Error(result.ipcError || i18n.global.t("auth.reset-request-failed"));
         error = result.result.error;
       }
       if (error) {
         setAuthState("ERROR");
-        errorMessage.value = error.message || "Failed to send reset email.";
+        errorMessage.value = error.message || i18n.global.t("auth.failed-send-reset-email");
         return { error };
       } else {
         setAuthState("SIGNED_OUT"); // Reset to signed out state
@@ -646,8 +655,8 @@ export const useAuth = defineStore("auth", () => {
       }
     } catch {
       setAuthState("ERROR");
-      errorMessage.value = "Unable to send the reset email. Check your connection and try again.";
-      return { error: new Error("Password reset failed.") };
+      errorMessage.value = i18n.global.t("auth.unable-send-reset-email");
+      return { error: new Error(i18n.global.t("auth.password-reset-failed")) };
     } finally {
       isAuthenticating.value = false;
     }
@@ -655,7 +664,7 @@ export const useAuth = defineStore("auth", () => {
 
   const updatePassword = async (password: string): Promise<ResetPasswordResult> => {
     if (!isBrowserRuntime || !browserClient) {
-      return { error: new Error("Password recovery is unavailable in this runtime.") };
+      return { error: new Error(i18n.global.t("auth.password-recovery-unavailable")) };
     }
     isAuthenticating.value = true;
     setAuthState("LOADING");
@@ -663,11 +672,11 @@ export const useAuth = defineStore("auth", () => {
     try {
       const { data, error } = await withRequestTimeout(
         browserClient.auth.updateUser({ password }),
-        "Password update timed out. Check your connection and try again.",
+        i18n.global.t("auth.password-update-timeout"),
       );
       if (error) {
         setAuthState("ERROR");
-        errorMessage.value = error.message || "Unable to update your password.";
+        errorMessage.value = error.message || i18n.global.t("auth.unable-update-password");
         return { error };
       }
       if (data.user) setUser(data.user);
@@ -675,8 +684,8 @@ export const useAuth = defineStore("auth", () => {
       return { error: null };
     } catch {
       setAuthState("ERROR");
-      errorMessage.value = "Unable to update your password. Check your connection and try again.";
-      return { error: new Error("Password update failed.") };
+      errorMessage.value = i18n.global.t("auth.unable-update-password-retry");
+      return { error: new Error(i18n.global.t("auth.password-update-failed")) };
     } finally {
       isAuthenticating.value = false;
     }
@@ -684,7 +693,7 @@ export const useAuth = defineStore("auth", () => {
 
   const completeAuthCallback = async (code: string): Promise<ResetPasswordResult> => {
     if (!isBrowserRuntime || !browserClient) {
-      return { error: new Error("Browser authentication is unavailable in this runtime.") };
+      return { error: new Error(i18n.global.t("auth.browser-auth-unavailable-runtime")) };
     }
     const requestId = ++authRequestId;
     initPromise = undefined;
@@ -698,24 +707,24 @@ export const useAuth = defineStore("auth", () => {
     try {
       const { data, error } = await withRequestTimeout(
         browserClient.auth.exchangeCodeForSession(code),
-        "Account link verification timed out. Request a new link and try again.",
+        i18n.global.t("auth.account-link-verification-timeout"),
       );
-      if (requestId !== authRequestId) return { error: new Error("Account link was cancelled.") };
+      if (requestId !== authRequestId)
+        return { error: new Error(i18n.global.t("auth.account-link-cancelled")) };
       if (error) throw error;
       // Supabase emits SIGNED_IN when exchangeCodeForSession completes a PKCE flow,
       // including recovery links; the callback route uses the URL type to choose its UI.
       if (!data.session || !data.user || callbackEvent !== "SIGNED_IN") {
-        throw new Error("Account link could not be verified.");
+        throw new Error(i18n.global.t("auth.account-link-unverified"));
       }
       applyBrowserSession(data.session);
       return { error: null };
     } catch {
       if (requestId === authRequestId) {
         authState.value = "ERROR";
-        errorMessage.value =
-          "This account link is invalid or has expired. Request a new link and try again.";
+        errorMessage.value = i18n.global.t("auth.account-link-invalid");
       }
-      return { error: new Error("Account link could not be verified.") };
+      return { error: new Error(i18n.global.t("auth.account-link-unverified")) };
     } finally {
       data.subscription.unsubscribe();
       if (requestId === authRequestId) isAuthenticating.value = false;

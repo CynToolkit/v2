@@ -6,6 +6,7 @@ import type {
   ReleaseConfig,
   ReleaseOutputRef,
   ReleaseRegistry,
+  ValidationIssue,
 } from "./types";
 import { partialDouble } from "../test-doubles";
 
@@ -91,6 +92,40 @@ const config = (builds: ReleaseConfig["builds"]): ReleaseConfig => ({
 });
 
 describe("release planner", () => {
+  it("returns interpolation params on dynamic planner issues", () => {
+    const plan = planRelease(
+      {
+        ...config([
+          {
+            id: "build-a",
+            type: "web",
+            engine: "missing-engine",
+            config: {},
+            targets: [{ id: "web", config: {} }],
+          },
+        ]),
+        source: { provider: "missing-source", config: {} },
+      },
+      registry,
+      { host: { platform: "linux", architecture: "x64" } },
+    );
+
+    expect(plan.issues).toContainEqual(
+      expect.objectContaining({
+        code: "release.source.unknown",
+        message: "Unknown source provider: missing-source",
+        params: { provider: "missing-source" },
+      }),
+    );
+    expect(plan.issues).toContainEqual(
+      expect.objectContaining({
+        code: "release.build.engine.unknown",
+        message: "Unknown build engine: missing-engine.",
+        params: { engine: "missing-engine" },
+      }),
+    );
+  });
+
   it("keeps multiple profiles using the same engine separate", () => {
     const plan = planRelease(
       config([
@@ -736,12 +771,12 @@ describe("release planner", () => {
         {
           ...registry.producers[0],
           validate: () => [
-            {
+            partialDouble<ValidationIssue>({
               code: "producer.field",
               message: "Preset required",
               severity: "error" as const,
               path: "targets.web.config.preset",
-            },
+            }),
           ],
         },
       ],
@@ -750,12 +785,12 @@ describe("release planner", () => {
           ...registry.destinations[0],
           accepts: {},
           validate: () => [
-            {
+            partialDouble<ValidationIssue>({
               code: "destination.field",
               message: "Channel required",
               severity: "error" as const,
               path: "slots.deploy.config.channel",
-            },
+            }),
           ],
         },
       ],

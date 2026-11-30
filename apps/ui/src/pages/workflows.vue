@@ -1,19 +1,14 @@
 <template>
   <div class="index">
-    <main class="workspace-page">
-      <header class="workspace-header">
-        <div class="workspace-heading">
-          <p v-if="activeProject" class="workspace-project-context">
-            <span>{{ $t("home.project") }}</span
-            >{{ activeProject.name }}
-          </p>
-          <h1>{{ $t("home.workflows") }}</h1>
-          <p class="workspace-description">
-            {{ $t("home.workflows-description") }}
-          </p>
-        </div>
-      </header>
-
+    <PageShell :title="$t('home.workflows')">
+      <template #actions>
+        <Button
+          :label="$t('home.new-workflow')"
+          icon="mdi mdi-plus"
+          :disabled="!isBrowser && (!filesReady || !agent.isReady.value || !activeProjectId)"
+          @click="openWorkflowWizard"
+        />
+      </template>
       <Message
         v-if="filesReady && appStore.runtimeStatus === 'error'"
         severity="warn"
@@ -45,11 +40,8 @@
         />
       </Message>
 
-      <section class="workflows-area" aria-labelledby="workflow-list-title">
+      <section class="workflows-area" :aria-label="$t('home.your-workflows')">
         <div class="workflows-toolbar">
-          <div class="section-heading">
-            <h2 id="workflow-list-title">{{ $t("home.your-workflows") }}</h2>
-          </div>
           <div class="header-right">
             <IconField class="search-field">
               <InputIcon class="pi pi-search" />
@@ -61,14 +53,6 @@
                 size="small"
               />
             </IconField>
-            <div class="action-buttons">
-              <Button
-                :label="$t('home.new-workflow')"
-                icon="mdi mdi-rocket-launch-outline"
-                :disabled="!isBrowser && (!filesReady || !agent.isReady.value || !activeProjectId)"
-                @click="openWorkflowWizard"
-              />
-            </div>
           </div>
         </div>
 
@@ -157,16 +141,20 @@
               }}</span>
               <div class="row-actions">
                 <RouterLink
-                  class="workflow-runs-link"
+                  class="p-button p-component p-button-text p-button-secondary p-button-sm"
                   :to="workflowPath(flow.id, 'runs')"
                   :aria-label="$t('home.view-workflow-runs', { name: flow.content.name })"
-                  >{{ $t("home.runs") }}</RouterLink
+                  v-tooltip.top="$t('home.view-workflow-runs', { name: flow.content.name })"
+                  ><i
+                    class="mdi mdi-history p-button-icon p-button-icon-left"
+                    aria-hidden="true"
+                  /><span class="p-button-label">{{ $t("home.runs") }}</span></RouterLink
                 >
                 <Button
                   icon="mdi mdi-pencil"
                   :label="$t('home.edit-short')"
                   text
-                  rounded
+                  size="small"
                   severity="secondary"
                   :aria-label="$t('home.edit-workflow-named', { name: flow.content.name })"
                   v-tooltip.top="$t('home.edit-workflow-named', { name: flow.content.name })"
@@ -175,7 +163,7 @@
                 <Button
                   icon="mdi mdi-dots-vertical"
                   text
-                  rounded
+                  size="small"
                   severity="secondary"
                   :aria-label="$t('home.workflow-actions', { name: flow.content.name })"
                   v-tooltip.top="$t('home.workflow-actions', { name: flow.content.name })"
@@ -204,8 +192,34 @@
           </div>
         </div>
       </section>
-    </main>
+    </PageShell>
     <Menu ref="workflowMenu" :model="workflowMenuItems" :popup="true" />
+    <Dialog
+      v-model:visible="isRenameVisible"
+      modal
+      :header="$t('home.rename-workflow')"
+      :style="{ width: 'min(420px, 92vw)' }"
+    >
+      <form class="rename-form" @submit.prevent="submitRename">
+        <label for="rename-workflow-input">{{ $t("home.workflow-name") }}</label>
+        <InputText id="rename-workflow-input" v-model="renameValue" autofocus fluid />
+        <div class="rename-actions">
+          <Button
+            type="button"
+            :label="$t('base.cancel')"
+            text
+            severity="secondary"
+            @click="isRenameVisible = false"
+          />
+          <Button
+            type="submit"
+            :label="$t('base.save')"
+            :disabled="!canRename"
+            :loading="isRenaming"
+          />
+        </div>
+      </form>
+    </Dialog>
     <ReleaseFlowWizard
       v-if="isWorkflowWizardVisible"
       v-model:visible="isWorkflowWizardVisible"
@@ -235,10 +249,13 @@ import { useAgentAvailability } from "@renderer/composables/useAgentAvailability
 import { uiEnvironment } from "@renderer/composables/ui-runtime";
 import type { WorkflowsEnhanced } from "./workflows.types";
 import Menu from "primevue/menu";
+import Dialog from "primevue/dialog";
+import InputText from "primevue/inputtext";
 import Skeleton from "primevue/skeleton";
 import Message from "primevue/message";
 import IconField from "primevue/iconfield";
 import InputIcon from "primevue/inputicon";
+import PageShell from "@renderer/components/PageShell.vue";
 import type { BrokenWorkflow } from "./workflow-load-state.types";
 
 const ReleaseFlowWizard = defineAsyncComponent(
@@ -516,7 +533,45 @@ const deleteWorkflow = (id: string) => {
   });
 };
 
+const isRenameVisible = ref(false);
+const isRenaming = ref(false);
+const renameValue = ref("");
+const renameTarget = ref<(typeof workflowsEnhanced.value)[number] | null>(null);
+const canRename = computed(() => {
+  const next = renameValue.value.trim();
+  return !!next && next !== renameTarget.value?.content.name;
+});
+const openRename = (flow: (typeof workflowsEnhanced.value)[number]) => {
+  renameTarget.value = flow;
+  renameValue.value = flow.content.name;
+  isRenameVisible.value = true;
+};
+const submitRename = async () => {
+  const target = renameTarget.value;
+  if (!target || !canRename.value || isRenaming.value) return;
+  isRenaming.value = true;
+  try {
+    const name = renameValue.value.trim();
+    await fileStore.saveWorkflow({ ...target.content, name });
+    workflowsEnhanced.value = workflowsEnhanced.value.map((flow) =>
+      flow.id === target.id ? { ...flow, content: { ...flow.content, name } } : flow,
+    );
+    isRenameVisible.value = false;
+  } catch (error) {
+    notifyPersistenceError(error);
+  } finally {
+    isRenaming.value = false;
+  }
+};
+
 const workflowMenuItems = computed(() => [
+  {
+    label: t("home.rename-workflow"),
+    icon: "mdi mdi-pencil-outline",
+    command: () => {
+      if (selectedWorkflowForMenu.value) openRename(selectedWorkflowForMenu.value);
+    },
+  },
   {
     label: t("base.delete"),
     icon: "mdi mdi-delete",
@@ -570,61 +625,6 @@ watch(
   overflow: auto;
 }
 
-.workspace-page {
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  width: min(100%, 1080px);
-  min-height: 100%;
-  margin: 0 auto;
-  padding: 36px clamp(16px, 3vw, 40px) 64px;
-}
-
-.workspace-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 28px;
-  padding-bottom: 4px;
-}
-
-.workspace-heading {
-  min-width: 0;
-
-  h1 {
-    margin: 0;
-    color: var(--p-text-color);
-    font-size: 1.6rem;
-    font-weight: 650;
-    line-height: 1.2;
-    letter-spacing: -0.03em;
-  }
-}
-
-.workspace-project-context {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 8px;
-  color: var(--p-text-muted-color);
-  font-size: 0.75rem;
-  font-weight: 600;
-
-  span {
-    color: var(--pl-accent);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-  }
-}
-
-.workspace-description {
-  margin: 8px 0 0;
-  color: var(--p-text-muted-color);
-  font-size: 0.875rem;
-  line-height: 1.5;
-}
-
 .workspace-message {
   margin: -12px 0 0;
 }
@@ -638,29 +638,16 @@ watch(
 
 .workflows-toolbar {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
+  align-items: center;
+  justify-content: flex-start;
   gap: 20px;
   margin-bottom: 18px;
-}
-
-.section-heading {
-  min-width: 0;
-
-  h2 {
-    margin: 0;
-    color: var(--p-text-color);
-    font-size: 1rem;
-    font-weight: 650;
-    line-height: 1.25;
-    letter-spacing: -0.015em;
-  }
 }
 
 .header-right {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 10px;
   min-width: 0;
 }
@@ -672,20 +659,6 @@ watch(
 
   .search-input {
     width: 100%;
-    min-height: 44px;
-    padding-left: 2.25rem !important;
-    border-radius: var(--pl-radius-sm);
-  }
-}
-
-.action-buttons {
-  display: flex;
-  flex: 0 0 auto;
-  gap: 8px;
-
-  :deep(.p-button) {
-    min-height: 44px;
-    white-space: nowrap;
   }
 }
 
@@ -695,8 +668,11 @@ watch(
   outline-offset: 2px;
 }
 
+.workflows-area :deep(a.p-button) {
+  text-decoration: none;
+}
+
 .workflows-area :deep(.p-button) {
-  min-height: 44px;
   transition:
     border-color 140ms ease,
     background-color 140ms ease,
@@ -784,6 +760,23 @@ watch(
   min-width: 0;
 }
 
+.rename-form {
+  display: grid;
+  gap: 8px;
+}
+
+.rename-form label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.rename-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 .workflow-name {
   min-width: 0;
   font-size: 0.92rem;
@@ -830,36 +823,7 @@ watch(
   gap: 4px;
 
   :deep(.p-button) {
-    min-width: 44px;
-    min-height: 44px;
     flex-shrink: 0;
-  }
-}
-
-.workflow-runs-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0 10px;
-  border-radius: 6px;
-  color: var(--p-text-muted-color);
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-decoration: none;
-
-  &:hover {
-    background: var(--p-surface-100);
-    color: var(--p-text-color);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--pl-focus);
-    outline-offset: 2px;
-  }
-
-  :root.dark &:hover {
-    background: var(--p-surface-800);
   }
 }
 
@@ -1066,14 +1030,6 @@ watch(
 
 /* ─── Responsive workspace ─────────────────────────────── */
 @media (max-width: 1120px) {
-  .workspace-page {
-    padding: 30px 28px 40px;
-  }
-
-  .workspace-header {
-    align-items: flex-start;
-  }
-
   .workflows-toolbar {
     align-items: flex-start;
     flex-direction: column;
@@ -1090,17 +1046,6 @@ watch(
 }
 
 @media (max-width: 720px) {
-  .workspace-page {
-    gap: 22px;
-    padding: 24px 20px 32px;
-  }
-
-  .workspace-header {
-    flex-direction: column;
-    gap: 20px;
-    padding-bottom: 20px;
-  }
-
   .workflows-toolbar {
     gap: 16px;
   }
@@ -1114,15 +1059,6 @@ watch(
     width: 100%;
     flex: 1 1 auto;
     min-width: 0;
-  }
-
-  .action-buttons {
-    width: 100%;
-
-    :deep(.p-button) {
-      flex: 1;
-      justify-content: center;
-    }
   }
 
   .workflow-row {
@@ -1163,16 +1099,6 @@ watch(
     align-items: flex-start;
     gap: 8px;
     padding: 10px;
-  }
-}
-
-@media (max-width: 440px) {
-  .workspace-page {
-    padding: 20px 14px 28px;
-  }
-
-  .workspace-heading h1 {
-    font-size: 1.6rem;
   }
 }
 </style>

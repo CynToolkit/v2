@@ -3,6 +3,7 @@ import { createApp, defineComponent, h, nextTick, type App } from "vue";
 import PrimeVue from "primevue/config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import PathPicker from "./PathPicker.vue";
+import { i18n } from "../i18n";
 
 vi.mock("primevue/button", () => ({
   default: defineComponent({
@@ -29,6 +30,7 @@ const mountPicker = (props: Record<string, unknown>) => {
     }),
   );
   app.use(PrimeVue);
+  app.use(i18n);
   app.mount(root);
   mountedApps.push(app);
   return { root, updates };

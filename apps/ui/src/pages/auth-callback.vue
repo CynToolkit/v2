@@ -1,11 +1,11 @@
 <template>
   <section class="auth-callback" aria-labelledby="callback-title">
     <h1 id="callback-title">{{ title }}</h1>
-    <p v-if="status === 'processing'" role="status">Checking your account link…</p>
+    <p v-if="status === 'processing'" role="status">{{ t("auth-callback.checking-link") }}</p>
 
     <form v-else-if="status === 'recovery'" class="recovery-form" @submit.prevent="savePassword">
-      <p>Choose a new password for your Pipelab account.</p>
-      <label for="new-password">New password</label>
+      <p>{{ t("auth-callback.choose-new-password") }}</p>
+      <label for="new-password">{{ t("auth-callback.new-password") }}</label>
       <Password
         id="new-password"
         v-model="password"
@@ -15,7 +15,7 @@
         input-class="w-full"
         :disabled="isSaving"
       />
-      <label for="confirm-password">Confirm new password</label>
+      <label for="confirm-password">{{ t("auth-callback.confirm-new-password") }}</label>
       <Password
         id="confirm-password"
         v-model="confirmPassword"
@@ -26,17 +26,17 @@
         :disabled="isSaving"
       />
       <p v-if="errorMessage" class="error-message" role="alert">{{ errorMessage }}</p>
-      <Button type="submit" label="Update password" :loading="isSaving" />
+      <Button type="submit" :label="t('auth-callback.update-password')" :loading="isSaving" />
     </form>
 
     <div v-else>
       <p :role="status === 'error' ? 'alert' : 'status'">{{ message }}</p>
       <Button
         v-if="status === 'verified' || status === 'updated'"
-        label="Continue"
+        :label="t('auth-callback.continue')"
         @click="continueToApp"
       />
-      <Button v-else label="Return to sign in" @click="returnToSignIn" />
+      <Button v-else :label="t('auth-callback.return-sign-in')" @click="returnToSignIn" />
     </div>
   </section>
 </template>
@@ -47,12 +47,14 @@ import { useRoute, useRouter } from "vue-router";
 import Button from "primevue/button";
 import Password from "primevue/password";
 import { useAuth } from "@renderer/store/auth";
+import { useI18n } from "vue-i18n";
 
 type CallbackStatus = "processing" | "verified" | "recovery" | "updated" | "error";
 
 const route = useRoute();
 const router = useRouter();
 const auth = useAuth();
+const { t } = useI18n();
 const status = ref<CallbackStatus>("processing");
 const password = ref("");
 const confirmPassword = ref("");
@@ -60,17 +62,17 @@ const errorMessage = ref("");
 const isSaving = ref(false);
 
 const title = computed(() => {
-  if (status.value === "recovery") return "Reset your password";
-  if (status.value === "updated") return "Password updated";
-  if (status.value === "verified") return "Email verified";
-  if (status.value === "error") return "Account link unavailable";
-  return "Verifying account link";
+  if (status.value === "recovery") return t("auth-callback.title-reset-password");
+  if (status.value === "updated") return t("auth-callback.title-password-updated");
+  if (status.value === "verified") return t("auth-callback.title-email-verified");
+  if (status.value === "error") return t("auth-callback.title-link-unavailable");
+  return t("auth-callback.title-verifying-link");
 });
 
 const message = computed(() => {
-  if (status.value === "verified") return "Your Pipelab account is ready.";
-  if (status.value === "updated") return "Your password has been updated.";
-  return "This account link is invalid or has expired. Request a new link and try again.";
+  if (status.value === "verified") return t("auth-callback.account-ready");
+  if (status.value === "updated") return t("auth-callback.password-updated-message");
+  return t("auth-callback.invalid-link");
 });
 
 const clearCallbackParameters = async () => {
@@ -105,11 +107,11 @@ const processCallback = async () => {
 const savePassword = async () => {
   errorMessage.value = "";
   if (password.value.length < 10) {
-    errorMessage.value = "Password must be at least 10 characters long.";
+    errorMessage.value = t("auth-callback.password-min-length");
     return;
   }
   if (password.value !== confirmPassword.value) {
-    errorMessage.value = "Passwords do not match.";
+    errorMessage.value = t("auth-callback.passwords-do-not-match");
     return;
   }
 
@@ -117,8 +119,7 @@ const savePassword = async () => {
   const result = await auth.updatePassword(password.value);
   isSaving.value = false;
   if (result.error) {
-    errorMessage.value =
-      "Unable to update your password. Request a new recovery link and try again.";
+    errorMessage.value = t("auth-callback.unable-update-password");
     return;
   }
   password.value = "";

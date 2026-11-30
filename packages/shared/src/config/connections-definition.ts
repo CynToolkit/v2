@@ -1,17 +1,14 @@
 import { isRecord } from "../guards";
 import type { ConnectionsConfig, Connection, WorkflowConnectionBinding } from "../config.schema";
+import type { ValidationCode } from "../release/validation-codes";
 
 export type { ConnectionsConfig, Connection, WorkflowConnectionBinding };
 
 export interface ConnectionsParseIssue {
-  code:
-    | "connections.invalid"
-    | "connections.version"
-    | "connections.duplicate-id"
-    | "connections.binding"
-    | "connections.duplicate-binding";
+  code: Extract<ValidationCode, `connections.${string}`>;
   message: string;
   path?: string;
+  params?: Record<string, string | number>;
 }
 
 export class ConnectionsParseError extends Error {
@@ -39,7 +36,7 @@ const assertConnectionsConfig: (value: unknown) => asserts value is ConnectionsC
     });
   if (!Array.isArray(record.connections))
     issues.push({
-      code: "connections.invalid",
+      code: "connections.invalid.array",
       message: "connections must be an array.",
       path: "connections",
     });
@@ -51,20 +48,25 @@ const assertConnectionsConfig: (value: unknown) => asserts value is ConnectionsC
   ).entries()) {
     const path = `connections.${index}`;
     if (!isRecord(connection)) {
-      issues.push({ code: "connections.invalid", message: "Connection must be an object.", path });
+      issues.push({
+        code: "connections.invalid.connection",
+        message: "Connection must be an object.",
+        path,
+      });
       continue;
     }
     const candidate = connection;
     for (const key of ["id", "pluginName", "name", "createdAt"])
       if (typeof candidate[key] !== "string" || candidate[key].trim().length === 0)
         issues.push({
-          code: "connections.invalid",
+          code: "connections.invalid.required",
           message: `${key} is required.`,
+          params: { field: key },
           path: `${path}.${key}`,
         });
     if (typeof candidate.isDefault !== "boolean")
       issues.push({
-        code: "connections.invalid",
+        code: "connections.invalid.is-default",
         message: "isDefault must be a boolean.",
         path: `${path}.isDefault`,
       });
@@ -74,7 +76,7 @@ const assertConnectionsConfig: (value: unknown) => asserts value is ConnectionsC
         candidate.integrationName.trim().length === 0)
     )
       issues.push({
-        code: "connections.invalid",
+        code: "connections.invalid.integration-name",
         message: "integrationName must be a non-empty string when present.",
         path: `${path}.integrationName`,
       });
@@ -83,6 +85,7 @@ const assertConnectionsConfig: (value: unknown) => asserts value is ConnectionsC
         issues.push({
           code: "connections.duplicate-id",
           message: `Connection ID '${candidate.id}' is duplicated.`,
+          params: { connection: candidate.id },
           path: `${path}.id`,
         });
       ids.add(candidate.id);
@@ -110,7 +113,7 @@ const assertConnectionsConfig: (value: unknown) => asserts value is ConnectionsC
     const path = `workflowBindings.${index}`;
     if (!isRecord(binding)) {
       issues.push({
-        code: "connections.binding",
+        code: "connections.binding.object",
         message: "Workflow connection binding must be an object.",
         path,
       });
@@ -119,27 +122,28 @@ const assertConnectionsConfig: (value: unknown) => asserts value is ConnectionsC
     const candidate = binding;
     if (typeof candidate.workflowId !== "string" || !candidate.workflowId.trim())
       issues.push({
-        code: "connections.binding",
+        code: "connections.binding.workflow-id",
         message: "workflowId must be a non-empty string.",
         path: `${path}.workflowId`,
       });
     if (typeof candidate.alias !== "string" || !/^[A-Za-z_][A-Za-z0-9_-]*$/.test(candidate.alias))
       issues.push({
-        code: "connections.binding",
+        code: "connections.binding.alias",
         message:
           "alias must start with a letter or underscore and contain only letters, numbers, underscores, or hyphens.",
         path: `${path}.alias`,
       });
     if (typeof candidate.connectionId !== "string" || !candidate.connectionId.trim())
       issues.push({
-        code: "connections.binding",
+        code: "connections.binding.connection-id",
         message: "connectionId must be a non-empty string.",
         path: `${path}.connectionId`,
       });
     else if (!connectionIds.has(candidate.connectionId))
       issues.push({
-        code: "connections.binding",
+        code: "connections.binding.connection-missing",
         message: `Connection '${candidate.connectionId}' does not exist.`,
+        params: { connection: candidate.connectionId },
         path: `${path}.connectionId`,
       });
 
@@ -149,6 +153,7 @@ const assertConnectionsConfig: (value: unknown) => asserts value is ConnectionsC
         issues.push({
           code: "connections.duplicate-binding",
           message: `Workflow '${candidate.workflowId}' has duplicate connection alias '${candidate.alias}'.`,
+          params: { workflow: candidate.workflowId, alias: candidate.alias },
           path: `${path}.alias`,
         });
       bindingKeys.add(key);

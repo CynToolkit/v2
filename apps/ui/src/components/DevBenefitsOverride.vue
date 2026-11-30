@@ -2,8 +2,8 @@
   <div v-if="isDevMode" class="dev-benefits-override" :class="{ collapsed: isCollapsed }">
     <div class="dev-panel">
       <div class="panel-header">
-        <h4 v-if="!isCollapsed">Dev Benefits Override</h4>
-        <span v-else class="collapsed-title">Dev Tools</span>
+        <h4 v-if="!isCollapsed">{{ t("upgrade.dev-benefits-override") }}</h4>
+        <span v-else class="collapsed-title">{{ t("upgrade.dev-tools") }}</span>
         <button class="toggle-btn" @click="toggleCollapse">
           <i class="mdi" :class="isCollapsed ? 'mdi-chevron-up' : 'mdi-chevron-down'"></i>
         </button>
@@ -12,23 +12,31 @@
       <div v-if="!isCollapsed">
         <div v-for="benefit in benefits" :key="benefit.key" class="benefit-item">
           <div class="benefit-header">
-            <span class="benefit-label">{{ benefit.label }}</span>
+            <span class="benefit-label">{{ t("upgrade.cloud-save") }}</span>
             <select
               :value="auth.devOverrides[benefit.key] || 'actual'"
               class="override-select"
               @change="onOverrideChange(benefit.key, $event)"
             >
-              <option value="actual">Use Actual</option>
-              <option value="force-on">Force On</option>
-              <option value="force-off">Force Off</option>
+              <option value="actual">{{ t("upgrade.use-actual") }}</option>
+              <option value="force-on">{{ t("upgrade.force-on") }}</option>
+              <option value="force-off">{{ t("upgrade.force-off") }}</option>
             </select>
           </div>
           <div class="status-container">
             <span class="status actual" :class="{ active: actualStatus[benefit.key] }">
-              Actual: {{ actualStatus[benefit.key] ? "Active" : "Inactive" }}
+              {{
+                actualStatus[benefit.key]
+                  ? t("upgrade.actual-active")
+                  : t("upgrade.actual-inactive")
+              }}
             </span>
             <span class="status effective" :class="{ active: effectiveStatus[benefit.key] }">
-              Effective: {{ effectiveStatus[benefit.key] ? "Active" : "Inactive" }}
+              {{
+                effectiveStatus[benefit.key]
+                  ? t("upgrade.effective-active")
+                  : t("upgrade.effective-inactive")
+              }}
             </span>
           </div>
         </div>
@@ -40,11 +48,13 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useAuth } from "../store/auth";
+import { useI18n } from "vue-i18n";
 
 const auth = useAuth();
+const { t } = useI18n();
 const isCollapsed = ref(true);
 
-const benefits = [{ key: "cloud-save", label: "Cloud Save" }] as const;
+const benefits = [{ key: "cloud-save" }] as const;
 
 const isDevMode = computed(() => process.env.NODE_ENV === "development");
 

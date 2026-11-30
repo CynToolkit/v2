@@ -14,21 +14,21 @@
       <div class="picker-toolbar">
         <div class="toolbar-group">
           <Button
-            v-tooltip.bottom="'Home'"
+            v-tooltip.bottom="$t('file-picker.home')"
             icon="pi pi-home"
             text
             rounded
             severity="secondary"
-            aria-label="Go to home folder"
+            :aria-label="$t('file-picker.go-home')"
             @click="goToHome"
           />
           <Button
-            v-tooltip.bottom="'Parent folder'"
+            v-tooltip.bottom="$t('file-picker.parent-folder')"
             icon="pi pi-arrow-up"
             text
             rounded
             severity="secondary"
-            aria-label="Go to parent folder"
+            :aria-label="$t('file-picker.go-parent')"
             :disabled="isAtRoot"
             @click="goUp"
           />
@@ -38,7 +38,7 @@
           <InputText
             v-model="currentPath"
             class="path-input"
-            aria-label="Current folder"
+            :aria-label="$t('file-picker.current-folder')"
             spellcheck="false"
             @keydown.enter="loadDirectory"
           />
@@ -46,21 +46,21 @@
         <div class="toolbar-group">
           <Button
             v-if="canCreateDirectory"
-            v-tooltip.bottom="'New folder'"
+            v-tooltip.bottom="$t('file-picker.new-folder')"
             icon="pi pi-folder-plus"
             text
             rounded
             severity="secondary"
-            aria-label="Create folder"
+            :aria-label="$t('file-picker.create-folder')"
             @click="startCreateDirectory"
           />
           <Button
-            v-tooltip.bottom="'Refresh'"
+            v-tooltip.bottom="$t('file-picker.refresh')"
             icon="pi pi-refresh"
             text
             rounded
             severity="secondary"
-            aria-label="Refresh"
+            :aria-label="$t('file-picker.refresh')"
             @click="loadDirectory"
           />
         </div>
@@ -69,21 +69,21 @@
         <InputText
           v-model="newDirectoryName"
           class="path-input"
-          aria-label="New folder name"
-          placeholder="New folder name"
+          :aria-label="$t('file-picker.new-folder-name')"
+          :placeholder="$t('file-picker.new-folder-name')"
           spellcheck="false"
           autofocus
           @keydown.enter="createDirectory"
           @keydown.esc="creatingDirectory = false"
         />
         <Button
-          label="Create"
+          :label="$t('file-picker.create')"
           size="small"
           :disabled="!newDirectoryName.trim()"
           @click="createDirectory"
         />
         <Button
-          label="Cancel"
+          :label="$t('base.cancel')"
           size="small"
           text
           severity="secondary"
@@ -91,8 +91,8 @@
         />
       </div>
       <div class="picker-body">
-        <nav class="roots-sidebar" aria-label="Locations">
-          <span class="roots-title">Locations</span>
+        <nav class="roots-sidebar" :aria-label="$t('file-picker.locations')">
+          <span class="roots-title">{{ $t("file-picker.locations") }}</span>
           <button
             v-for="root in roots"
             :key="root.path"
@@ -119,24 +119,30 @@
             :loading="isLoading"
           >
             <template #empty>
-              <div class="file-empty"><i class="pi pi-folder-open" />This folder is empty</div>
+              <div class="file-empty">
+                <i class="pi pi-folder-open" />{{ $t("file-picker.empty") }}
+              </div>
             </template>
             <Column v-if="allowMultiple" selectionMode="multiple" headerStyle="width: 3rem" />
-            <Column field="name" header="Name" sortable
+            <Column field="name" :header="$t('file-picker.name')" sortable
               ><template #body="{ data }"
                 ><div class="file-name">
                   <i :class="getFileIcon(data)" /><span>{{ data.name }}</span>
                 </div></template
               ></Column
             >
-            <Column field="size" header="Size" sortable headerStyle="width: 7rem"
+            <Column field="size" :header="$t('file-picker.size')" sortable headerStyle="width: 7rem"
               ><template #body="{ data }"
                 ><span class="file-meta">{{
                   data.isDirectory ? "—" : formatSize(data.size)
                 }}</span></template
               ></Column
             >
-            <Column field="mtime" header="Modified" sortable headerStyle="width: 12rem"
+            <Column
+              field="mtime"
+              :header="$t('file-picker.modified')"
+              sortable
+              headerStyle="width: 12rem"
               ><template #body="{ data }"
                 ><span class="file-meta">{{ formatDate(data.mtime) }}</span></template
               ></Column
@@ -147,7 +153,9 @@
       <div class="picker-footer">
         <div class="selected-name">
           <template v-if="isSave">
-            <label for="file-picker-name">{{ options?.nameFieldLabel || "File name" }}</label>
+            <label for="file-picker-name">{{
+              options?.nameFieldLabel || $t("file-picker.file-name")
+            }}</label>
             <InputText
               id="file-picker-name"
               v-model="saveFileName"
@@ -159,14 +167,14 @@
             {{
               selectedFiles.length
                 ? selectedFiles.map((f) => f.name).join(", ")
-                : "No file selected"
+                : $t("file-picker.no-file-selected")
             }}
           </span>
         </div>
         <div class="actions">
-          <Button label="Cancel" text severity="secondary" @click="onCancel" />
+          <Button :label="$t('base.cancel')" text severity="secondary" @click="onCancel" />
           <Button
-            :label="options?.buttonLabel || (isSave ? 'Save' : 'Open')"
+            :label="options?.buttonLabel || (isSave ? $t('base.save') : $t('file-picker.open'))"
             :disabled="!canConfirm"
             @click="onConfirm"
           />
@@ -177,6 +185,7 @@
 </template>
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { useUIStore, type FilePickerOptions } from "../store/ui";
 import { useAPI } from "../composables/api";
 import { useLogger } from "@pipelab/shared";
@@ -185,6 +194,7 @@ import type { FsDirectoryEntry, FsRoot } from "@pipelab/shared";
 const uiStore = useUIStore();
 const api = useAPI();
 const { logger } = useLogger();
+const { t } = useI18n();
 const options = computed(() => uiStore.filePickerOptions);
 const currentPath = ref("");
 const files = ref<FsDirectoryEntry[]>([]);
@@ -207,10 +217,10 @@ const dialogTitle = computed(
   () =>
     options.value?.title ||
     (isSave.value
-      ? "Save File"
+      ? t("file-picker.save-file")
       : allowDirectories.value && !allowFiles.value
-        ? "Open Folder"
-        : "Open File"),
+        ? t("file-picker.open-folder")
+        : t("file-picker.open-file")),
 );
 const isAtRoot = computed(() => /^\/$|^[A-Za-z]:[\\/]?$/.test(currentPath.value));
 const canConfirm = computed(() =>
@@ -253,10 +263,10 @@ const loadDirectory = async () => {
     if (r.type === "success") {
       files.value = r.result.files;
       selection.value = null;
-    } else errorMessage.value = r.ipcError || "Unable to list directory";
+    } else errorMessage.value = r.ipcError || t("file-picker.unable-list-directory");
   } catch (e) {
     logger().error("Error loading directory:", e);
-    errorMessage.value = e instanceof Error ? e.message : "Unable to list directory";
+    errorMessage.value = e instanceof Error ? e.message : t("file-picker.unable-list-directory");
   } finally {
     isLoading.value = false;
   }
@@ -303,7 +313,7 @@ const createDirectory = async () => {
   const name = newDirectoryName.value.trim();
   if (!name) return;
   if (/[\\/]/.test(name)) {
-    errorMessage.value = "Folder names cannot contain slashes.";
+    errorMessage.value = t("file-picker.folder-name-no-slashes");
     return;
   }
   const r = await api.execute("fs:createDirectory", {
@@ -312,7 +322,7 @@ const createDirectory = async () => {
   if (r.type === "success") {
     creatingDirectory.value = false;
     await loadDirectory();
-  } else errorMessage.value = r.ipcError || "Unable to create directory";
+  } else errorMessage.value = r.ipcError || t("file-picker.unable-create-directory");
 };
 const ensureExtension = (name: string) => {
   const ext = options.value?.filters?.[0]?.extensions?.[0];
@@ -325,7 +335,7 @@ const onConfirm = () => {
     if (
       props.value.includes("showOverwriteConfirmation") &&
       files.value.some((f) => !f.isDirectory && f.name === name) &&
-      !window.confirm("A file with this name already exists. Overwrite it?")
+      !window.confirm(t("file-picker.overwrite-confirm"))
     )
       return;
     uiStore.resolveFilePicker({ canceled: false, filePath: joinPath(currentPath.value, name) });

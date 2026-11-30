@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { parseConnectionsConfig } from "./connections-definition";
+import {
+  ConnectionsParseError,
+  parseConnectionsConfig,
+  type ConnectionsParseIssue,
+} from "./connections-definition";
+
+const getIssues = (value: unknown): ConnectionsParseIssue[] => {
+  try {
+    parseConnectionsConfig(value);
+  } catch (error) {
+    if (error instanceof ConnectionsParseError) return error.issues;
+    throw error;
+  }
+  throw new Error("Expected the connections config to be invalid.");
+};
 
 describe("parseConnectionsConfig", () => {
   it("preserves provider-owned fields", () => {
@@ -17,6 +31,37 @@ describe("parseConnectionsConfig", () => {
       ],
     };
     expect(parseConnectionsConfig(value)).toEqual(value);
+  });
+
+  it("uses distinct issue codes and params for translatable connection validation", () => {
+    const issues = getIssues({
+      version: "1.0.0",
+      connections: [
+        {
+          id: "",
+          pluginName: "provider",
+          name: "Account",
+          createdAt: "2026-01-01",
+          isDefault: false,
+        },
+      ],
+      workflowBindings: [{ workflowId: "release-a", alias: "publish", connectionId: "missing" }],
+    });
+
+    expect(issues).toContainEqual(
+      expect.objectContaining({
+        code: "connections.invalid.required",
+        message: "id is required.",
+        params: { field: "id" },
+      }),
+    );
+    expect(issues).toContainEqual(
+      expect.objectContaining({
+        code: "connections.binding.connection-missing",
+        message: "Connection 'missing' does not exist.",
+        params: { connection: "missing" },
+      }),
+    );
   });
 
   it("rejects unsupported versions and duplicate IDs", () => {

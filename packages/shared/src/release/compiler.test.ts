@@ -602,7 +602,7 @@ describe("generic release compiler", () => {
     });
     plan.issues.push({
       severity: "error",
-      code: "test.error",
+      code: "release.config.invalid",
       message: "planner rejected this release",
     });
     expect(() =>

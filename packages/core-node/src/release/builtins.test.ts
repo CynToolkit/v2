@@ -92,6 +92,40 @@ describe("core Release filesystem providers", () => {
     expect(zipSource?.fields?.[0]).toMatchObject({ type: "file", fileExtensions: ["zip"] });
   });
 
+  it("uses distinct source and destination validation codes with interpolation params", () => {
+    const registry = buildCoreReleaseRegistry();
+    const folderIssue = registry.sources
+      .find((source) => source.id === "@pipelab/core/source/folder")!
+      .validate({ path: "" })[0];
+    const zipIssue = registry.sources
+      .find((source) => source.id === "@pipelab/core/source/zip")!
+      .validate({ path: "" })[0];
+    const folderDestination = registry.destinations.find(
+      (destination) => destination.id === "@pipelab/core/destination/folder",
+    )!;
+    const destinationIssue = folderDestination.validate({
+      id: "folder",
+      provider: folderDestination.id,
+      enabled: true,
+      config: {},
+      slots: [{ id: "slot", name: "Production", enabled: true, config: {} }],
+    })[0];
+
+    expect(folderIssue).toMatchObject({
+      code: "folder.source.path.required",
+      message: "A folder path is required.",
+    });
+    expect(zipIssue).toMatchObject({
+      code: "zip.source.path.required",
+      message: "A ZIP path is required.",
+    });
+    expect(destinationIssue).toMatchObject({
+      code: "folder.output-dir.required",
+      message: "An output folder is required for Production.",
+      params: { name: "Production" },
+    });
+  });
+
   it.each([
     ["Folder", "@pipelab/core/source/folder", { kind: "files", container: "directory" }],
     [

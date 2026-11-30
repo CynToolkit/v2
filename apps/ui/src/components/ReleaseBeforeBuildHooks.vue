@@ -2,15 +2,14 @@
   <section class="release-field wide hook-editor" aria-labelledby="before-build-hooks-title">
     <div class="hook-editor-heading">
       <div>
-        <h3 id="before-build-hooks-title">Before build hooks</h3>
+        <h3 id="before-build-hooks-title">{{ t("release-fields.hook-title") }}</h3>
         <p>
-          Hooks run in order on this profile’s separate input copy, once before its targets are
-          packaged.
+          {{ t("release-fields.hook-description") }}
         </p>
       </div>
       <Button
         v-if="supported"
-        label="Add hook"
+        :label="t('release-fields.add-hook')"
         icon="pi pi-plus"
         text
         size="small"
@@ -19,23 +18,21 @@
     </div>
 
     <Message v-if="!supported && hooks.length" severity="warn">
-      This producer cannot run beforeBuild hooks. Disable or remove these hooks before applying it.
+      {{ t("release-fields.unsupported") }}
     </Message>
     <Message v-else-if="supported" severity="info">
-      Enter one shell command. It runs from this profile’s staged input copy, where
-      <code>__dirname</code> resolves for scripts beside <code>data.json</code>. Managed Node.js and
-      pnpm are available on <code>PATH</code>.
+      {{ t("release-fields.supported-info") }}
     </Message>
 
-    <p v-if="!hooks.length" class="empty-hooks">No beforeBuild hooks configured.</p>
+    <p v-if="!hooks.length" class="empty-hooks">{{ t("release-fields.no-hooks") }}</p>
     <article v-for="(hook, index) in hooks" :key="hook.id" class="hook-card">
       <header class="hook-card-heading">
-        <strong>Hook {{ index + 1 }}</strong>
+        <strong>{{ t("release-fields.hook", { index: index + 1 }) }}</strong>
         <div class="hook-card-actions">
           <ToggleSwitch
             :model-value="hook.enabled"
             :input-id="`before-build-enabled-${hook.id}`"
-            :aria-label="`Hook ${index + 1} enabled`"
+            :aria-label="t('release-fields.hook-enabled', { index: index + 1 })"
             @update:model-value="updateHook(index, { enabled: $event })"
           />
           <Button
@@ -43,7 +40,7 @@
             text
             rounded
             :disabled="index === 0"
-            :aria-label="`Move hook ${index + 1} up`"
+            :aria-label="t('release-fields.move-hook-up', { index: index + 1 })"
             @click="moveHook(index, -1)"
           />
           <Button
@@ -51,7 +48,7 @@
             text
             rounded
             :disabled="index === hooks.length - 1"
-            :aria-label="`Move hook ${index + 1} down`"
+            :aria-label="t('release-fields.move-hook-down', { index: index + 1 })"
             @click="moveHook(index, 1)"
           />
           <Button
@@ -59,14 +56,14 @@
             text
             rounded
             severity="danger"
-            :aria-label="`Remove hook ${index + 1}`"
+            :aria-label="t('release-fields.remove-hook', { index: index + 1 })"
             @click="removeHook(index)"
           />
         </div>
       </header>
       <div class="hook-fields">
         <div class="release-field">
-          <label :for="`before-build-command-${hook.id}`">Command</label>
+          <label :for="`before-build-command-${hook.id}`">{{ t("release-fields.command") }}</label>
           <InputText
             :id="`before-build-command-${hook.id}`"
             :model-value="hook.command"
@@ -82,6 +79,7 @@
 
 <script setup lang="ts">
 import { nanoid } from "nanoid";
+import { useI18n } from "vue-i18n";
 import type { ReleaseBeforeBuildHook } from "@pipelab/shared";
 import type {
   ReleaseBeforeBuildHooksProps,
@@ -94,6 +92,7 @@ import InputText from "primevue/inputtext";
 
 const props = defineProps<ReleaseBeforeBuildHooksProps>();
 const emit = defineEmits<ReleaseBeforeBuildHooksEmits>();
+const { t } = useI18n();
 
 const commit = (hooks: ReleaseBeforeBuildHook[]) => emit("update:hooks", hooks);
 const updateHook = (index: number, changes: Partial<ReleaseBeforeBuildHook>) =>

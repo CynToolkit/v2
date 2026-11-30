@@ -7,15 +7,17 @@
     @click="openUpgradeDialog"
   >
     <i class="mdi mdi-crown upgrade-icon"></i>
-    Upgrade now
+    {{ t("upgrade.upgrade-now") }}
   </button>
 </template>
 
 <script lang="ts" setup>
 import { computed } from "vue";
 import { useAuth } from "@renderer/store/auth";
+import { useI18n } from "vue-i18n";
 
 const authStore = useAuth();
+const { t } = useI18n();
 
 // Check if user has any active subscriptions
 const isSubscribed = computed(() => {

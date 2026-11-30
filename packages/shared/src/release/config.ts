@@ -6,9 +6,10 @@ import {
 } from "./types";
 import type { ConnectionsConfig } from "../config.schema";
 import { isSafePersistedId } from "../persisted-id";
+import type { ValidationCode } from "./validation-codes";
 
 import { isRecord } from "../guards";
-const requiredString = (value: unknown): boolean =>
+const requiredString = (value: unknown): value is string =>
   typeof value === "string" && value.trim().length > 0;
 export const validateReleaseConfigShape = (config: unknown): ValidationIssue[] => {
   const issues: ValidationIssue[] = [];
@@ -26,6 +27,7 @@ export const validateReleaseConfigShape = (config: unknown): ValidationIssue[] =
     issues.push({
       code: "release.config.version",
       message: `Only release configuration version ${RELEASE_CONFIG_VERSION} is supported.`,
+      params: { version: RELEASE_CONFIG_VERSION },
       severity: "error",
       path: "version",
     });
@@ -34,6 +36,7 @@ export const validateReleaseConfigShape = (config: unknown): ValidationIssue[] =
       issues.push({
         code: "release.config.required",
         message: `${key} is required.`,
+        params: { field: key },
         severity: "error",
         path: key,
       });
@@ -101,6 +104,7 @@ export const validateReleaseConfigShape = (config: unknown): ValidationIssue[] =
       issues.push({
         code: "release.config.duplicate-id",
         message: `ID '${id}' is already used at ${previous}.`,
+        params: { id, path: previous },
         severity: "error",
         path,
       });
@@ -171,7 +175,7 @@ export const validateReleaseConfigShape = (config: unknown): ValidationIssue[] =
     if (build.beforeBuild !== undefined) {
       if (!Array.isArray(build.beforeBuild)) {
         issues.push({
-          code: "release.build.before-build.invalid",
+          code: "release.build.before-build.array",
           message: "beforeBuild must be an array of configured hooks.",
           severity: "error",
           path: `${path}.beforeBuild`,
@@ -186,7 +190,7 @@ export const validateReleaseConfigShape = (config: unknown): ValidationIssue[] =
           !requiredString(hook.command)
         ) {
           issues.push({
-            code: "release.build.before-build.invalid",
+            code: "release.build.before-build.hook",
             message: "Hooks require a safe ID, enabled state, and one non-empty command.",
             severity: "error",
             path: `${path}.beforeBuild.${hookIndex}`,
@@ -313,39 +317,71 @@ const positiveInteger = (value: unknown) =>
 
 const validateWorkflowSettings = (settings: unknown): ValidationIssue[] => {
   if (settings === undefined) return [];
-  const issue = (path: string, message: string): ValidationIssue => ({
-    code: "release.config.settings",
+  const issue = (
+    code: ValidationCode,
+    path: string,
+    message: string,
+    params?: Record<string, string | number>,
+  ): ValidationIssue => ({
+    code,
     message,
     severity: "error",
     path: `settings${path}`,
+    ...(params ? { params } : {}),
   });
-  if (!isRecord(settings)) return [issue("", "settings must be an object.")];
+  if (!isRecord(settings))
+    return [issue("release.config.settings", "", "settings must be an object.")];
   const issues: ValidationIssue[] = [];
   for (const key of ["checkDestinations", "keepFailedArtifacts"])
     if (settings[key] !== undefined && typeof settings[key] !== "boolean")
-      issues.push(issue(`.${key}`, `${key} must be a boolean.`));
+      issues.push(
+        issue("release.config.settings.boolean", `.${key}`, `${key} must be a boolean.`, {
+          field: key,
+        }),
+      );
   const retention = settings.retention;
   if (retention !== undefined) {
-    if (!isRecord(retention)) issues.push(issue(".retention", "retention must be an object."));
+    if (!isRecord(retention))
+      issues.push(
+        issue(
+          "release.config.settings.retention-object",
+          ".retention",
+          "retention must be an object.",
+        ),
+      );
     else {
       for (const group of ["history", "artifacts"]) {
         const rules = retention[group];
         if (rules === undefined) continue;
         if (!isRecord(rules)) {
-          issues.push(issue(`.retention.${group}`, `${group} must be an object.`));
+          issues.push(
+            issue(
+              "release.config.settings.retention-group-object",
+              `.retention.${group}`,
+              `${group} must be an object.`,
+              { group },
+            ),
+          );
           continue;
         }
         for (const key of ["maxRuns", "maxAgeDays"])
           if (rules[key] !== undefined && !positiveInteger(rules[key]))
             issues.push(
-              issue(`.retention.${group}.${key}`, `${key} must be a whole number of at least 1.`),
+              issue(
+                "release.config.settings.positive-integer",
+                `.retention.${group}.${key}`,
+                `${key} must be a whole number of at least 1.`,
+                { field: key },
+              ),
             );
       }
       if (retention.failedMaxAgeDays !== undefined && !positiveInteger(retention.failedMaxAgeDays))
         issues.push(
           issue(
+            "release.config.settings.positive-integer",
             ".retention.failedMaxAgeDays",
             "failedMaxAgeDays must be a whole number of at least 1.",
+            { field: "failedMaxAgeDays" },
           ),
         );
       if (
@@ -353,18 +389,37 @@ const validateWorkflowSettings = (settings: unknown): ValidationIssue[] => {
         typeof retention.keepLatestSuccessful !== "boolean"
       )
         issues.push(
-          issue(".retention.keepLatestSuccessful", "keepLatestSuccessful must be a boolean."),
+          issue(
+            "release.config.settings.keep-latest-successful-boolean",
+            ".retention.keepLatestSuccessful",
+            "keepLatestSuccessful must be a boolean.",
+          ),
         );
     }
   }
   const notifications = settings.notifications;
   if (notifications !== undefined) {
     if (!isRecord(notifications))
-      issues.push(issue(".notifications", "notifications must be an object."));
+      issues.push(
+        issue(
+          "release.config.settings.notifications-object",
+          ".notifications",
+          "notifications must be an object.",
+        ),
+      );
     else
       for (const key of ["onSuccess", "onFailure"])
         if (notifications[key] !== undefined && typeof notifications[key] !== "boolean")
-          issues.push(issue(`.notifications.${key}`, `${key} must be a boolean.`));
+          issues.push(
+            issue(
+              "release.config.settings.boolean",
+              `.notifications.${key}`,
+              `${key} must be a boolean.`,
+              {
+                field: key,
+              },
+            ),
+          );
   }
   return issues;
 };
@@ -441,11 +496,12 @@ export const validateReleaseConnectionReferences = (
       const selected = values[field.key];
       if (selected === undefined || selected === null || selected === "") continue;
       const connection = typeof selected === "string" ? knownByAlias.get(selected) : undefined;
-      if (!connection) {
+      if (typeof selected !== "string" || !connection) {
         if (typeof selected === "string" && /^[A-Za-z_][A-Za-z0-9_-]*$/.test(selected)) continue;
         issues.push({
           code: "release.connection.missing",
           message: `Connection '${String(selected)}' does not exist.`,
+          params: { connection: String(selected) },
           severity: "error",
           path: `${path}.${field.key}`,
         });
@@ -459,6 +515,7 @@ export const validateReleaseConnectionReferences = (
         issues.push({
           code: "release.connection.integration",
           message: `Connection '${selected}' does not belong to integration '${field.integration}'.`,
+          params: { connection: selected, integration: field.integration },
           severity: "error",
           path: `${path}.${field.key}`,
         });

@@ -1,7 +1,7 @@
 import { createSteamUploadTask, WORKFLOW_TASK_ID, type SteamTaskServices } from "./upload-to-steam";
 import { checkSteamPreflight, testSteamConnection } from "./preflight";
 import { createProviderDefinition } from "@pipelab/shared";
-import type { ReleaseDestinationDefinition } from "@pipelab/shared";
+import type { ReleaseDestinationDefinition, ValidationIssue } from "@pipelab/shared";
 import { steamDestinationDescriptor, steamMetadata } from "./metadata";
 
 export { createSteamUploadTask, WORKFLOW_TASK_ID };
@@ -18,7 +18,7 @@ export const steamDestination: ReleaseDestinationDefinition = {
     ...(!String(config.config.accountConnectionId || "").trim()
       ? [
           {
-            code: "steam.account.required",
+            code: "steam.account.required" as const,
             message: "A Steam account connection is required.",
             severity: "error" as const,
             path: "config.accountConnectionId",
@@ -28,7 +28,7 @@ export const steamDestination: ReleaseDestinationDefinition = {
     ...(!String(config.config.appId || "").trim()
       ? [
           {
-            code: "steam.app-id.required",
+            code: "steam.app-id.required" as const,
             message: "Steam App ID is required.",
             severity: "error" as const,
             path: "config.appId",
@@ -38,7 +38,7 @@ export const steamDestination: ReleaseDestinationDefinition = {
     ...(isNotDigits(config.config.appId)
       ? [
           {
-            code: "steam.app-id.digits",
+            code: "steam.app-id.digits" as const,
             message: "Steam App ID must contain only digits.",
             severity: "error" as const,
             path: "config.appId",
@@ -48,18 +48,20 @@ export const steamDestination: ReleaseDestinationDefinition = {
     ...config.slots
       .map((slot, index) => ({ slot, index }))
       .filter(({ slot }) => slot.enabled && isNotDigits(slot.config.depotId))
-      .map(({ slot, index }) => ({
+      .map<ValidationIssue>(({ slot, index }) => ({
         code: "steam.depot.digits",
         message: `Depot ID must contain only digits for ${slot.name?.trim() || `Deployment ${index + 1}`}.`,
+        params: { deployment: slot.name?.trim() || `Deployment ${index + 1}` },
         severity: "error" as const,
         path: `slots.${slot.id}.config.depotId`,
       })),
     ...config.slots
       .map((slot, index) => ({ slot, index }))
       .filter(({ slot }) => slot.enabled && !String(slot.config.depotId || "").trim())
-      .map(({ slot, index }) => ({
+      .map<ValidationIssue>(({ slot, index }) => ({
         code: "steam.depot.required",
         message: `Depot ID is required for ${slot.name?.trim() || `Deployment ${index + 1}`}.`,
+        params: { deployment: slot.name?.trim() || `Deployment ${index + 1}` },
         severity: "error" as const,
         path: `slots.${slot.id}.config.depotId`,
       })),

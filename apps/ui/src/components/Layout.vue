@@ -151,13 +151,13 @@
         <router-link
           to="/cloud-files"
           class="sidebar-nav-item"
-          aria-label="Cloud files"
+          :aria-label="$t('home.cloud-files')"
           :class="{ active: route.path === '/cloud-files' }"
           :aria-current="route.path === '/cloud-files' ? 'page' : undefined"
-          v-tooltip.right="isSidebarCollapsed ? 'Cloud files' : undefined"
+          v-tooltip.right="isSidebarCollapsed ? $t('home.cloud-files') : undefined"
         >
           <i class="mdi mdi-cloud-outline nav-icon" aria-hidden="true" />
-          <span v-show="!isSidebarCollapsed" class="nav-label">Cloud files</span>
+          <span v-show="!isSidebarCollapsed" class="nav-label">{{ $t("home.cloud-files") }}</span>
         </router-link>
       </nav>
 
@@ -193,21 +193,27 @@
           v-if="updateStatus === 'update-available' && updateDownloadUrl"
           class="sidebar-update-btn"
           @click="openLink(updateDownloadUrl)"
-          v-tooltip.right="isSidebarCollapsed ? `v${updateVersion} available` : undefined"
+          v-tooltip.right="
+            isSidebarCollapsed
+              ? $t('layout.update-available-version', { version: updateVersion })
+              : undefined
+          "
         >
           <i class="mdi mdi-download nav-icon" />
           <span v-show="!isSidebarCollapsed" class="status-text">
-            Update v{{ updateVersion }}
+            {{ $t("layout.update-version", { version: updateVersion }) }}
           </span>
         </button>
         <button
           v-else-if="updateStatus === 'update-downloaded'"
           class="sidebar-update-btn"
           @click="shell.installUpdate()"
-          v-tooltip.right="isSidebarCollapsed ? 'Restart to update' : undefined"
+          v-tooltip.right="isSidebarCollapsed ? $t('layout.restart-to-update') : undefined"
         >
           <i class="mdi mdi-restart nav-icon" />
-          <span v-show="!isSidebarCollapsed" class="status-text">Restart to update</span>
+          <span v-show="!isSidebarCollapsed" class="status-text">{{
+            $t("layout.restart-to-update")
+          }}</span>
         </button>
         <div
           v-else-if="updateStatusText"
@@ -238,7 +244,9 @@
           >
             <i class="mdi mdi-crown nav-icon" />
             <span v-show="!isSidebarCollapsed">{{
-              subscriptionStatus === "error" ? "Plan unavailable" : "Checking plan…"
+              subscriptionStatus === "error"
+                ? $t("layout.plan-unavailable")
+                : $t("layout.plan-checking")
             }}</span>
           </div>
           <div v-if="subscriptionStatus === 'error' && !isSidebarCollapsed" class="plan-retry-wrap">
@@ -248,11 +256,11 @@
               :disabled="isLoadingSubscriptions"
               @click="retrySubscription"
             >
-              Retry plan check
+              {{ $t("layout.plan-retry") }}
             </button>
           </div>
           <details v-if="subscriptionError && !isSidebarCollapsed" class="plan-error-details">
-            <summary>Show lookup error</summary>
+            <summary>{{ $t("layout.plan-show-error") }}</summary>
             <p>{{ subscriptionError }}</p>
           </details>
         </div>
@@ -260,12 +268,14 @@
         <!-- Help & Support -->
         <button
           class="sidebar-nav-item"
-          aria-label="Help & Support"
+          :aria-label="$t('layout.help-support')"
           @click="toggleHelpMenu"
-          v-tooltip.right="isSidebarCollapsed ? 'Help & Support' : undefined"
+          v-tooltip.right="isSidebarCollapsed ? $t('layout.help-support') : undefined"
         >
           <i class="mdi mdi-help-circle-outline nav-icon" />
-          <span v-show="!isSidebarCollapsed" class="nav-label">Help & Support</span>
+          <span v-show="!isSidebarCollapsed" class="nav-label">{{
+            $t("layout.help-support")
+          }}</span>
         </button>
         <Menu ref="$helpMenu" :model="helpMenuItems" :popup="true">
           <template #item="{ item, props }">
@@ -284,12 +294,12 @@
         <!-- Settings -->
         <button
           class="sidebar-nav-item"
-          aria-label="Settings"
-          v-tooltip.right="isSidebarCollapsed ? 'Settings' : undefined"
+          :aria-label="$t('layout.settings')"
+          v-tooltip.right="isSidebarCollapsed ? $t('layout.settings') : undefined"
           @click="isSettingsModalVisible = true"
         >
           <i class="mdi mdi-cog-outline nav-icon" />
-          <span v-show="!isSidebarCollapsed" class="nav-label">Settings</span>
+          <span v-show="!isSidebarCollapsed" class="nav-label">{{ $t("layout.settings") }}</span>
         </button>
 
         <div v-if="user" class="sidebar-divider" />
@@ -303,16 +313,16 @@
           <button
             class="account-logout-btn"
             :class="{ 'collapsed-logout': isSidebarCollapsed }"
-            v-tooltip.right="isSidebarCollapsed ? 'Logout' : undefined"
-            v-tooltip.top="!isSidebarCollapsed ? 'Logout' : undefined"
+            v-tooltip.right="isSidebarCollapsed ? $t('layout.logout') : undefined"
+            v-tooltip.top="!isSidebarCollapsed ? $t('layout.logout') : undefined"
             @click="logout"
             :disabled="!auth.isAuthTransportReady || auth.isAuthenticating"
             :title="
               auth.isAuthTransportReady
                 ? undefined
                 : isBrowser
-                  ? 'Browser authentication is not configured.'
-                  : 'Reconnect the agent to sign out.'
+                  ? $t('home.sign-in-unavailable')
+                  : $t('layout.reconnect-to-sign-out')
             "
           >
             <i class="mdi mdi-logout" />
@@ -323,7 +333,7 @@
         <button
           v-if="!user && auth.hasLoginProvider"
           class="sidebar-nav-item login-btn"
-          v-tooltip.right="isSidebarCollapsed ? 'Login / Register' : undefined"
+          v-tooltip.right="isSidebarCollapsed ? $t('layout.login-register') : undefined"
           @click="auth.displayAuthModal()"
           :disabled="
             !auth.isAuthTransportReady ||
@@ -334,26 +344,28 @@
             auth.isAuthTransportReady
               ? undefined
               : isBrowser
-                ? 'Browser authentication is not configured.'
-                : 'Connect an agent to sign in.'
+                ? $t('home.sign-in-unavailable')
+                : $t('layout.connect-to-sign-in')
           "
         >
           <i class="mdi mdi-login nav-icon" />
-          <span v-show="!isSidebarCollapsed" class="nav-label">Login / Register</span>
+          <span v-show="!isSidebarCollapsed" class="nav-label">{{
+            $t("layout.login-register")
+          }}</span>
         </button>
         <p
           v-if="isBrowser && !user && !auth.hasLoginProvider && !isSidebarCollapsed"
           class="hosted-account-note"
         >
-          Browser authentication is not configured for this deployment.
+          {{ $t("home.sign-in-unavailable") }}
         </p>
         <button
           v-if="isBrowser && !user && !auth.hasLoginProvider"
           type="button"
           class="hosted-account-note-trigger"
           :class="{ 'desktop-collapsed-note': isSidebarCollapsed }"
-          aria-label="Browser authentication is not configured for this deployment."
-          v-tooltip.right="'Browser authentication is not configured for this deployment.'"
+          :aria-label="$t('home.sign-in-unavailable-detail')"
+          v-tooltip.right="$t('home.sign-in-unavailable-detail')"
         >
           <i class="mdi mdi-information-outline" aria-hidden="true" />
         </button>
@@ -375,7 +387,7 @@
         </div>
         <Button
           v-if="!isBrowser && agentStatus === 'offline'"
-          label="Reconnect"
+          :label="$t('layout.reconnect')"
           icon="mdi mdi-refresh"
           text
           size="small"
@@ -462,7 +474,7 @@
     <Dialog
       v-model:visible="isSettingsModalVisible"
       modal
-      header="Settings"
+      :header="$t('layout.settings')"
       :style="{ width: 'min(75vw, 64rem)', height: '80%' }"
       :breakpoints="{ '760px': '95vw' }"
       :pt="{ content: { class: 'settings-dialog-content' } }"
@@ -571,17 +583,15 @@ const newProjectName = ref("");
 const renameProjectName = ref("");
 const canCreateProject = computed(() => newProjectName.value.trim().length > 0);
 const agentNoticeTitle = computed(() => {
-  if (agentStatus.value === "offline") return "Pipelab agent not connected";
-  if (agentStatus.value === "starting") return "Starting Pipelab";
-  return "Connecting to Pipelab";
+  if (agentStatus.value === "offline") return t("layout.agent-offline-title");
+  if (agentStatus.value === "starting") return t("layout.agent-starting-title");
+  return t("layout.agent-connecting-title");
 });
 const agentNoticeMessage = computed(() => {
   if (agentStatus.value === "offline")
-    return isBrowser
-      ? "Connect a Pipelab agent to load your projects and enable actions."
-      : "Start the Pipelab agent to load your projects and enable actions.";
-  if (agentStatus.value === "starting") return "Pipelab is preparing your projects and actions.";
-  return "Waiting for the Pipelab agent to connect.";
+    return isBrowser ? t("layout.agent-offline-browser") : t("layout.agent-offline-desktop");
+  if (agentStatus.value === "starting") return t("layout.agent-starting-message");
+  return t("layout.agent-connecting-message");
 });
 const agentNoticeIcon = computed(() =>
   agentStatus.value === "offline" ? "mdi-lan-disconnect" : "mdi-loading mdi-spin",
@@ -676,15 +686,15 @@ const connectionIcon = computed(() => {
 const connectionText = computed(() => {
   switch (connectionState.value) {
     case "connected":
-      return "Connected";
+      return t("layout.connection-connected");
     case "connecting":
-      return "Connecting...";
+      return t("layout.connection-connecting");
     case "disconnected":
-      return "Disconnected";
+      return t("layout.connection-disconnected");
     case "error":
-      return "Connection Error";
+      return t("layout.connection-error");
     default:
-      return "Disconnected";
+      return t("layout.connection-disconnected");
   }
 });
 
@@ -693,13 +703,13 @@ const updateStatusText = computed(() => {
     case "update-not-available":
       return "";
     case "update-downloading":
-      return `Downloading update… ${updateProgress.value ?? 0}%`;
+      return t("layout.update-downloading", { percent: updateProgress.value ?? 0 });
     case "update-available":
-      return "Update available";
+      return t("layout.update-available");
     case "checking-for-update":
-      return "Checking for update...";
+      return t("layout.update-checking");
     case "error":
-      return "Error";
+      return t("base.error");
     default:
       return "";
   }
@@ -711,21 +721,21 @@ const toggleHelpMenu = (event: MouseEvent) => {
 
 const helpMenuItems = computed(() => [
   {
-    label: "Documentation",
+    label: t("layout.documentation"),
     icon: "mdi mdi-book-open-page-variant-outline",
     command: () => {
       openLink("https://docs.pipelab.app");
     },
   },
   {
-    label: "Community Discord",
+    label: t("layout.community-discord"),
     icon: "pi pi-discord",
     command: () => {
       openLink("https://discord.gg/your-invite-code");
     },
   },
   {
-    label: "Report an Issue",
+    label: t("layout.report-issue"),
     icon: "mdi mdi-github",
     command: () => {
       openLink("https://github.com/CynToolkit/v2/issues/new");
@@ -743,8 +753,8 @@ const logout = async () => {
   if (auth.authState === "ERROR") {
     toast.add({
       severity: "error",
-      summary: "Could not sign out",
-      detail: "Check your connection and try again.",
+      summary: t("layout.signout-failed"),
+      detail: t("layout.signout-failed-detail"),
       life: 4000,
     });
   }
@@ -1242,18 +1252,21 @@ handle("update:set-status", async (_event, { value }) => {
 .sidebar-collapsed .sidebar-project-select {
   flex: 0 0 40px;
   width: 40px;
-  height: 36px;
+  height: 40px;
 
   :deep(.p-select-label) {
-    padding: 0.5rem 0.25rem;
+    display: grid;
+    place-items: center;
+    padding: 0;
   }
 
   .project-select-value {
     justify-content: center;
   }
 
+  /* The initial is the control; a chevron squeezed beside it only looks cramped. */
   :deep(.p-select-dropdown) {
-    width: 0.75rem;
+    display: none;
   }
 }
 

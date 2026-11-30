@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 import type { ReleaseDestinationAccountPreview } from "../utils/release-connection-bindings";
 import type { ReleaseDestinationAccountPreviewProps } from "./ReleaseDestinationAccountPreview.types";
 
 const props = defineProps<ReleaseDestinationAccountPreviewProps>();
+const { t } = useI18n();
 const reusedAccounts = computed(() => {
   const destinationsByConnection = new Map<string, Map<string, ReleaseDestinationAccountPreview>>();
   for (const preview of props.previews) {
@@ -26,16 +28,20 @@ const reusedAccounts = computed(() => {
 </script>
 
 <template>
-  <section v-if="reusedAccounts.length" aria-label="Connection reuse" class="wide">
+  <section v-if="reusedAccounts.length" :aria-label="$t('app.connection-reuse')" class="wide">
     <p
       v-for="warning in reusedAccounts"
       :key="warning.connectionId"
       role="status"
       class="connection-reuse-warning"
     >
-      {{ warning.destinationLabels.join(" and ") }} use the same saved Connection “{{
-        warning.connectionName
-      }}” ({{ warning.integrationName }}). Check that this is intended.
+      {{
+        t("app.connection-reuse-warning", {
+          destinations: warning.destinationLabels.join(` ${t("app.and")} `),
+          connection: warning.connectionName,
+          integration: warning.integrationName,
+        })
+      }}
     </p>
   </section>
 </template>

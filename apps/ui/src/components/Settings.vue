@@ -8,18 +8,23 @@
     <p>
       {{
         !isReady
-          ? "Settings will be available when the agent connects."
-          : settingsError || "Loading settings…"
+          ? t("settings-page.settings-available-agent")
+          : settingsError || t("settings-page.loading-settings")
       }}
     </p>
-    <Button v-if="isReady && settingsStatus === 'error'" label="Retry" text @click="loadSettings" />
+    <Button
+      v-if="isReady && settingsStatus === 'error'"
+      :label="$t('home.retry')"
+      text
+      @click="loadSettings"
+    />
   </div>
   <div v-else class="settings-container" :inert="!isBrowser && !isReady">
     <!-- Left Sidebar -->
-    <nav class="settings-sidebar" aria-label="Settings sections">
+    <nav class="settings-sidebar" :aria-label="t('settings-page.sections-label')">
       <!-- Options Group -->
       <div class="sidebar-group">
-        <div class="sidebar-group-header">Options</div>
+        <div class="sidebar-group-header">{{ t("settings-page.options") }}</div>
         <button
           type="button"
           class="sidebar-item"
@@ -52,7 +57,7 @@
 
       <!-- Account Group -->
       <div v-if="user" class="sidebar-group">
-        <div class="sidebar-group-header">Account</div>
+        <div class="sidebar-group-header">{{ t("settings-page.account") }}</div>
         <button
           type="button"
           class="sidebar-item"
@@ -60,7 +65,7 @@
           @click="currentSection = 'profile'"
         >
           <i class="mdi mdi-account-outline mr-2"></i>
-          <span>Profile</span>
+          <span>{{ t("settings-page.profile") }}</span>
         </button>
         <button
           type="button"
@@ -69,7 +74,7 @@
           @click="currentSection = 'billing'"
         >
           <i class="mdi mdi-credit-card mr-2"></i>
-          <span>Billing</span>
+          <span>{{ t("settings-page.billing") }}</span>
         </button>
         <!-- <div
           class="sidebar-item"
@@ -88,7 +93,7 @@
       <div v-if="currentSection === 'general'" class="settings-panel">
         <div class="section-header">
           <h3>{{ t("settings.tabs.general") }}</h3>
-          <p class="description">Configure primary application behaviors and settings.</p>
+          <p class="description">{{ t("settings-page.general-description") }}</p>
         </div>
 
         <div class="settings-group">
@@ -98,15 +103,15 @@
               <div class="setting-description">
                 {{
                   isBrowser
-                    ? "Stored in this browser."
-                    : "Toggle between light and dark mode for the application interface."
+                    ? t("settings-page.stored-in-browser")
+                    : t("settings-page.theme-description")
                 }}
               </div>
             </div>
             <div class="setting-action">
               <ToggleSwitch
                 :disabled="!isBrowser && !settingsRef"
-                aria-label="Toggle dark mode"
+                :aria-label="t('settings-page.toggle-dark-mode')"
                 input-id="app-theme"
                 :model-value="
                   isBrowser ? browserPreferences.theme === 'dark' : settingsRef?.theme === 'dark'
@@ -124,8 +129,8 @@
               <div class="setting-description">
                 {{
                   isBrowser
-                    ? "Stored in this browser."
-                    : "Select your preferred language for the application UI."
+                    ? t("settings-page.stored-in-browser")
+                    : t("settings-page.language-description")
                 }}
               </div>
             </div>
@@ -154,22 +159,23 @@
           <div v-if="desktopUpdates" class="setting-item">
             <div class="setting-content">
               <label id="update-channel-label" for="update-channel" class="setting-title">
-                Update channel
+                {{ t("settings-page.update-channel") }}
               </label>
               <div id="update-channel-status" class="setting-description" role="status">
-                <template v-if="checkingChannel">Checking for releases…</template>
+                <template v-if="checkingChannel">{{
+                  t("settings-page.checking-releases")
+                }}</template>
                 <template v-else-if="channelCheckFailed">
-                  Unable to check for releases.
-                  <Button label="Retry" text size="small" @click="checkUpdateChannel" />
+                  {{ t("settings-page.unable-check-releases") }}
+                  <Button :label="$t('home.retry')" text size="small" @click="checkUpdateChannel" />
                 </template>
                 <template v-else-if="channelUpdate">
-                  Version {{ channelUpdate.version }} is available. The other channel uses a
-                  separate installation and local data folder.
+                  {{ t("settings-page.version-available", { version: channelUpdate.version }) }}
                 </template>
                 <template v-else-if="selectedChannel && selectedChannel !== installedChannel">
-                  This channel has no release newer than your installed version.
+                  {{ t("settings-page.channel-no-newer-release") }}
                 </template>
-                <template v-else>Automatic updates follow your installed channel.</template>
+                <template v-else>{{ t("settings-page.automatic-updates") }}</template>
               </div>
             </div>
             <div class="setting-action flex flex-wrap gap-2">
@@ -186,7 +192,7 @@
               />
               <Button
                 v-if="channelUpdate"
-                label="Open release"
+                :label="t('settings-page.open-release')"
                 outlined
                 size="small"
                 @click="shell.openExternal(channelUpdate.downloadUrl)"
@@ -196,8 +202,10 @@
 
           <div class="setting-item">
             <div class="setting-content">
-              <div class="setting-title">Dashboard Guide</div>
-              <div class="setting-description">Restart the interactive dashboard guide.</div>
+              <div class="setting-title">{{ t("settings-page.dashboard-guide") }}</div>
+              <div class="setting-description">
+                {{ t("settings-page.dashboard-guide-description") }}
+              </div>
             </div>
             <div class="setting-action flex gap-2">
               <Button
@@ -207,7 +215,7 @@
                 :label="t('settings.restart-dashboard-tour')"
                 :disabled="!canRestartTour"
                 :title="
-                  canRestartTour ? undefined : 'Connect an agent to restart the dashboard guide.'
+                  canRestartTour ? undefined : t('settings-page.restart-dashboard-agent-title')
                 "
                 @click="restartTour"
               >
@@ -227,7 +235,7 @@
         <div class="section-header">
           <h3>{{ t("settings.tabs.advanced") }}</h3>
           <p class="description" role="status">
-            Machine storage, cache, and filesystem settings require a connected Desktop agent.
+            {{ t("settings-page.machine-settings-require-agent") }}
           </p>
         </div>
       </div>
@@ -249,7 +257,7 @@
                 <span>{{ t("settings.disk-usage") }}</span>
               </div>
               <Button
-                v-tooltip.top="'Refresh storage info'"
+                v-tooltip.top="t('settings-page.refresh-storage-info')"
                 text
                 severity="secondary"
                 size="small"
@@ -332,7 +340,7 @@
             class="sandbox-breakdown-container mt-4"
           >
             <h4 class="text-sm font-semibold mb-3 opacity-90">
-              {{ t("settings.storage-breakdown", "Pipelab Sandbox Directory Breakdown") }}
+              {{ t("settings-page.storage-breakdown") }}
             </h4>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div
@@ -398,16 +406,14 @@
         <div class="settings-group mt-4">
           <div class="setting-item">
             <div class="setting-content">
-              <span class="setting-title">Run History and Artifacts</span>
-              <span class="setting-description">
-                Run history and associated Pipelab-managed run files are kept until you clear them.
-                Cleanup removes each run’s managed workspace, staging, and cache folders. Unrelated
-                files are kept.
-              </span>
+              <span class="setting-title">{{ t("settings-page.run-history-title") }}</span>
+              <span class="setting-description">{{
+                t("settings-page.run-history-description")
+              }}</span>
             </div>
             <div class="setting-action">
               <Button
-                label="Clear all run history"
+                :label="t('settings-page.clear-run-history')"
                 severity="danger"
                 size="small"
                 outlined
@@ -423,21 +429,14 @@
         <div class="settings-group mt-4">
           <div class="setting-item">
             <div class="setting-content">
-              <span class="setting-title">{{
-                t("settings.clean-packages-title", "Clean Package Cache")
-              }}</span>
+              <span class="setting-title">{{ t("settings-page.clean-package-cache-title") }}</span>
               <span class="setting-description">
-                {{
-                  t(
-                    "settings.clean-packages-desc",
-                    "Deletes all downloaded packages and cached runner dependencies. Force-reinstalls them cleanly on the next run.",
-                  )
-                }}
+                {{ t("settings-page.clean-package-cache-description") }}
               </span>
             </div>
             <div class="setting-action">
               <Button
-                :label="t('settings.clean-packages-btn', 'Clean Packages')"
+                :label="t('settings-page.clean-package-cache-button')"
                 severity="danger"
                 size="small"
                 outlined
@@ -453,12 +452,9 @@
         <div class="settings-group mt-4">
           <div class="setting-item flex-column align-items-stretch">
             <div class="setting-content mb-2">
-              <span class="setting-title">{{
-                t("settings.package-cache-folder", "Package Cache Folder")
-              }}</span>
+              <span class="setting-title">{{ t("settings-page.package-cache-folder") }}</span>
               <span class="setting-description">
-                Change the directory where downloaded dependencies are cached. Leave blank to use
-                default workspace storage.
+                {{ t("settings-page.package-cache-folder-description") }}
               </span>
             </div>
             <div class="flex gap-2 align-items-center">
@@ -467,15 +463,20 @@
                 class="flex-grow-1"
                 size="small"
                 readonly
-                placeholder="Default sandboxed cache folder"
+                :placeholder="t('settings-page.default-cache-folder')"
               />
-              <Button label="Browse" size="small" severity="secondary" @click="browseCacheFolder" />
+              <Button
+                :label="$t('settings.browse', 'Browse')"
+                size="small"
+                severity="secondary"
+                @click="browseCacheFolder"
+              />
               <Button
                 icon="pi pi-folder-open"
                 size="small"
                 severity="secondary"
                 outlined
-                v-tooltip.top="'Open folder'"
+                v-tooltip.top="t('settings-page.open-folder')"
                 @click="openCacheFolder"
               />
               <Button
@@ -484,7 +485,7 @@
                 size="small"
                 severity="danger"
                 outlined
-                v-tooltip.top="'Reset to default'"
+                v-tooltip.top="t('settings-page.reset-default')"
                 @click="resetCacheFolder"
               />
             </div>
@@ -492,11 +493,10 @@
 
           <div class="setting-item flex-column align-items-stretch mt-3">
             <div class="setting-content mb-2">
-              <span class="setting-title">Workflow Temporary Folder</span>
-              <span class="setting-description">
-                Change the directory where temporary build and intermediate files are processed.
-                Leave blank to use default workspace storage.
-              </span>
+              <span class="setting-title">{{ t("settings-page.workflow-temp-folder") }}</span>
+              <span class="setting-description">{{
+                t("settings-page.workflow-temp-folder-description")
+              }}</span>
             </div>
             <div class="flex gap-2 align-items-center">
               <InputText
@@ -504,15 +504,20 @@
                 class="flex-grow-1"
                 size="small"
                 readonly
-                placeholder="Default sandboxed temp folder"
+                :placeholder="t('settings-page.default-temp-folder')"
               />
-              <Button label="Browse" size="small" severity="secondary" @click="browseTempFolder" />
+              <Button
+                :label="$t('settings.browse', 'Browse')"
+                size="small"
+                severity="secondary"
+                @click="browseTempFolder"
+              />
               <Button
                 icon="pi pi-folder-open"
                 size="small"
                 severity="secondary"
                 outlined
-                v-tooltip.top="'Open folder'"
+                v-tooltip.top="t('settings-page.open-folder')"
                 @click="openTempFolder"
               />
               <Button
@@ -521,7 +526,7 @@
                 size="small"
                 severity="danger"
                 outlined
-                v-tooltip.top="'Reset to default'"
+                v-tooltip.top="t('settings-page.reset-default')"
                 @click="resetTempFolder"
               />
             </div>
@@ -619,17 +624,21 @@
       <!-- Billing Tab Content -->
       <div v-if="currentSection === 'billing'" class="settings-panel">
         <div class="section-header">
-          <h3>Billing</h3>
-          <p class="description">Manage your account billing details and premium subscriptions.</p>
+          <h3>{{ t("settings-page.billing-title") }}</h3>
+          <p class="description">{{ t("settings-page.billing-description") }}</p>
         </div>
 
         <div v-if="subscriptionStatus !== 'ready'" role="status">
           <p>
-            {{ subscriptionStatus === "error" ? "Unable to check your plan." : "Checking plan…" }}
+            {{
+              subscriptionStatus === "error"
+                ? t("settings-page.unable-check-plan")
+                : t("settings-page.checking-plan")
+            }}
           </p>
           <Button
             v-if="subscriptionStatus === 'error'"
-            label="Retry"
+            :label="$t('home.retry')"
             text
             @click="authStore.fetchSubscription()"
           />
@@ -647,24 +656,26 @@
               <!-- Row 1: Plan Name -->
               <div class="setting-item">
                 <div class="setting-content">
-                  <span class="setting-title">Subscription Plan</span>
-                  <span class="setting-description">Your current active subscription.</span>
+                  <span class="setting-title">{{ t("settings-page.subscription-plan") }}</span>
+                  <span class="setting-description">{{
+                    t("settings-page.current-active-subscription")
+                  }}</span>
                 </div>
                 <div class="setting-action flex items-center gap-2">
                   <span class="font-bold text-sm text-color mr-2">{{
                     subscription.product.name
                   }}</span>
-                  <span class="installed-badge">Active</span>
+                  <span class="installed-badge">{{ t("settings-page.active") }}</span>
                 </div>
               </div>
 
               <!-- Row 2: Price -->
               <div class="setting-item">
                 <div class="setting-content">
-                  <span class="setting-title">Pricing</span>
-                  <span class="setting-description"
-                    >The billing amount and frequency of your plan.</span
-                  >
+                  <span class="setting-title">{{ t("settings-page.pricing") }}</span>
+                  <span class="setting-description">{{
+                    t("settings-page.pricing-description")
+                  }}</span>
                 </div>
                 <div class="setting-action">
                   <span class="font-semibold text-sm text-color">
@@ -684,7 +695,9 @@
               <div class="setting-item">
                 <div class="setting-content">
                   <span class="setting-title">{{ $t("settings.start-date") }}</span>
-                  <span class="setting-description">When your subscription started.</span>
+                  <span class="setting-description">{{
+                    t("settings-page.subscription-started")
+                  }}</span>
                 </div>
                 <div class="setting-action">
                   <span class="text-sm font-medium text-color">{{
@@ -699,9 +712,9 @@
               <div class="setting-item">
                 <div class="setting-content">
                   <span class="setting-title">{{ $t("settings.renewal-date") }}</span>
-                  <span class="setting-description"
-                    >When your subscription will automatically renew.</span
-                  >
+                  <span class="setting-description">{{
+                    t("settings-page.subscription-renews")
+                  }}</span>
                 </div>
                 <div class="setting-action">
                   <span class="text-sm font-medium text-color">{{
@@ -737,15 +750,15 @@
       <!-- Profile Tab Content -->
       <div v-if="currentSection === 'profile'" class="settings-panel">
         <div class="section-header">
-          <h3>Profile</h3>
-          <p class="description">Your account information and subscription tier.</p>
+          <h3>{{ t("settings-page.profile") }}</h3>
+          <p class="description">{{ t("settings-page.profile-description") }}</p>
         </div>
 
         <div class="settings-group">
           <div class="setting-item">
             <div class="setting-content">
-              <span class="setting-title">Email Address</span>
-              <span class="setting-description">The email associated with your account.</span>
+              <span class="setting-title">{{ t("settings-page.email-address") }}</span>
+              <span class="setting-description">{{ t("settings-page.account-email") }}</span>
             </div>
             <div class="setting-action">
               <span class="text-sm font-semibold ph-no-capture">{{ user?.email }}</span>
@@ -754,8 +767,8 @@
 
           <div class="setting-item">
             <div class="setting-content">
-              <span class="setting-title">User ID</span>
-              <span class="setting-description">Your unique identifier.</span>
+              <span class="setting-title">{{ t("settings-page.user-id") }}</span>
+              <span class="setting-description">{{ t("settings-page.unique-identifier") }}</span>
             </div>
             <div class="setting-action flex items-center gap-2">
               <span class="font-mono text-xs mr-2">{{ user?.id }}</span>
@@ -764,7 +777,7 @@
                 severity="secondary"
                 text
                 size="small"
-                v-tooltip.top="'Copy User ID'"
+                v-tooltip.top="t('settings-page.copy-user-id')"
                 @click="copyToClipboard(user?.id || '')"
               />
             </div>
@@ -772,20 +785,24 @@
 
           <div class="setting-item">
             <div class="setting-content">
-              <span class="setting-title">Date Joined</span>
-              <span class="setting-description">When you registered your account.</span>
+              <span class="setting-title">{{ t("settings-page.date-joined") }}</span>
+              <span class="setting-description">{{ t("settings-page.registered-date") }}</span>
             </div>
             <div class="setting-action">
               <span class="text-sm font-medium text-color">
-                {{ user?.created_at ? format(new Date(user.created_at), "MMMM dd, yyyy") : "N/A" }}
+                {{
+                  user?.created_at
+                    ? format(new Date(user.created_at), "MMMM dd, yyyy")
+                    : t("settings-page.not-applicable")
+                }}
               </span>
             </div>
           </div>
 
           <div class="setting-item">
             <div class="setting-content">
-              <span class="setting-title">Status</span>
-              <span class="setting-description">Your subscription plan status.</span>
+              <span class="setting-title">{{ t("settings-page.status") }}</span>
+              <span class="setting-description">{{ t("settings-page.subscription-status") }}</span>
             </div>
             <div class="setting-action flex items-center gap-2">
               <span class="text-sm font-semibold">
@@ -793,8 +810,8 @@
                   subscriptionStatus === "ready"
                     ? subscriptions.length > 0 && subscriptions[0].status === "active"
                       ? subscriptions[0].product.name
-                      : "Free Tier"
-                    : "Unavailable"
+                      : t("settings-page.free-tier")
+                    : t("settings-page.unavailable")
                 }}
               </span>
               <span
@@ -806,10 +823,10 @@
               >
                 {{
                   subscriptionStatus !== "ready"
-                    ? "Unavailable"
+                    ? t("settings-page.unavailable")
                     : subscriptions.length > 0 && subscriptions[0].status === "active"
-                      ? "Premium"
-                      : "Free"
+                      ? t("settings-page.premium")
+                      : t("settings-page.free")
                 }}
               </span>
             </div>
@@ -818,7 +835,7 @@
 
         <div class="mt-4 flex justify-end">
           <Button
-            label="Sign Out"
+            :label="t('settings-page.sign-out')"
             severity="danger"
             outlined
             size="small"
@@ -831,18 +848,19 @@
       <!-- Team Tab Content -->
       <div v-if="currentSection === 'team'" class="settings-panel">
         <div class="section-header">
-          <h3>Team Management</h3>
-          <p class="description">Collaborate with other developers on your Release workflows.</p>
+          <h3>{{ t("settings-page.team-management") }}</h3>
+          <p class="description">{{ t("settings-page.team-description") }}</p>
         </div>
 
         <div
           class="flex flex-column items-center justify-center py-8 text-center border border-dashed rounded-lg bg-surface-50 dark:bg-surface-950 border-surface-200 dark:border-surface-800 p-6"
         >
           <i class="mdi mdi-account-multiple text-4xl mb-2 text-primary"></i>
-          <span class="text-sm font-bold block mb-1">Teams Coming Soon</span>
+          <span class="text-sm font-bold block mb-1">{{
+            t("settings-page.teams-coming-soon")
+          }}</span>
           <span class="text-xs text-muted max-w-[320px]">
-            Manage team billing, roles, shared variables, and run workflows in a collaborative
-            workspace.
+            {{ t("settings-page.teams-detail") }}
           </span>
         </div>
       </div>
@@ -899,8 +917,8 @@ const browserPreferenceError = ref("");
 
 const desktopUpdates = !isBrowser && window.isPackaged ? window.pipelab : undefined;
 const updateChannels = [
-  { label: "Stable", value: "stable" },
-  { label: "Beta", value: "beta" },
+  { label: t("settings-page.stable-channel"), value: "stable" },
+  { label: t("settings-page.beta-channel"), value: "beta" },
 ];
 const installedChannel = ref<UpdateChannel>();
 const selectedChannel = ref<UpdateChannel>();
@@ -941,7 +959,7 @@ const openTempFolder = () => shell.openManagedFolder("temp");
 const browseCacheFolder = async () => {
   const result = await api.execute("dialog:showOpenDialog", {
     properties: ["openDirectory"],
-    title: t("settings.select-cache-folder", "Select Cache Folder"),
+    title: t("settings-page.select-cache-folder"),
   });
   if (result.type === "success" && !result.result.canceled && result.result.filePaths.length > 0) {
     appSettings.updateSettings({
@@ -954,7 +972,7 @@ const browseCacheFolder = async () => {
 const browseTempFolder = async () => {
   const result = await api.execute("dialog:showOpenDialog", {
     properties: ["openDirectory"],
-    title: t("settings.select-temp-folder", "Select Temporary Folder"),
+    title: t("settings-page.select-temp-folder"),
   });
   if (result.type === "success" && !result.result.canceled && result.result.filePaths.length > 0) {
     appSettings.updateSettings({
@@ -1012,8 +1030,7 @@ const currentLocale = computed({
     if (!nextLocale) return;
     if (isBrowser) {
       if (!saveBrowserPreference("locale", nextLocale)) {
-        browserPreferenceError.value =
-          "Browser storage is unavailable. Your language was not changed.";
+        browserPreferenceError.value = t("settings-page.browser-storage-language-error");
       }
       return;
     }
@@ -1039,7 +1056,7 @@ const updateTheme = (value: boolean) => {
   browserPreferenceError.value = "";
   if (isBrowser) {
     if (!saveBrowserPreference("theme", value ? "dark" : "light")) {
-      browserPreferenceError.value = "Browser storage is unavailable. Your theme was not changed.";
+      browserPreferenceError.value = t("settings-page.browser-storage-theme-error");
     }
     return;
   }
@@ -1072,8 +1089,8 @@ const openBillingPortal = async () => {
   if (result !== "opened") {
     billingPortalError.value =
       result === "blocked"
-        ? "Allow pop-ups to open the billing portal, then try again."
-        : (requestError ?? "Unable to open the billing portal. Please try again.");
+        ? t("settings-page.open-billing-portal-blocked")
+        : (requestError ?? t("settings-page.unable-open-billing-portal"));
   }
   isBillingPortalUrlLoading.value = false;
 };
@@ -1105,9 +1122,8 @@ const clearingBuildHistory = ref(false);
 
 const clearBuildHistory = () => {
   confirm.require({
-    message:
-      "This permanently removes saved run history and each run’s Pipelab-managed workspace, staging, and cache folders. Unrelated files are kept.",
-    header: "Clear Run History and Artifacts",
+    message: t("settings-page.clear-history-confirm-message"),
+    header: t("settings-page.clear-history-confirm-header"),
     icon: "pi pi-exclamation-triangle",
     rejectClass: "p-button-secondary p-button-outlined",
     acceptClass: "p-button-danger",
@@ -1119,7 +1135,7 @@ const clearBuildHistory = () => {
         toast.add({
           severity: "success",
           summary: t("base.success", "Success"),
-          detail: "Run history and Pipelab-managed run artifacts were cleared.",
+          detail: t("settings-page.history-cleared"),
           life: 5000,
         });
       } catch (error) {
@@ -1138,11 +1154,8 @@ const clearBuildHistory = () => {
 
 const cleanPackagesCache = () => {
   confirm.require({
-    message: t(
-      "settings.clean-packages-confirm-msg",
-      "Are you sure you want to clean the package cache? The application will restart automatically to complete the operation.",
-    ),
-    header: t("settings.clean-packages-confirm-header", "Clean Package Cache"),
+    message: t("settings-page.package-cache-confirm-message"),
+    header: t("settings-page.clean-package-cache-title"),
     icon: "pi pi-exclamation-triangle",
     rejectClass: "p-button-secondary p-button-outlined",
     acceptClass: "p-button-danger",
@@ -1154,10 +1167,7 @@ const cleanPackagesCache = () => {
           toast.add({
             severity: "success",
             summary: t("base.success", "Success"),
-            detail: t(
-              "settings.packages-cleaned-restarting",
-              "Package cache cleared. Relaunching the application...",
-            ),
+            detail: t("settings-page.package-cache-cleared-restarting"),
             life: 2000,
           });
           setTimeout(async () => {
@@ -1168,7 +1178,7 @@ const cleanPackagesCache = () => {
           toast.add({
             severity: "error",
             summary: t("base.error", "Error"),
-            detail: result.ipcError || "Failed to clear package cache.",
+            detail: result.ipcError || t("settings-page.package-cache-clear-failed"),
             life: 3000,
           });
           cleaningPackages.value = false;
@@ -1177,7 +1187,8 @@ const cleanPackagesCache = () => {
         toast.add({
           severity: "error",
           summary: t("base.error", "Error"),
-          detail: (e instanceof Error && e.message) || "Failed to clear package cache.",
+          detail:
+            (e instanceof Error && e.message) || t("settings-page.package-cache-clear-failed"),
           life: 3000,
         });
         cleaningPackages.value = false;
@@ -1210,7 +1221,8 @@ const restartTour = async () => {
     toast.add({
       severity: "error",
       summary: t("base.error", "Error"),
-      detail: error instanceof Error ? error.message : "Unable to restart the dashboard guide.",
+      detail:
+        error instanceof Error ? error.message : t("settings-page.unable-restart-dashboard-guide"),
       life: 3000,
     });
   }
@@ -1222,8 +1234,8 @@ const copyToClipboard = (text: string) => {
   navigator.clipboard.writeText(text);
   toast.add({
     severity: "success",
-    summary: "Copied",
-    detail: `Version ${text} copied to clipboard`,
+    summary: t("settings-page.copied"),
+    detail: t("settings-page.version-copied", { version: text }),
     life: 2000,
   });
 };

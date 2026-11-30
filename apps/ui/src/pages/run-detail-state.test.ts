@@ -1,12 +1,16 @@
 import type { BuildHistoryEntry, Events } from "@pipelab/shared";
 import { describe, expect, it } from "vitest";
+import { i18n } from "../i18n";
 import {
   applyWorkflowEventToRunEntry,
   buildRunFailureDiagnostics,
   failureFix,
   reconcileRunEntry,
   runFailureArtifactSummary,
+  type RunDetailTranslate,
 } from "./run-detail-state";
+
+const translate: RunDetailTranslate = (key, values) => i18n.global.t(key, values);
 
 type WorkflowEvent = Extract<Events<"workflow:execute">, { type: "workflow-event" }>["data"];
 
@@ -233,7 +237,9 @@ describe("applyWorkflowEventToRunEntry", () => {
 
 describe("failureFix", () => {
   it("sends a rejected credential to Connections", () => {
-    expect(failureFix("The Itch API key was rejected.", { destinationId: "itch" })).toEqual({
+    expect(
+      failureFix("The Itch API key was rejected.", { destinationId: "itch" }, translate),
+    ).toEqual({
       kind: "connections",
       label: "Fix connection",
       destinationId: "itch",
@@ -241,28 +247,36 @@ describe("failureFix", () => {
   });
   it("sends an empty slot to that deployment", () => {
     expect(
-      failureFix("Choose an output for this destination.", {
-        destinationId: "steam",
-        slotId: "windows",
-      }),
+      failureFix(
+        "Choose an output for this destination.",
+        {
+          destinationId: "steam",
+          slotId: "windows",
+        },
+        translate,
+      ),
     ).toEqual({
       kind: "deployment",
       label: "Choose output",
       destinationId: "steam",
       slotId: "windows",
     });
-    expect(failureFix("Choose an output for this destination.")).toEqual({
+    expect(failureFix("Choose an output for this destination.", undefined, translate)).toEqual({
       kind: "configuration",
       label: "Choose output",
     });
   });
   it("sends a missing provider setting on a destination step to its settings", () => {
     expect(
-      failureFix("Depot 12 was not found.", {
-        destinationId: "steam",
-        slotId: "linux",
-        destinationName: "Steam",
-      }),
+      failureFix(
+        "Depot 12 was not found.",
+        {
+          destinationId: "steam",
+          slotId: "linux",
+          destinationName: "Steam",
+        },
+        translate,
+      ),
     ).toEqual({
       kind: "deployment",
       label: "Open Steam settings",
@@ -271,8 +285,10 @@ describe("failureFix", () => {
     });
   });
   it("offers no fix when nothing points at a view", () => {
-    expect(failureFix("No space left on device", { destinationId: "folder" })).toBeUndefined();
-    expect(failureFix("Something unexpected")).toBeUndefined();
+    expect(
+      failureFix("No space left on device", { destinationId: "folder" }, translate),
+    ).toBeUndefined();
+    expect(failureFix("Something unexpected", undefined, translate)).toBeUndefined();
   });
 });
 
@@ -291,7 +307,7 @@ describe("buildRunFailureDiagnostics", () => {
       status: "failed",
       error: { message: "The Itch API key was rejected.", code: "PREFLIGHT_FAILED", timestamp: 20 },
     };
-    const diagnostics = buildRunFailureDiagnostics(run);
+    const diagnostics = buildRunFailureDiagnostics(run, translate);
     expect(diagnostics).toHaveLength(1);
     const [destination] = diagnostics;
     expect(destination).toMatchObject({
@@ -333,7 +349,7 @@ describe("buildRunFailureDiagnostics", () => {
       },
     ];
 
-    expect(buildRunFailureDiagnostics(run)).toEqual([
+    expect(buildRunFailureDiagnostics(run, translate)).toEqual([
       expect.objectContaining({
         title: "Upload to Steam",
         destination: "Steam",
@@ -371,7 +387,7 @@ describe("buildRunFailureDiagnostics", () => {
       },
     ];
 
-    expect(buildRunFailureDiagnostics(run)).toEqual([
+    expect(buildRunFailureDiagnostics(run, translate)).toEqual([
       expect.objectContaining({
         id: "build",
         title: "Upload to Steam",
@@ -394,7 +410,7 @@ describe("buildRunFailureDiagnostics", () => {
       error: { message: "HTTP 403 Forbidden: insufficient scope", timestamp: 20 },
     };
 
-    expect(buildRunFailureDiagnostics(run)[0]).toMatchObject({
+    expect(buildRunFailureDiagnostics(run, translate)[0]).toMatchObject({
       category: "Permission",
       summary: expect.stringMatching(/permission/i),
       nextAction: expect.stringMatching(/permission|scope/i),
@@ -414,7 +430,7 @@ describe("buildRunFailureDiagnostics", () => {
       },
     };
 
-    expect(buildRunFailureDiagnostics(run)[0]).toMatchObject({
+    expect(buildRunFailureDiagnostics(run, translate)[0]).toMatchObject({
       category: "Permission",
       summary: expect.stringMatching(/local file or folder/i),
       nextAction: expect.stringMatching(/file permissions.*reported path/i),
@@ -432,7 +448,7 @@ describe("buildRunFailureDiagnostics", () => {
       timestamp: 20,
     };
 
-    expect(buildRunFailureDiagnostics(run)[0]).toMatchObject({
+    expect(buildRunFailureDiagnostics(run, translate)[0]).toMatchObject({
       title: "Run setup",
       category: "Missing tool or file",
       nextAction: expect.stringMatching(/install|path/i),
@@ -442,10 +458,10 @@ describe("buildRunFailureDiagnostics", () => {
   });
 
   it("does not show failure diagnostics for a successful or active run", () => {
-    expect(buildRunFailureDiagnostics(entry())).toEqual([]);
+    expect(buildRunFailureDiagnostics(entry(), translate)).toEqual([]);
     const completed = entry();
     completed.status = "completed";
-    expect(buildRunFailureDiagnostics(completed)).toEqual([]);
+    expect(buildRunFailureDiagnostics(completed, translate)).toEqual([]);
   });
 });
 
@@ -453,7 +469,9 @@ describe("runFailureArtifactSummary", () => {
   it("directs users to recorded artifacts and stays accurate when none were recorded", () => {
     const run = entry();
 
-    expect(runFailureArtifactSummary(run)).toBe("No artifacts were recorded for this run.");
+    expect(runFailureArtifactSummary(run, translate)).toBe(
+      "No artifacts were recorded for this run.",
+    );
 
     run.artifacts = [
       {
@@ -465,7 +483,9 @@ describe("runFailureArtifactSummary", () => {
         artifact: "package.zip",
       },
     ];
-    expect(runFailureArtifactSummary(run)).toBe("1 artifact available in the Artifacts tab.");
+    expect(runFailureArtifactSummary(run, translate)).toBe(
+      "1 artifact available in the Artifacts tab.",
+    );
   });
 });
 

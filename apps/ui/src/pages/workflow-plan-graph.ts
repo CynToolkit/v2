@@ -33,6 +33,12 @@ export interface PlanGraphLayout {
 
 type IconProviders = Parameters<typeof destinationIcon>[0];
 
+export interface PlanGraphCopy {
+  source: string;
+  automaticStep: string;
+  addedByPlanner: string;
+}
+
 export const PLAN_NODE_WIDTH = 232;
 export const PLAN_NODE_HEIGHT = 60;
 const PADDING = 16;
@@ -43,12 +49,13 @@ const nodeCopy = (
   catalog: ReleaseCatalog | undefined,
   providers: IconProviders,
   plan?: ReleasePlan,
+  copy?: PlanGraphCopy,
 ): NodeCopyResult => {
   if (node.kind === "source") {
     const source = catalog?.sources.find((item) => item.id === config.source.provider);
     return {
-      label: source?.label ?? "Source",
-      detail: "Source",
+      label: source?.label ?? copy?.source ?? "",
+      detail: copy?.source ?? "",
       icon: sourceIcon(providers, source),
     };
   }
@@ -67,8 +74,8 @@ const nodeCopy = (
   }
   if (node.kind === "automatic") {
     return {
-      label: "Automatic step",
-      detail: "Added by the planner",
+      label: copy?.automaticStep ?? "",
+      detail: copy?.addedByPlanner ?? "",
       icon: { type: "icon", icon: "mdi mdi-auto-fix" },
     };
   }
@@ -105,6 +112,7 @@ export const layoutPlanGraph = async (
   catalog?: ReleaseCatalog,
   providers: IconProviders = [],
   plan?: ReleasePlan,
+  copy?: PlanGraphCopy,
 ): Promise<PlanGraphLayout> => {
   const { default: ELK } = await import("elkjs/lib/elk.bundled.js");
   const known = new Set(graph.nodes.map((node) => node.id));
@@ -145,7 +153,7 @@ export const layoutPlanGraph = async (
   const nodes: PlanGraphNode[] = graph.nodes.map((node) => ({
     id: node.id,
     kind: node.kind,
-    ...nodeCopy(node, config, catalog, providers, plan),
+    ...nodeCopy(node, config, catalog, providers, plan, copy),
     x: positions.get(node.id)?.x ?? 0,
     y: positions.get(node.id)?.y ?? 0,
   }));

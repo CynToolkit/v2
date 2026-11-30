@@ -136,7 +136,11 @@ describe("Construct source inspection", () => {
 
       const readable = await inspect({ path: file, profilePath: "" }, { host });
       expect(readable.fieldOptions?.version).toEqual([
-        { label: "r466-2 · saved in project", value: "r466-2" },
+        {
+          label: "r466-2 · saved in project",
+          value: "r466-2",
+          metadata: { placeholder: "r466-2" },
+        },
         { label: "latest", value: "latest" },
         { label: "beta", value: "beta" },
       ]);

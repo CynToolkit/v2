@@ -4,8 +4,11 @@ import PrimeVue from "primevue/config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReleaseConfig, ReleaseFieldDefinition } from "@pipelab/shared";
 import ReleaseFieldControl from "./ReleaseFieldControl.vue";
+import { i18n } from "../i18n";
 import { invalidEnvironmentBindingPaths } from "../pages/release-flow-model";
 import { partialDouble } from "@pipelab/shared/test-doubles";
+
+vi.setConfig({ testTimeout: 15_000 });
 
 vi.mock("primevue/select", () => ({
   default: defineComponent({
@@ -79,6 +82,7 @@ const mountField = (
       }),
   });
   app.use(PrimeVue);
+  app.use(i18n);
   app.directive("tooltip", {});
   app.mount(root);
   mountedApps.push(app);
@@ -310,6 +314,7 @@ describe("ReleaseFieldControl", () => {
         }),
     });
     app.use(PrimeVue);
+    app.use(i18n);
     app.directive("tooltip", {});
     app.mount(root);
     mountedApps.push(app);

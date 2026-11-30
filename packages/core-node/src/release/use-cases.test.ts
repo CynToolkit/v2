@@ -20,8 +20,10 @@ import {
   type ReleasePlanningContext,
   type ReleaseProducerDefinition,
   type ReleaseRegistry,
+  type ValidationIssue,
   usedTargetKeys,
 } from "@pipelab/shared";
+import { partialDouble } from "@pipelab/shared/test-doubles";
 import { buildHostNeutralRegistry } from "./test-registry";
 
 /**
@@ -808,12 +810,12 @@ const fakePlayStore: ReleaseDestinationDefinition = {
     typeof item.config.credentials === "string" && item.config.credentials
       ? []
       : [
-          {
+          partialDouble<ValidationIssue>({
             code: "play.credentials.required",
             message: "A Play Console account is required.",
             severity: "error",
             path: "config.credentials",
-          },
+          }),
         ],
   compile: (artifact, item, current) => [
     {
@@ -838,12 +840,12 @@ const fakePages: ReleaseDestinationDefinition = {
     typeof item.config.project === "string" && item.config.project
       ? []
       : [
-          {
+          partialDouble<ValidationIssue>({
             code: "pages.project.required",
             message: "A Pages project is required.",
             severity: "error",
             path: "config.project",
-          },
+          }),
         ],
   compile: (artifact, item, current) => [
     {

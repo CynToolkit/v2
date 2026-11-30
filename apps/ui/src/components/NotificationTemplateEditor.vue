@@ -1,9 +1,11 @@
 <template>
   <div class="template-editor">
     <div class="field-head">
-      <span>Message</span>
+      <span>{{ $t("notification-editor.message") }}</span>
       <small
-        >Type <code>{{ "{{" }}</code> for variables. Hover one to see its value.</small
+        >{{ $t("notification-editor.type-instructions") }}
+        <code>{{ "{{" }}</code>
+        {{ $t("notification-editor.instructions-rest") }}</small
       >
     </div>
     <div ref="host" class="editor-host" />
@@ -13,16 +15,20 @@
       class="reset-link"
       @click="model = defaultValue"
     >
-      Reset to the default message
+      {{ $t("notification-editor.reset") }}
     </button>
-    <div class="variable-chips" role="group" aria-label="Insert a variable">
+    <div
+      class="variable-chips"
+      role="group"
+      :aria-label="$t('notification-editor.insert-variable')"
+    >
       <button
         v-for="info in variables"
         :key="info.name"
         type="button"
         class="variable-chip"
         v-tooltip.top="chipTooltip(info)"
-        :aria-label="`Insert ${info.name}`"
+        :aria-label="$t('notification-editor.insert', { name: info.name })"
         @click="insert(info.name)"
       >
         <i class="pi pi-plus" aria-hidden="true" />{{ info.name }}
@@ -31,24 +37,28 @@
     <small v-if="unknownMessage" class="editor-warning" role="status">{{ unknownMessage }}</small>
     <div class="preview" aria-live="polite">
       <div class="preview-head">
-        <span>Preview</span>
+        <span>{{ $t("notification-editor.preview") }}</span>
         <small :class="{ 'over-limit': overLimit }">
           <template v-if="maxLength">{{ fullPreview.length }} / {{ maxLength }} · </template
-          >{{ hasRealValues ? "Uses your latest run" : "Sample values" }}
+          >{{
+            hasRealValues
+              ? $t("notification-editor.uses-latest-run")
+              : $t("notification-editor.sample-values")
+          }}
         </small>
       </div>
       <p v-if="preview.trim()" class="preview-body">{{ preview }}</p>
-      <p v-else class="preview-empty">Nothing to send yet.</p>
-      <small v-if="overLimit" class="editor-warning" role="status"
-        >{{ overLimit }} characters over the limit. A run cuts the message at
-        {{ maxLength }}.</small
-      >
+      <p v-else class="preview-empty">{{ $t("notification-editor.nothing-to-send") }}</p>
+      <small v-if="overLimit" class="editor-warning" role="status">{{
+        $t("notification-editor.over-limit", { count: overLimit, maxLength })
+      }}</small>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { EditorState } from "@codemirror/state";
 import {
   Decoration,
@@ -72,6 +82,7 @@ import type { NotificationTemplateEditorProps } from "./NotificationTemplateEdit
 
 const props = defineProps<NotificationTemplateEditorProps>();
 const model = defineModel<string>({ required: true });
+const { t } = useI18n();
 
 const host = ref<HTMLDivElement>();
 let view: EditorView | undefined;
@@ -98,14 +109,19 @@ const unknownMessage = computed(() => {
     ),
   ];
   return names.length
-    ? `Unknown variable${names.length > 1 ? "s" : ""}: ${names.map((name) => "{{" + name + "}}").join(", ")}. A run leaves ${names.length > 1 ? "them" : "it"} as written.`
+    ? t("notification-editor.unknown-variables", {
+        variables: names.map((name) => "{{" + name + "}}").join(", "),
+      })
     : "";
 });
 
 const chipTooltip = (info: NotificationVariableInfo) =>
   info.value === undefined
-    ? `${info.description}. Click to insert.`
-    : `${info.description}. Latest run: ${info.value}`;
+    ? t("notification-editor.variable-insert", { description: info.description })
+    : t("notification-editor.variable-latest", {
+        description: info.description,
+        value: info.value,
+      });
 
 const variablePattern = /\{\{\s*([A-Za-z][A-Za-z0-9_]*)\s*\}\}/g;
 
@@ -151,10 +167,13 @@ const variableHover = hoverTooltip((editor, pos) => {
         title.textContent = info ? info.name : match[1]!;
         const body = document.createElement("span");
         body.textContent = !info
-          ? "Unknown variable. A run leaves it as written."
+          ? t("notification-editor.unknown-variable")
           : info.value !== undefined
-            ? `Latest run: ${info.value}`
-            : `${info.description}. Filled in when the run finishes.`;
+            ? t("notification-editor.variable-latest", {
+                description: info.description,
+                value: info.value,
+              })
+            : t("notification-editor.variable-filled", { description: info.description });
         dom.append(title, body);
         return { dom };
       },
@@ -253,12 +272,18 @@ onMounted(() => {
         history(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         EditorView.lineWrapping,
-        placeholder("Write the message, for example {{workflow}} {{status}}"),
+        placeholder(
+          t("notification-editor.placeholder", {
+            example: "{{workflow}} {{status}}",
+          }),
+        ),
         variableDecorations(),
         variableHover,
         autocompletion({ override: [completeVariables], icons: false }),
         theme,
-        EditorView.contentAttributes.of({ "aria-label": "Message template" }),
+        EditorView.contentAttributes.of({
+          "aria-label": t("notification-editor.template-label"),
+        }),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) model.value = update.state.doc.toString();
         }),

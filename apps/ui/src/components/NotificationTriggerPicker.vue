@@ -1,7 +1,7 @@
 <template>
   <div class="rules">
     <template v-for="(trigger, index) in triggers" :key="index">
-      <span v-if="index > 0" class="rule-or">or</span>
+      <span v-if="index > 0" class="rule-or">{{ $t("notification-editor.or") }}</span>
       <div class="rule">
         <Select
           class="rule-event"
@@ -9,7 +9,7 @@
           :options="eventOptions"
           option-label="label"
           option-value="on"
-          :aria-label="`Event ${index + 1}`"
+          :aria-label="$t('notification-editor.event', { index: index + 1 })"
           @update:model-value="changeKind(index, $event)"
         >
           <template #value="{ value }">
@@ -32,8 +32,8 @@
           :options="destinations"
           option-label="label"
           option-value="id"
-          placeholder="Choose a destination"
-          :aria-label="`Destination for event ${index + 1}`"
+          :placeholder="$t('notification-editor.destination-placeholder')"
+          :aria-label="$t('notification-editor.destination-for-event', { index: index + 1 })"
           @update:model-value="changeDestination(index, trigger, $event)"
         >
           <template #value="{ value, placeholder }">
@@ -63,18 +63,18 @@
           size="small"
           severity="secondary"
           icon="pi pi-times"
-          :aria-label="`Remove event ${index + 1}`"
-          v-tooltip.top="'Remove this event'"
+          :aria-label="$t('notification-editor.remove-event', { index: index + 1 })"
+          v-tooltip.top="$t('notification-editor.remove-event-tooltip')"
           @click="remove(index)"
         />
       </div>
     </template>
     <p v-if="!triggers.length" class="rule-empty" role="status">
-      Add an event, or this notification is never sent.
+      {{ $t("notification-editor.empty-events") }}
     </p>
     <Button
       class="rule-add"
-      label="Add another event"
+      :label="$t('notification-editor.add-event')"
       icon="pi pi-plus"
       text
       size="small"
@@ -87,6 +87,7 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 import type { ReleaseNotificationTrigger } from "@pipelab/shared";
 import {
   effectiveTriggers,
@@ -109,9 +110,15 @@ interface EventOption {
 }
 
 const props = defineProps<NotificationTriggerPickerProps>();
+const { t } = useI18n();
 
-const eventOptions: EventOption[] = [...TRIGGER_EVENTS];
-const eventOf = (kind: TriggerEventKind) => TRIGGER_EVENTS.find((event) => event.on === kind);
+const eventOptions = computed<EventOption[]>(() =>
+  TRIGGER_EVENTS.map((event) => ({
+    ...event,
+    label: t(`notification-editor.event-${event.on}`),
+  })),
+);
+const eventOf = (kind: TriggerEventKind) => eventOptions.value.find((event) => event.on === kind);
 const destinationOf = (id: string) =>
   props.destinations.find((destination) => destination.id === id);
 const triggers = computed(() => effectiveTriggers(props.target));

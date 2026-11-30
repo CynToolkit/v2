@@ -24,4 +24,19 @@ describe("steam id validation", () => {
   it("rejects literal non-digit ids", () => {
     expect(issueCodes("app", "sdf")).toEqual(["steam.app-id.digits", "steam.depot.digits"]);
   });
+  it("provides deployment names for translated depot issues", () => {
+    const issues = steamDestination.validate(
+      partialDouble({
+        id: "steam",
+        provider: steamDestination.id,
+        enabled: true,
+        config: { accountConnectionId: "a", appId: "480" },
+        slots: [{ id: "s", name: "Production", enabled: true, config: { depotId: "bad" } }],
+      }),
+      partialDouble({ host: { platform: "linux", architecture: "x64" } }),
+    );
+    expect(issues).toContainEqual(
+      expect.objectContaining({ code: "steam.depot.digits", params: { deployment: "Production" } }),
+    );
+  });
 });

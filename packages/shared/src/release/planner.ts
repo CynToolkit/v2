@@ -19,12 +19,19 @@ import type {
   ValidationIssue,
 } from "./types";
 import type { SourceRefResult, AutomaticQueueItem } from "./planner.types";
+import type { ValidationCode } from "./validation-codes";
 
-const error = (code: string, message: string, path?: string): ValidationIssue => ({
+const error = (
+  code: ValidationCode,
+  message: string,
+  path?: string,
+  params?: Record<string, string | number>,
+): ValidationIssue => ({
   code,
   message,
   severity: "error",
   path,
+  ...(params ? { params } : {}),
 });
 const sourceRef = (ref: ReleaseOutputRef): ref is SourceRefResult =>
   "source" in ref && ref.source === true;
@@ -137,6 +144,7 @@ export const planRelease = (
         "release.source.unknown",
         `Unknown source provider: ${config.source.provider}`,
         "source.provider",
+        { provider: config.source.provider },
       ),
     );
   else
@@ -155,6 +163,7 @@ export const planRelease = (
           "release.build.id.duplicate",
           `Build ID is not unique: ${build.id}.`,
           `builds.${index}.id`,
+          { buildId: build.id },
         ),
       );
     builds.set(build.id, build);
@@ -257,6 +266,7 @@ export const planRelease = (
           "release.build.input.cycle",
           `Build cycle detected at ${buildId}.`,
           buildPath(buildId, ".input"),
+          { buildId },
         ),
       );
       return undefined;
@@ -274,6 +284,7 @@ export const planRelease = (
           "release.build.engine.unknown",
           `Unknown build engine: ${build.engine}.`,
           buildPath(buildId, ".engine"),
+          { engine: build.engine },
         ),
       );
       return undefined;
@@ -284,6 +295,7 @@ export const planRelease = (
           "release.build.engine.automatic",
           `Automatic producer ${build.engine} cannot be selected as a build engine.`,
           buildPath(buildId, ".engine"),
+          { engine: build.engine },
         ),
       );
     resolving.add(buildId);
@@ -301,6 +313,7 @@ export const planRelease = (
             "release.build.inputs.unsupported",
             `${definition.label} consumes a single input; configure input instead of inputs.`,
             buildPath(buildId, ".inputs"),
+            { producer: definition.label },
           ),
         );
       let candidates: Candidate[] = [];
@@ -344,6 +357,7 @@ export const planRelease = (
                 "release.build.input.ambiguous",
                 `Build ${buildId} has multiple compatible inputs.`,
                 buildPath(buildId, ".input"),
+                { buildId },
               ),
             );
             break;
@@ -361,6 +375,7 @@ export const planRelease = (
               "release.build.input.rejected",
               directAcceptance.reason,
               buildPath(buildId, ".input"),
+              { reason: directAcceptance.reason },
             ),
           );
         }
@@ -373,6 +388,7 @@ export const planRelease = (
             "release.build.input.missing",
             `Build ${buildId} has no compatible input.`,
             buildPath(buildId, ".input"),
+            { buildId },
           ),
         );
       resolving.delete(buildId);
@@ -394,14 +410,16 @@ export const planRelease = (
           "release.build.before-build.unsupported",
           `${definition.label} does not support Build Profile beforeBuild hooks.`,
           buildPath(buildId, ".beforeBuild"),
+          { producer: definition.label },
         ),
       );
     if (activeHooks.length && selectedInputs)
       issues.push(
         error(
-          "release.build.before-build.unsupported",
+          "release.build.before-build.multi-input",
           `${definition.label} consumes several inputs and does not support Build Profile beforeBuild hooks.`,
           buildPath(buildId, ".beforeBuild"),
+          { producer: definition.label },
         ),
       );
     else if (activeHooks.length && selected.descriptor.container !== "directory")
@@ -425,6 +443,7 @@ export const planRelease = (
               buildId,
               `.targets.${build.targets.findIndex((candidate) => candidate.id === target.id)}`,
             ),
+            { target: target.id, engine: build.engine },
           ),
         );
         return target;
@@ -438,6 +457,7 @@ export const planRelease = (
               buildId,
               `.targets.${build.targets.findIndex((candidate) => candidate.id === target.id)}`,
             ),
+            { target: target.id, type: build.type },
           ),
         );
       if (targetDefinition.isAvailable) {
@@ -448,12 +468,15 @@ export const planRelease = (
             if (!target.enabled) return;
             issues.push(
               error(
-                "release.build.target.unavailable",
+                availability.code
+                  ? `release.build.target.unavailable.${availability.code}`
+                  : "release.build.target.unavailable",
                 availability.reason ?? `Target ${target.id} is unavailable.`,
                 buildPath(
                   buildId,
                   `.targets.${build.targets.findIndex((candidate) => candidate.id === target.id)}`,
                 ),
+                { target: target.id, ...availability.params },
               ),
             );
           });
@@ -504,6 +527,7 @@ export const planRelease = (
             "release.build.target.descriptor",
             `Target ${target.id} must declare an output descriptor for a multi-input build.`,
             buildPath(buildId, ".targets"),
+            { target: target.id },
           ),
         );
         continue;
@@ -512,9 +536,10 @@ export const planRelease = (
       if (!descriptor) {
         issues.push(
           error(
-            "release.build.target.descriptor",
+            "release.build.target.descriptor.missing",
             `Target ${target.id} does not declare an output descriptor.`,
             buildPath(buildId, ".targets"),
+            { target: target.id },
           ),
         );
         continue;
@@ -579,7 +604,9 @@ export const planRelease = (
       const issuePath = buildPath(buildId, `.inputs.${index}`);
       if (!sourceRef(ref) && resolving.has(ref.buildId)) {
         issues.push(
-          error("release.build.input.cycle", `Build cycle detected at ${ref.buildId}.`, issuePath),
+          error("release.build.input.cycle", `Build cycle detected at ${ref.buildId}.`, issuePath, {
+            buildId: ref.buildId,
+          }),
         );
         failed = true;
         return;
@@ -590,6 +617,7 @@ export const planRelease = (
             "release.build.inputs.duplicate",
             `Build ${buildId} lists the same input more than once: ${keyFor(ref)}.`,
             issuePath,
+            { buildId, input: keyFor(ref) },
           ),
         );
         failed = true;
@@ -603,12 +631,13 @@ export const planRelease = (
       }
       const acceptance = accepted(candidate.descriptor, definition, context.host);
       if (!acceptance.accepted) {
+        const reason = "reason" in acceptance ? acceptance.reason : undefined;
         issues.push(
           error(
-            "release.build.inputs.rejected",
-            ("reason" in acceptance && acceptance.reason) ||
-              `${definition.label} cannot consume input ${keyFor(ref)}.`,
+            reason ? "release.build.inputs.rejected.reason" : "release.build.inputs.rejected",
+            reason ?? `${definition.label} cannot consume input ${keyFor(ref)}.`,
             issuePath,
+            reason ? { reason } : { producer: definition.label, input: keyFor(ref) },
           ),
         );
         failed = true;
@@ -628,6 +657,7 @@ export const planRelease = (
           "release.build.reference.disabled",
           `Referenced build is missing: ${ref.buildId}.`,
           issuePath,
+          { buildId: ref.buildId },
         ),
       );
       return undefined;
@@ -640,6 +670,7 @@ export const planRelease = (
           "release.destination.input.invalid",
           `Referenced target is missing: ${ref.buildId}/${ref.targetId}.`,
           issuePath,
+          { buildId: ref.buildId, target: ref.targetId },
         ),
       );
       return undefined;
@@ -664,6 +695,7 @@ export const planRelease = (
           "release.build.input.missing",
           `Build ${build.id} has no compatible input.`,
           buildPath(build.id, ".input"),
+          { buildId: build.id },
         ),
       );
   const destinations: ReleasePlan["destinations"] = [];
@@ -678,6 +710,7 @@ export const planRelease = (
           "release.destination.unknown",
           `Unknown destination provider: ${destination.provider}.`,
           `destinations.${index}.provider`,
+          { provider: destination.provider },
         ),
       );
       continue;
@@ -704,6 +737,7 @@ export const planRelease = (
           "release.destination.slot.required",
           `Destination ${destination.id} must have an enabled slot.`,
           `destinations.${index}.slots`,
+          { destination: destination.id },
         ),
       );
     const slots = destination.slots.flatMap<ResolvedReleaseDestinationSlot>((slot, slotIndex) => {
@@ -737,16 +771,19 @@ export const planRelease = (
             destination: definition,
           }) ?? { accepted: true },
       );
-      if (!acceptance.accepted)
+      if (!acceptance.accepted) {
+        const reason = "reason" in acceptance ? acceptance.reason : undefined;
         issues.push(
           error(
-            "release.destination.input.incompatible",
-            "reason" in acceptance && acceptance.reason
-              ? acceptance.reason
-              : `Destination ${destination.id} cannot consume the selected output.`,
+            reason
+              ? "release.destination.input.incompatible.reason"
+              : "release.destination.input.incompatible",
+            reason ?? `Destination ${destination.id} cannot consume the selected output.`,
             `destinations.${index}.slots.${slotIndex}.input`,
+            reason ? { reason } : { destination: destination.id },
           ),
         );
+      }
       graph.nodes.push({ id: `${destination.id}:${slot.id}`, kind: "destination" });
       graph.edges.push({
         from: sourceRef(candidate.ref) ? "source" : candidate.ref.buildId,
@@ -768,6 +805,7 @@ export const planRelease = (
           "release.notification.unknown",
           `Unknown notification provider: ${notification.provider}`,
           `notifications.${index}.provider`,
+          { provider: notification.provider },
         ),
       );
       continue;

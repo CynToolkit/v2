@@ -6,24 +6,19 @@
           <div class="workflow-icon"><i class="mdi mdi-rocket-launch-outline" /></div>
           <div class="workflow-heading">
             <h1 v-if="title">{{ title }}</h1>
-            <h1 v-else class="title-skeleton" aria-label="Loading workflow" />
+            <h1
+              v-else
+              class="title-skeleton"
+              :aria-label="$t('workflow-layout.loading-workflow')"
+            />
           </div>
-          <RouterLink
-            v-if="planIssueCount"
-            :to="`${basePath}/plan`"
-            class="issue-chip"
-            v-tooltip.bottom="'Open the plan'"
-          >
-            <i class="pi pi-exclamation-triangle" aria-hidden="true" />
-            {{ planIssueCount }} {{ planIssueCount === 1 ? "issue" : "issues" }}
-          </RouterLink>
         </div>
         <div ref="actionsEl" class="workflow-actions" />
       </div>
     </header>
 
     <div class="workflow-nav-bar">
-      <nav ref="nav" class="workflow-nav" aria-label="Workflow navigation">
+      <nav ref="nav" class="workflow-nav" :aria-label="$t('workflow-layout.navigation')">
         <RouterLink
           v-for="tab in tabs"
           :key="tab.id"
@@ -32,7 +27,6 @@
           :aria-current="active === tab.id ? 'page' : undefined"
         >
           <i :class="tab.icon" aria-hidden="true" />{{ tab.label }}
-          <span v-if="tab.count !== undefined" class="tab-count">{{ tab.count }}</span>
         </RouterLink>
         <span class="nav-indicator" :style="indicatorStyle" aria-hidden="true" />
       </nav>
@@ -40,8 +34,8 @@
         :to="`${basePath}/settings`"
         class="settings-link"
         :aria-current="active === 'settings' ? 'page' : undefined"
-        aria-label="Workflow settings"
-        v-tooltip.bottom="'Workflow settings'"
+        :aria-label="$t('workflow-layout.settings')"
+        v-tooltip.bottom="$t('workflow-layout.settings')"
       >
         <i class="mdi mdi-cog-outline" aria-hidden="true" />
       </RouterLink>
@@ -69,6 +63,7 @@ import { onBeforeRouteLeave, RouterLink, RouterView, useRoute } from "vue-router
 import { useAgentAvailability } from "@renderer/composables/useAgentAvailability";
 import { workflowActionsKey } from "../composables/workflow-header-state";
 import { provideWorkflowDocument } from "../composables/useWorkflowDocument";
+import { useI18n } from "vue-i18n";
 
 type TabId = "configuration" | "builds" | "plan" | "runs" | "settings";
 
@@ -76,6 +71,7 @@ const actionsEl = ref<HTMLElement>();
 provide(workflowActionsKey, actionsEl);
 
 const route = useRoute();
+const { t } = useI18n();
 const agent = useAgentAvailability();
 const flowId = computed(() => String(route.params.flowId));
 const projectId = computed(() => String(route.params.projectId));
@@ -102,32 +98,31 @@ const current = computed(() =>
   workflowDoc.flow.value?.id === flowId.value ? workflowDoc.flow.value : undefined,
 );
 const title = computed(() => current.value?.name);
-const planIssueCount = computed(
-  () => workflowDoc.plan.value?.issues.filter((issue) => issue.severity === "error").length ?? 0,
-);
-
-const buildCount = computed(() => current.value?.builds.length);
 const tabs = computed(() => [
   {
     id: "configuration" as const,
-    label: "Configuration",
+    label: t("workflow-layout.configuration"),
     icon: "mdi mdi-tune-variant",
     to: basePath.value,
   },
   {
     id: "builds" as const,
-    label: "Builds",
+    label: t("workflow-layout.builds"),
     icon: "mdi mdi-hammer-wrench",
     to: `${basePath.value}/builds`,
-    count: buildCount.value || undefined,
   },
   {
     id: "plan" as const,
-    label: "Plan",
+    label: t("workflow-layout.plan"),
     icon: "mdi mdi-graph-outline",
     to: `${basePath.value}/plan`,
   },
-  { id: "runs" as const, label: "Runs", icon: "mdi mdi-history", to: `${basePath.value}/runs` },
+  {
+    id: "runs" as const,
+    label: t("workflow-layout.runs"),
+    icon: "mdi mdi-history",
+    to: `${basePath.value}/runs`,
+  },
 ]);
 
 watch(
@@ -352,17 +347,6 @@ onUnmounted(() => window.removeEventListener("resize", placeIndicator));
     width 0.28s var(--pl-ease),
     opacity 0.15s;
 }
-.tab-count {
-  min-width: 18px;
-  padding: 0 6px;
-  color: var(--pl-muted);
-  background: var(--pl-sunken);
-  border-radius: 999px;
-  font-size: 0.7rem;
-  font-weight: 600;
-  line-height: 18px;
-  text-align: center;
-}
 .settings-link {
   display: grid;
   width: 34px;
@@ -385,18 +369,6 @@ onUnmounted(() => window.removeEventListener("resize", placeIndicator));
 .settings-link:focus-visible {
   outline: 2px solid var(--pl-focus);
   outline-offset: -2px;
-}
-.issue-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
-  color: var(--p-orange-600, #ea580c);
-  background: color-mix(in srgb, var(--p-orange-500, #f97316) 12%, transparent);
-  border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-decoration: none;
 }
 .title-skeleton {
   width: 160px;

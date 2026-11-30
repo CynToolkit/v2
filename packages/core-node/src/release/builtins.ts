@@ -19,6 +19,7 @@ import {
   type ReleaseDestinationDefinition,
   type ReleaseProducerDefinition,
   type ReleaseSourceDefinition,
+  type ValidationIssue,
   type ReleaseSourceDescriptor,
 } from "@pipelab/shared";
 import { CORE_WORKFLOW_TASKS, type WorkflowStep } from "@pipelab/workflow-runtime";
@@ -42,7 +43,7 @@ const folderSource: ReleaseSourceDefinition = {
       ? []
       : [
           {
-            code: "source.path.required",
+            code: "folder.source.path.required",
             message: "A folder path is required.",
             severity: "error",
             path: "path",
@@ -104,7 +105,7 @@ const zipSource = (descriptor: ReleaseSourceDescriptor): ReleaseSourceDefinition
         ? []
         : [
             {
-              code: "source.path.required",
+              code: "zip.source.path.required",
               message: "A ZIP path is required.",
               severity: "error",
               path: "path",
@@ -137,12 +138,16 @@ const folderDestination: ReleaseDestinationDefinition = {
     destination.slots
       .map((slot, index) => ({ slot, index }))
       .filter(({ slot }) => slot.enabled && !String(slot.config.outputDir ?? "").trim())
-      .map(({ slot, index }) => ({
-        code: "folder.output-dir.required",
-        message: `An output folder is required for ${slot.name?.trim() || `Deployment ${index + 1}`}.`,
-        severity: "error" as const,
-        path: `slots.${slot.id}.config.outputDir`,
-      })),
+      .map<ValidationIssue>(({ slot, index }) => {
+        const name = slot.name?.trim() || `Deployment ${index + 1}`;
+        return {
+          code: "folder.output-dir.required",
+          message: `An output folder is required for ${name}.`,
+          params: { name },
+          severity: "error" as const,
+          path: `slots.${slot.id}.config.outputDir`,
+        };
+      }),
   compile: (artifact, destination, slot) => [
     {
       id: `release-folder-${destination.id}-${slot.id}`,
@@ -174,12 +179,16 @@ const zipDestination: ReleaseDestinationDefinition = {
     destination.slots
       .map((slot, index) => ({ slot, index }))
       .filter(({ slot }) => slot.enabled && !String(slot.config.outputPath ?? "").trim())
-      .map(({ slot, index }) => ({
-        code: "zip.output-path.required",
-        message: `A ZIP output path is required for ${slot.name?.trim() || `Deployment ${index + 1}`}.`,
-        severity: "error" as const,
-        path: `slots.${slot.id}.config.outputPath`,
-      })),
+      .map<ValidationIssue>(({ slot, index }) => {
+        const name = slot.name?.trim() || `Deployment ${index + 1}`;
+        return {
+          code: "zip.output-path.required",
+          message: `A ZIP output path is required for ${name}.`,
+          params: { name },
+          severity: "error" as const,
+          path: `slots.${slot.id}.config.outputPath`,
+        };
+      }),
   compile: (artifact, destination, slot) =>
     artifact.descriptor.container === "archive"
       ? [

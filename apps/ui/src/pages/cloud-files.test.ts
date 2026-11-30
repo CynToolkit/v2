@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { i18n } from "../i18n";
 import { createApp, nextTick, type App } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -48,6 +49,7 @@ const mountedRoots: HTMLElement[] = [];
 const mountPage = () => {
   const root = document.createElement("div");
   const app = createApp(CloudFilesPage);
+  app.use(i18n);
   app.mount(root);
   mountedApps.push(app);
   mountedRoots.push(root);

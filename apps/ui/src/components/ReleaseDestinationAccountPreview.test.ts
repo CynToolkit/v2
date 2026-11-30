@@ -3,6 +3,7 @@ import { createApp, h, type App } from "vue";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ReleaseDestinationAccountPreview as ReleaseDestinationAccountPreviewData } from "../utils/release-connection-bindings";
 import ReleaseDestinationAccountPreview from "./ReleaseDestinationAccountPreview.vue";
+import { i18n } from "../i18n";
 
 const mountedApps: App[] = [];
 
@@ -36,7 +37,7 @@ describe("ReleaseDestinationAccountPreview", () => {
           ],
         }),
     });
-    app.mount(root);
+    app.use(i18n).mount(root);
     mountedApps.push(app);
 
     const warning = root.querySelector('[role="status"]');
@@ -73,7 +74,7 @@ describe("ReleaseDestinationAccountPreview", () => {
           ],
         }),
     });
-    app.mount(root);
+    app.use(i18n).mount(root);
     mountedApps.push(app);
 
     expect(root.querySelector('[role="status"]')).toBeNull();

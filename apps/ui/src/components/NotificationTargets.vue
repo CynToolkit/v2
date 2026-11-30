@@ -3,12 +3,13 @@
     <div class="section-heading">
       <div>
         <h2>
-          Notifications<span v-if="targets.length" class="section-count">{{ targets.length }}</span>
+          {{ $t("notification-targets.heading")
+          }}<span v-if="targets.length" class="section-count">{{ targets.length }}</span>
         </h2>
       </div>
       <div class="section-actions">
         <Button
-          label="Add notification"
+          :label="$t('notification-targets.add')"
           icon="pi pi-plus"
           outlined
           size="small"
@@ -18,8 +19,10 @@
       </div>
     </div>
     <div v-if="!targets.length" class="empty-card">
-      <i class="mdi mdi-bell-outline" /><strong>No notifications yet</strong>
-      <span>Announce finished runs to a chat channel or webhook, from the app or the CLI.</span>
+      <i class="mdi mdi-bell-outline" /><strong>{{
+        $t("notification-targets.empty-title")
+      }}</strong>
+      <span>{{ $t("notification-targets.empty-body") }}</span>
     </div>
     <article
       v-for="(target, index) in targets"
@@ -31,8 +34,10 @@
         <ToggleSwitch
           class="row-switch"
           :model-value="target.enabled"
-          v-tooltip.top="target.enabled ? 'Pause this notification' : 'Enable this notification'"
-          :aria-label="`Enable ${titleFor(target)}`"
+          v-tooltip.top="
+            target.enabled ? $t('notification-targets.pause') : $t('notification-targets.enable')
+          "
+          :aria-label="$t('notification-targets.enable-label', { name: titleFor(target) })"
           @update:model-value="target.enabled = Boolean($event)"
         />
         <div class="provider-icon">
@@ -43,12 +48,15 @@
           />
         </div>
         <div class="job-title">
-          <strong>{{ titleFor(target) }}</strong
-          ><span>{{ summaryFor(target) }}</span>
+          <strong>{{ titleFor(target) }}</strong><span>{{ summaryFor(target) }}</span>
         </div>
         <ReleaseStatus
           :label="
-            !target.enabled ? 'Disabled' : missingFields(index).length ? 'Needs attention' : 'Ready'
+            !target.enabled
+              ? $t('notification-targets.disabled')
+              : missingFields(index).length
+                ? $t('notification-targets.needs-attention')
+                : $t('notification-targets.ready')
           "
         />
         <Button
@@ -57,8 +65,8 @@
           size="small"
           severity="secondary"
           icon="pi pi-pencil"
-          v-tooltip.top="'Edit notification settings'"
-          :aria-label="`Edit ${titleFor(target)}`"
+          v-tooltip.top="$t('notification-targets.edit-settings')"
+          :aria-label="$t('notification-targets.edit', { name: titleFor(target) })"
           @click="editingId = target.id"
         />
       </div>
@@ -69,7 +77,7 @@
     v-model:visible="addVisible"
     class="pl-dialog"
     modal
-    header="Add notification"
+    :header="$t('notification-targets.add-dialog')"
     :style="{ width: '480px', maxWidth: '94vw' }"
   >
     <div class="target-add">
@@ -90,7 +98,9 @@
         <i class="pi pi-chevron-right" aria-hidden="true" />
       </button>
     </div>
-    <template #footer><Button label="Cancel" text @click="addVisible = false" /></template>
+    <template #footer
+      ><Button :label="$t('base.cancel')" text @click="addVisible = false"
+    /></template>
   </Dialog>
 
   <Dialog
@@ -107,7 +117,7 @@
           fallback="mdi mdi-bell-outline"
           size="lg"
         />
-        Edit notification
+        {{ $t("notification-targets.edit-dialog") }}
       </span>
     </template>
     <Message v-if="error" severity="error" role="alert">{{ error }}</Message>
@@ -116,8 +126,8 @@
         :id="`${editing.id}-name`"
         class="edit-title"
         :model-value="editing.name ?? ''"
-        placeholder="Name this notification (optional)"
-        aria-label="Name"
+        :placeholder="$t('notification-targets.name-placeholder')"
+        :aria-label="$t('notification-targets.name')"
         autocomplete="off"
         @update:model-value="editing.name = String($event ?? '') || undefined"
       />
@@ -125,9 +135,12 @@
         <li class="step">
           <span class="step-node" aria-hidden="true"><i class="pi pi-bolt" /></span>
           <div class="step-body">
-            <h3><span>If</span> any of these happens</h3>
+            <h3>
+              <span>{{ $t("notification-targets.if-label") }}</span>
+              {{ $t("notification-targets.any-happens") }}
+            </h3>
             <NotificationTriggerPicker :target="editing" :destinations="destinationChoices" />
-            <p class="step-hint">Run events also follow the switches in workflow settings.</p>
+            <p class="step-hint">{{ $t("notification-targets.settings-hint") }}</p>
           </div>
         </li>
         <li class="step">
@@ -138,7 +151,15 @@
               size="sm"
           /></span>
           <div class="step-body">
-            <h3><span>Then</span> notify {{ definitionFor(editing)?.label ?? "a channel" }}</h3>
+            <h3>
+              <span>{{ $t("notification-targets.then-label") }}</span>
+              {{
+                $t("notification-targets.notify-channel", {
+                  channel:
+                    definitionFor(editing)?.label ?? $t("notification-targets.default-channel"),
+                })
+              }}
+            </h3>
             <template v-for="field in definitionFor(editing)?.fields ?? []" :key="field.key">
               <ReleaseFieldControl
                 v-if="field.key !== 'template'"
@@ -161,7 +182,7 @@
             </template>
             <div v-if="testableConnection" class="test-row">
               <Button
-                label="Send test message"
+                :label="$t('notification-targets.send-test')"
                 icon="pi pi-send"
                 size="small"
                 severity="secondary"
@@ -173,7 +194,7 @@
               <small v-if="testResult" :class="`test-${testResult.status}`" role="status">
                 {{ testMessage }}
               </small>
-              <small v-else class="test-hint">Posts a short test message to the channel.</small>
+              <small v-else class="test-hint">{{ $t("notification-targets.test-hint") }}</small>
             </div>
             <NotificationTemplateEditor
               :model-value="fieldValue(editing, 'template')"
@@ -188,13 +209,13 @@
     </div>
     <template #footer>
       <Button
-        label="Remove"
+        :label="$t('notification-targets.remove')"
         icon="pi pi-trash"
         text
         severity="danger"
         @click="editing && remove(targets.indexOf(editing))"
       />
-      <Button label="Done" @click="editingId = undefined" />
+      <Button :label="$t('notification-targets.done')" @click="editingId = undefined" />
     </template>
   </Dialog>
 
@@ -202,16 +223,18 @@
     v-model:visible="connectionVisible"
     class="pl-dialog"
     modal
-    header="Add connection"
+    :header="$t('notification-targets.add-connection')"
     :style="{ width: '560px', maxWidth: '94vw' }"
   >
     <div class="settings-grid">
       <div class="release-field">
-        <label for="notification-connection-name">Name</label>
+        <label for="notification-connection-name">{{
+          $t("notification-targets.connection-name")
+        }}</label>
         <InputText
           id="notification-connection-name"
           v-model="connectionDraft.name"
-          placeholder="Team channel"
+          :placeholder="$t('notification-targets.team-channel')"
         />
       </div>
       <div v-for="field in connectionFields" :key="field.key" class="release-field">
@@ -220,14 +243,14 @@
           :id="`notification-connection-${field.key}`"
           v-model="connectionDraft.values[field.key]"
           :type="field.type === 'password' ? 'password' : 'text'"
-          :placeholder="field.placeholder || 'Stored securely'"
+          :placeholder="field.placeholder || $t('notification-targets.stored-securely')"
         />
       </div>
     </div>
     <template #footer>
-      <Button label="Cancel" text @click="connectionVisible = false" />
+      <Button :label="$t('base.cancel')" text @click="connectionVisible = false" />
       <Button
-        label="Add connection"
+        :label="$t('notification-targets.create-connection')"
         :loading="connectionSaving"
         :disabled="!connectionDraft.name.trim() || !connectionHasValue"
         @click="createConnection"
@@ -238,6 +261,7 @@
 
 <script setup lang="ts">
 import { computed, ref, toRaw, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { nanoid } from "nanoid";
 import type {
   PreflightResult,
@@ -250,8 +274,8 @@ import { useAPI } from "../composables/api";
 import { useAppStore } from "../store/app";
 import { useConnectionsStore } from "../store/connections";
 import { notificationVariableInfos } from "../utils/notification-template";
-import { destinationIcon } from "../utils/provider-icons";
-import { summarizeTriggers } from "../utils/notification-triggers";
+import { useDestinationIcon } from "../composables/useDestinationIcon";
+import { effectiveTriggers } from "../utils/notification-triggers";
 import {
   connectionDraftForIntegration,
   connectionFieldsForIntegration,
@@ -281,6 +305,7 @@ import ServiceIcon from "./ServiceIcon.vue";
 import type { ConnectionDraft } from "../utils/release-connection-bindings.types";
 
 const props = defineProps<NotificationTargetsProps>();
+const { t } = useI18n();
 
 const api = useAPI();
 const appStore = useAppStore();
@@ -291,19 +316,19 @@ const addVisible = ref(false);
 const latestRun = ref<BuildHistoryEntry>();
 const variableInfos = computed(() =>
   notificationVariableInfos(latestRun.value, {
-    workflow: props.flow.name || "My game",
+    workflow: props.flow.name || t("notification-targets.default-workflow"),
     version: "1.0.0",
     destinations: props.flow.destinations
       .filter((destination) => destination.enabled)
       .map((destination) => destinationName(destination.id)),
   }),
 );
+const destinationIconFor = useDestinationIcon();
 const destinationChoices = computed(() =>
   props.flow.destinations.map((destination) => ({
     id: destination.id,
     label: destinationName(destination.id),
-    icon: destinationIcon(
-      appStore.providerDefinitions,
+    icon: destinationIconFor(
       destination.provider,
       props.catalog.destinations.find((item) => item.id === destination.provider)?.icon,
     ),
@@ -350,13 +375,32 @@ const destinationName = (id: string) => {
     props.flow.destinations,
   );
 };
-const summaryFor = (target: ReleaseNotificationConfig) =>
-  summarizeTriggers(target, destinationName);
+const summaryFor = (target: ReleaseNotificationConfig) => {
+  const triggers = effectiveTriggers(target);
+  if (!triggers.length) return t("notification-targets.no-event");
+  const has = (on: "success" | "failure") => triggers.some((trigger) => trigger.on === on);
+  const parts: string[] = [];
+  if (has("success") && has("failure")) parts.push(t("notification-targets.run-finished"));
+  else if (has("success")) parts.push(t("notification-targets.run-succeeds"));
+  else if (has("failure")) parts.push(t("notification-targets.run-fails"));
+  for (const trigger of triggers) {
+    if (!("destinationId" in trigger)) continue;
+    const destination = destinationName(trigger.destinationId);
+    parts.push(
+      trigger.on === "destination-completed"
+        ? t("notification-targets.deployed-to", { destination })
+        : t("notification-targets.destination-fails", { destination }),
+    );
+  }
+  return parts.join(" · ");
+};
 const missingFields = (index: number) => [
   ...(definitionFor(targets.value[index]!)?.fields ?? []).flatMap((field) =>
     issuesFor(index, field.key),
   ),
-  ...(targets.value[index]!.triggers?.length === 0 ? [{ message: "Choose an event." }] : []),
+  ...(targets.value[index]!.triggers?.length === 0
+    ? [{ message: t("notification-targets.choose-event") }]
+    : []),
 ];
 
 const targets = computed(() => props.flow.notifications ?? []);
@@ -376,7 +420,8 @@ const issuesFor = (index: number, key: string): ValidationIssue[] => {
     ? [
         {
           code: "notifications.required",
-          message: `${field.label} is required.`,
+          message: t("notification-targets.required-field", { label: field.label }),
+          params: { label: field.label },
           severity: "error",
           path: `notifications.${index}.config.${key}`,
         },
@@ -447,15 +492,20 @@ const bind = async (
       ),
     });
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Unable to remember this Connection.";
+    error.value =
+      cause instanceof Error ? cause.message : t("notification-targets.remember-connection");
   }
 };
 
 const templateField = computed(() =>
-  definitionFor(editing.value!)?.fields?.find((field) => field.key === "template"),
+  editing.value
+    ? definitionFor(editing.value)?.fields?.find((field) => field.key === "template")
+    : undefined,
 );
 const webhookField = computed(() =>
-  definitionFor(editing.value!)?.fields?.find((field) => field.type === "connection"),
+  editing.value
+    ? definitionFor(editing.value)?.fields?.find((field) => field.type === "connection")
+    : undefined,
 );
 const boundConnection = computed(() => {
   const field = webhookField.value;
@@ -470,7 +520,7 @@ const testMessage = computed(() => {
   const result = testResult.value;
   if (!result) return "";
   return result.status === "verified"
-    ? "Test message sent."
+    ? t("notification-targets.test-sent")
     : result.status === "failed"
       ? result.message
       : result.reason;
@@ -495,10 +545,13 @@ const sendTest = async () => {
     });
     testResult.value =
       response.type === "error"
-        ? { status: "unverifiable", reason: "The test could not be sent." }
+        ? { status: "unverifiable", reason: t("notification-targets.test-unavailable") }
         : response.result;
   } catch {
-    testResult.value = { status: "unverifiable", reason: "The test could not be sent." };
+    testResult.value = {
+      status: "unverifiable",
+      reason: t("notification-targets.test-unavailable"),
+    };
   } finally {
     testing.value = false;
   }
@@ -541,7 +594,7 @@ const openConnection = (
     connectionVisible.value = true;
   } catch (cause) {
     error.value =
-      cause instanceof Error ? cause.message : "Provider Connection schema is unavailable.";
+      cause instanceof Error ? cause.message : t("notification-targets.schema-unavailable");
   }
 };
 const createConnection = async () => {
@@ -592,7 +645,8 @@ const createConnection = async () => {
     pending = undefined;
     connectionVisible.value = false;
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Unable to save connection.";
+    error.value =
+      cause instanceof Error ? cause.message : t("notification-targets.save-unavailable");
   } finally {
     connectionSaving.value = false;
   }

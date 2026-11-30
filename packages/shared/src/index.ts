@@ -34,6 +34,11 @@ export * from "./persisted-id";
 export * from "./preload.types";
 export * from "./guards";
 export * from "./release/types";
+export {
+  validationCodes,
+  type ValidationCode,
+  type AvailabilityCode,
+} from "./release/validation-codes";
 export * from "./release/matcher";
 export * from "./release/config";
 export * from "./release/catalog";

@@ -18,7 +18,7 @@ export const constructSource: ReleaseSourceDefinition = {
       ? []
       : [
           {
-            code: "construct.project.required",
+            code: "construct.project.required" as const,
             message: "A Construct project path is required.",
             severity: "error" as const,
             path: "path",
@@ -28,7 +28,7 @@ export const constructSource: ReleaseSourceDefinition = {
       ? []
       : [
           {
-            code: "construct.profile.required",
+            code: "construct.profile.required" as const,
             message: "A browser profile path is required.",
             severity: "error" as const,
             path: "profilePath",
@@ -38,7 +38,7 @@ export const constructSource: ReleaseSourceDefinition = {
     typeof config.accountConnectionId !== "string"
       ? [
           {
-            code: "construct.connection.invalid",
+            code: "construct.connection.invalid" as const,
             message: "A Construct Account alias must be a string.",
             severity: "error" as const,
             path: "accountConnectionId",
@@ -67,7 +67,14 @@ export const constructSource: ReleaseSourceDefinition = {
         : undefined;
     const versionOptions: ReleaseFieldOption[] = [
       ...(savedVersion
-        ? [{ label: `${savedVersion} · saved in project`, value: savedVersion }]
+        ? [
+            {
+              label: `${savedVersion} · saved in project`,
+              value: savedVersion,
+              // Shown as the empty field's placeholder: what an unpinned export will use.
+              metadata: { placeholder: savedVersion },
+            },
+          ]
         : []),
       ...constructVersionKeywords,
     ];

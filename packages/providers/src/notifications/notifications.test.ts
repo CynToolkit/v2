@@ -164,7 +164,24 @@ describe("notification target validation", () => {
       webhookNotification
         .validate(target(webhookNotification, { webhook: "hook", template: "{{oops}}" }))
         .map((issue) => issue.code),
-    ).toEqual(["notifications.template.unknown-variable"]);
+    ).toEqual(["notifications.template.unknown-variable.singular"]);
+    expect(
+      webhookNotification
+        .validate(
+          target(webhookNotification, { webhook: "hook", template: "{{first}} {{second}}" }),
+        )
+        .map((issue) => issue.code),
+    ).toEqual(["notifications.template.unknown-variable.plural"]);
+    expect(
+      webhookNotification.validate(
+        target(webhookNotification, { webhook: "hook", template: "{{oops}}" }),
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        params: { names: "{{oops}}" },
+        message: "Unknown template variable: {{oops}}.",
+      }),
+    ]);
     expect(
       discordNotification.validate(
         target(discordNotification, {
@@ -237,6 +254,26 @@ describe("notification target validation", () => {
     expect(slackNotification.createDefaultConfig()).toMatchObject({ webhook: "" });
   });
 
+  it.each([
+    ["{{first}}", "singular", "{{first}}", "Unknown template variable: {{first}}."],
+    [
+      "{{first}} {{second}}",
+      "plural",
+      "{{first}}, {{second}}",
+      "Unknown template variables: {{first}}, {{second}}.",
+    ],
+  ])("returns the email subject issue for %s", (subject, number, names, message) => {
+    const config = { account: "mail", to: "a@x.com", subject, template: "{{workflow}}" };
+    expect(emailNotification.validate(target(emailNotification, config))).toEqual([
+      expect.objectContaining({
+        code: `notifications.subject.unknown-variable.${number}`,
+        message,
+        params: { names },
+        path: "config.subject",
+      }),
+    ]);
+  });
+
   describe("email through Resend", () => {
     const realFetch = globalThis.fetch;
     afterEach(() => {
@@ -294,5 +331,22 @@ describe("notification target validation", () => {
       expect(await test("re_x", "not an address")).toMatchObject({ status: "failed" });
       expect(await test("re_x", "Pipelab <a@x.com>")).toMatchObject({ status: "unverifiable" });
     });
+  });
+
+  it("uses sentence-specific recipient codes and parameters", () => {
+    const invalid = emailNotification.validate(
+      target(emailNotification, {
+        ...emailNotification.createDefaultConfig(),
+        account: "account",
+        to: "not-an-address",
+      }),
+    );
+    expect(invalid).toContainEqual(
+      expect.objectContaining({
+        code: "notifications.recipients.invalid",
+        params: { recipient: "not-an-address" },
+        message: "'not-an-address' is not a valid email address.",
+      }),
+    );
   });
 });

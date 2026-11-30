@@ -1,347 +1,356 @@
 <template>
-  <div class="connections-page">
+  <PageShell
+    fill
+    wide
+    :title="$t('home.connections')"
+    :description="$t('home.connections-description')"
+  >
+    <template #actions>
+      <Button
+        :label="$t('home.add-connection')"
+        icon="mdi mdi-plus"
+        :disabled="!connectionDataReady || !agent.isReady.value"
+        @click="openAddConnectionDialog"
+      />
+    </template>
     <Toast />
-    <div class="main-layout">
-      <!-- Sidebar Drawer (Lists active connections) -->
-      <div class="drawer">
-        <div class="drawer-header">
-          <h1 class="drawer-header-left">
-            <i class="mdi mdi-link-variant mr-2"></i>
-            Connections
-          </h1>
-          <div class="drawer-header-actions">
-            <Button
-              text
-              size="small"
-              class="drawer-header-icon-btn"
-              :disabled="!connectionDataReady || !agent.isReady.value"
-              aria-label="Add connection"
-              v-tooltip.top="'Add New Connection'"
-              @click="openAddConnectionDialog"
-            >
-              <i class="icon mdi mdi-plus fs-16"></i>
-            </Button>
+    <div class="connections-page">
+      <div class="main-layout">
+        <!-- Sidebar Drawer (Lists active connections) -->
+        <div class="drawer">
+          <!-- Search Filter for Connections -->
+          <div class="search-wrap px-3 py-2">
+            <IconField class="w-full">
+              <InputIcon class="pi pi-search" />
+              <InputText
+                v-model="searchQuery"
+                :placeholder="$t('connections.filter-placeholder')"
+                :aria-label="$t('connections.filter-label')"
+                class="w-full"
+                size="small"
+              />
+            </IconField>
           </div>
-        </div>
-
-        <!-- Search Filter for Connections -->
-        <div class="search-wrap px-3 py-2">
-          <IconField class="w-full">
-            <InputIcon class="pi pi-search text-xs" />
-            <InputText
-              v-model="searchQuery"
-              placeholder="Filter connections..."
-              aria-label="Filter connections"
-              class="w-full"
-              size="small"
-            />
-          </IconField>
-        </div>
-
-        <div
-          class="plugin-list px-2 py-1 flex flex-column gap-1 overflow-y-auto flex-grow-1"
-          :aria-busy="
-            !connectionDataReady &&
-            !connectionLoadError &&
-            !connectionsStore.error &&
-            appStore.providerStatus !== 'error' &&
-            agent.isReady.value
-          "
-        >
-          <button
-            type="button"
-            v-for="account in filteredConnections"
-            :key="account.id"
-            class="plugin-item"
-            :aria-current="selectedConnectionId === account.id ? 'true' : undefined"
-            @click="selectedConnectionId = account.id"
-          >
-            <span class="plugin-item-content">
-              <template v-if="getPluginIcon(account.pluginName)">
-                <img
-                  v-if="getPluginIcon(account.pluginName)?.type === 'image'"
-                  :src="getPluginIconImage(account.pluginName)"
-                  class="plugin-icon"
-                  alt=""
-                />
-                <i
-                  v-else
-                  :class="getIconClass(getPluginIcon(account.pluginName))"
-                  class="plugin-icon-pi"
-                  aria-hidden="true"
-                ></i>
-              </template>
-              <i v-else class="pi pi-user plugin-icon-pi" aria-hidden="true"></i>
-              <span class="plugin-label">{{ account.name }}</span>
-            </span>
-            <span class="status-dot enabled" aria-hidden="true"></span>
-          </button>
 
           <div
-            v-if="!connectionDataReady"
-            class="text-center py-6 text-[11px] opacity-50"
-            role="status"
+            class="plugin-list px-2 py-1 flex flex-column gap-1 overflow-y-auto flex-grow-1"
+            :aria-busy="
+              !connectionDataReady &&
+              !connectionLoadError &&
+              !connectionsStore.error &&
+              appStore.providerStatus !== 'error' &&
+              agent.isReady.value
+            "
           >
-            {{
-              !agent.isReady.value
-                ? "Connections are unavailable while the agent is disconnected."
-                : connectionLoadError ||
-                  connectionsStore.error ||
-                  appStore.providerError ||
-                  "Loading connections…"
-            }}
-            <Button
-              v-if="
-                connectionLoadError ||
-                connectionsStore.status === 'error' ||
-                appStore.providerStatus === 'error'
-              "
-              label="Retry"
-              text
-              size="small"
-              @click="loadConnectionData"
-            />
-          </div>
-          <div v-else-if="filteredConnections.length === 0" class="empty-list">
-            {{ searchQuery ? "No connections match your filter." : "No active connections." }}
+            <button
+              type="button"
+              v-for="account in filteredConnections"
+              :key="account.id"
+              class="plugin-item"
+              :aria-current="selectedConnectionId === account.id ? 'true' : undefined"
+              @click="selectedConnectionId = account.id"
+            >
+              <span class="plugin-item-content">
+                <template v-if="getPluginIcon(account.pluginName)">
+                  <img
+                    v-if="getPluginIcon(account.pluginName)?.type === 'image'"
+                    :src="getPluginIconImage(account.pluginName)"
+                    class="plugin-icon"
+                    alt=""
+                  />
+                  <i
+                    v-else
+                    :class="getIconClass(getPluginIcon(account.pluginName))"
+                    class="plugin-icon-pi"
+                    aria-hidden="true"
+                  ></i>
+                </template>
+                <i v-else class="pi pi-user plugin-icon-pi" aria-hidden="true"></i>
+                <span class="plugin-label">{{ account.name }}</span>
+              </span>
+              <span class="status-dot enabled" aria-hidden="true"></span>
+            </button>
+
+            <div
+              v-if="!connectionDataReady"
+              class="text-center py-6 text-[11px] opacity-50"
+              role="status"
+            >
+              {{
+                !agent.isReady.value
+                  ? $t("connections.unavailable-offline")
+                  : connectionLoadError ||
+                    connectionsStore.error ||
+                    appStore.providerError ||
+                    $t("connections.loading")
+              }}
+              <Button
+                v-if="
+                  connectionLoadError ||
+                  connectionsStore.status === 'error' ||
+                  appStore.providerStatus === 'error'
+                "
+                :label="$t('connections.retry')"
+                text
+                size="small"
+                @click="loadConnectionData"
+              />
+            </div>
+            <div v-else-if="filteredConnections.length === 0" class="empty-list">
+              {{ searchQuery ? $t("connections.no-match") : $t("connections.none-active") }}
+            </div>
           </div>
         </div>
-      </div>
 
-      <!-- Main Content Area -->
-      <main class="content-area">
-        <transition name="fade-fast" mode="out-in">
-          <!-- Selected Connection Detail View -->
-          <div v-if="selectedConnection" class="pane-content">
-            <div class="pane-header flex justify-between items-start">
-              <div class="flex items-center gap-3">
-                <div class="plugin-large-icon-wrapper">
-                  <template v-if="getPluginIcon(selectedConnection.pluginName)">
-                    <img
-                      v-if="getPluginIcon(selectedConnection.pluginName)?.type === 'image'"
-                      :src="getPluginIconImage(selectedConnection.pluginName)"
-                      class="plugin-large-icon"
+        <!-- Main Content Area -->
+        <main class="content-area">
+          <transition name="fade-fast" mode="out-in">
+            <!-- Selected Connection Detail View -->
+            <div v-if="selectedConnection" class="pane-content">
+              <div class="pane-header flex justify-between items-start">
+                <div class="flex items-center gap-3">
+                  <div class="plugin-large-icon-wrapper">
+                    <template v-if="getPluginIcon(selectedConnection.pluginName)">
+                      <img
+                        v-if="getPluginIcon(selectedConnection.pluginName)?.type === 'image'"
+                        :src="getPluginIconImage(selectedConnection.pluginName)"
+                        class="plugin-large-icon"
+                      />
+                      <i
+                        v-else
+                        :class="getIconClass(getPluginIcon(selectedConnection.pluginName))"
+                        class="plugin-large-icon-pi"
+                      ></i>
+                    </template>
+                    <i v-else class="pi pi-user plugin-large-icon-pi"></i>
+                  </div>
+                  <div>
+                    <h2 class="pane-title">{{ selectedConnection.name }}</h2>
+                    <p class="pane-desc">
+                      {{
+                        $t("connections.settings-for", {
+                          integration:
+                            selectedConnectionIntegration?.name ||
+                            $t("connections.generic-connection"),
+                          plugin: formatPluginName(selectedConnection.pluginName),
+                        })
+                      }}
+                    </p>
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-3">
+                  <Button
+                    :label="$t('connections.delete')"
+                    severity="danger"
+                    outlined
+                    size="small"
+                    icon="pi pi-trash"
+                    @click="disconnectAccount(selectedConnection.id)"
+                  />
+                </div>
+              </div>
+
+              <!-- Connection Edit Form -->
+              <div class="connection-edit-form flex flex-column gap-4 max-w-[500px] mt-4">
+                <div class="flex flex-column gap-1.5">
+                  <label for="edit-conn-name" class="text-xs font-bold opacity-75">{{
+                    $t("connections.name")
+                  }}</label>
+                  <InputText
+                    id="edit-conn-name"
+                    v-model="editConnectionName"
+                    size="small"
+                    class="w-full"
+                  />
+                </div>
+
+                <!-- Dynamic inputs for connection properties -->
+                <template v-if="selectedConnectionIntegration?.fields?.length">
+                  <div
+                    v-for="field in selectedConnectionIntegration.fields"
+                    :key="field.key"
+                    class="flex flex-column gap-1.5"
+                  >
+                    <label
+                      :for="`edit-conn-field-${field.key}`"
+                      class="text-xs font-bold opacity-75"
+                      >{{ field.label }}</label
+                    >
+
+                    <!-- File input -->
+                    <div v-if="field.type === 'file'" class="flex gap-2">
+                      <InputText
+                        :id="`edit-conn-field-${field.key}`"
+                        v-model="editDynamicFields[field.key]"
+                        :placeholder="field.placeholder"
+                        size="small"
+                        class="flex-grow-1"
+                      />
+                      <Button
+                        icon="pi pi-folder-open"
+                        severity="secondary"
+                        outlined
+                        size="small"
+                        v-tooltip.top="$t('connections.browse-file')"
+                        @click="browseForEditFieldFile(field.key, field.label)"
+                      />
+                    </div>
+
+                    <!-- Directory input -->
+                    <div v-else-if="field.type === 'directory'" class="flex gap-2">
+                      <InputText
+                        :id="`edit-conn-field-${field.key}`"
+                        v-model="editDynamicFields[field.key]"
+                        :placeholder="field.placeholder"
+                        size="small"
+                        class="flex-grow-1"
+                      />
+                      <Button
+                        icon="pi pi-folder-open"
+                        severity="secondary"
+                        outlined
+                        size="small"
+                        v-tooltip.top="$t('connections.browse-directory')"
+                        @click="browseForEditFieldDirectory(field.key, field.label)"
+                      />
+                    </div>
+
+                    <!-- Password input -->
+                    <InputText
+                      v-else-if="field.type === 'password'"
+                      :id="`edit-conn-field-${field.key}`"
+                      v-model="editDynamicFields[field.key]"
+                      type="password"
+                      :placeholder="field.placeholder"
+                      size="small"
+                      class="w-full"
                     />
-                    <i
+
+                    <!-- Standard text input -->
+                    <InputText
                       v-else
-                      :class="getIconClass(getPluginIcon(selectedConnection.pluginName))"
-                      class="plugin-large-icon-pi"
-                    ></i>
-                  </template>
-                  <i v-else class="pi pi-user plugin-large-icon-pi"></i>
-                </div>
-                <div>
-                  <h2 class="pane-title">{{ selectedConnection.name }}</h2>
-                  <p class="pane-desc">
-                    Settings for
-                    {{ selectedConnectionIntegration?.name || "connection" }} on
-                    {{ formatPluginName(selectedConnection.pluginName) }}
-                  </p>
-                </div>
-              </div>
+                      :id="`edit-conn-field-${field.key}`"
+                      v-model="editDynamicFields[field.key]"
+                      :placeholder="field.placeholder"
+                      size="small"
+                      class="w-full"
+                    />
+                  </div>
+                </template>
 
-              <div class="flex items-center gap-3">
-                <Button
-                  label="Delete Connection"
-                  severity="danger"
-                  outlined
-                  size="small"
-                  icon="pi pi-trash"
-                  @click="disconnectAccount(selectedConnection.id)"
-                />
+                <!-- Fallback standard fields if schema not explicitly declared -->
+                <template v-else>
+                  <div class="flex flex-column gap-1.5">
+                    <label for="edit-conn-email" class="text-xs font-bold opacity-75">{{
+                      $t("connections.email-identifier")
+                    }}</label>
+                    <InputText
+                      id="edit-conn-email"
+                      v-model="editConnectionEmail"
+                      size="small"
+                      class="w-full"
+                    />
+                  </div>
+                  <div class="flex flex-column gap-1.5">
+                    <label for="edit-conn-key" class="text-xs font-bold opacity-75">{{
+                      $t("connections.api-key")
+                    }}</label>
+                    <InputText
+                      id="edit-conn-key"
+                      v-model="editConnectionKey"
+                      type="password"
+                      placeholder="••••••••••••••••"
+                      size="small"
+                      class="w-full"
+                    />
+                  </div>
+                </template>
+
+                <div class="flex gap-2 mt-2">
+                  <Button
+                    :label="$t('connections.save-changes')"
+                    icon="pi pi-check"
+                    size="small"
+                    class="px-4"
+                    :loading="editTesting"
+                    :disabled="!connectionDataReady || !agent.isReady.value || editTesting"
+                    @click="saveConnectionEdits"
+                  />
+                  <Button
+                    v-if="editTestable"
+                    :label="$t('connections.test')"
+                    severity="secondary"
+                    outlined
+                    size="small"
+                    :loading="editTesting"
+                    :disabled="!connectionDataReady || !agent.isReady.value || editTesting"
+                    @click="runEditTest"
+                  />
+                </div>
+                <p
+                  v-if="editTestResult"
+                  class="connection-test-result"
+                  :class="`connection-test-${editTestResult.status}`"
+                  role="status"
+                >
+                  {{ connectionTestMessage(editTestResult) }}
+                </p>
               </div>
             </div>
 
-            <!-- Connection Edit Form -->
-            <div class="connection-edit-form flex flex-column gap-4 max-w-[500px] mt-4">
-              <div class="flex flex-column gap-1.5">
-                <label for="edit-conn-name" class="text-xs font-bold opacity-75"
-                  >Connection Name</label
-                >
-                <InputText
-                  id="edit-conn-name"
-                  v-model="editConnectionName"
-                  size="small"
-                  class="w-full"
-                />
-              </div>
-
-              <!-- Dynamic inputs for connection properties -->
-              <template v-if="selectedConnectionIntegration?.fields?.length">
-                <div
-                  v-for="field in selectedConnectionIntegration.fields"
-                  :key="field.key"
-                  class="flex flex-column gap-1.5"
-                >
-                  <label
-                    :for="`edit-conn-field-${field.key}`"
-                    class="text-xs font-bold opacity-75"
-                    >{{ field.label }}</label
-                  >
-
-                  <!-- File input -->
-                  <div v-if="field.type === 'file'" class="flex gap-2">
-                    <InputText
-                      :id="`edit-conn-field-${field.key}`"
-                      v-model="editDynamicFields[field.key]"
-                      :placeholder="field.placeholder"
-                      size="small"
-                      class="flex-grow-1"
-                    />
-                    <Button
-                      icon="pi pi-folder-open"
-                      severity="secondary"
-                      outlined
-                      size="small"
-                      v-tooltip.top="`Browse File`"
-                      @click="browseForEditFieldFile(field.key, field.label)"
-                    />
-                  </div>
-
-                  <!-- Directory input -->
-                  <div v-else-if="field.type === 'directory'" class="flex gap-2">
-                    <InputText
-                      :id="`edit-conn-field-${field.key}`"
-                      v-model="editDynamicFields[field.key]"
-                      :placeholder="field.placeholder"
-                      size="small"
-                      class="flex-grow-1"
-                    />
-                    <Button
-                      icon="pi pi-folder-open"
-                      severity="secondary"
-                      outlined
-                      size="small"
-                      v-tooltip.top="`Browse Directory`"
-                      @click="browseForEditFieldDirectory(field.key, field.label)"
-                    />
-                  </div>
-
-                  <!-- Password input -->
-                  <InputText
-                    v-else-if="field.type === 'password'"
-                    :id="`edit-conn-field-${field.key}`"
-                    v-model="editDynamicFields[field.key]"
-                    type="password"
-                    :placeholder="field.placeholder"
-                    size="small"
-                    class="w-full"
-                  />
-
-                  <!-- Standard text input -->
-                  <InputText
-                    v-else
-                    :id="`edit-conn-field-${field.key}`"
-                    v-model="editDynamicFields[field.key]"
-                    :placeholder="field.placeholder"
-                    size="small"
-                    class="w-full"
-                  />
-                </div>
-              </template>
-
-              <!-- Fallback standard fields if schema not explicitly declared -->
-              <template v-else>
-                <div class="flex flex-column gap-1.5">
-                  <label for="edit-conn-email" class="text-xs font-bold opacity-75"
-                    >Email / Identifier</label
-                  >
-                  <InputText
-                    id="edit-conn-email"
-                    v-model="editConnectionEmail"
-                    size="small"
-                    class="w-full"
-                  />
-                </div>
-                <div class="flex flex-column gap-1.5">
-                  <label for="edit-conn-key" class="text-xs font-bold opacity-75"
-                    >API Key / Token</label
-                  >
-                  <InputText
-                    id="edit-conn-key"
-                    v-model="editConnectionKey"
-                    type="password"
-                    placeholder="••••••••••••••••"
-                    size="small"
-                    class="w-full"
-                  />
-                </div>
-              </template>
-
-              <div class="flex gap-2 mt-2">
-                <Button
-                  label="Save Changes"
-                  icon="pi pi-check"
-                  size="small"
-                  class="px-4"
-                  :loading="editTesting"
-                  :disabled="!connectionDataReady || !agent.isReady.value || editTesting"
-                  @click="saveConnectionEdits"
-                />
-                <Button
-                  v-if="editTestable"
-                  label="Test connection"
-                  severity="secondary"
-                  outlined
-                  size="small"
-                  :loading="editTesting"
-                  :disabled="!connectionDataReady || !agent.isReady.value || editTesting"
-                  @click="runEditTest"
-                />
-              </div>
-              <p
-                v-if="editTestResult"
-                class="connection-test-result"
-                :class="`connection-test-${editTestResult.status}`"
-                role="status"
-              >
-                {{ connectionTestMessage(editTestResult) }}
+            <!-- Fallback View -->
+            <div v-else class="empty-pane">
+              <i class="mdi mdi-link-variant empty-pane-icon" aria-hidden="true"></i>
+              <h2>
+                {{
+                  connectedAccounts.length
+                    ? $t("connections.select-title")
+                    : $t("connections.none-title")
+                }}
+              </h2>
+              <p>
+                {{
+                  connectedAccounts.length
+                    ? $t("connections.select-body")
+                    : $t("connections.none-body")
+                }}
               </p>
+              <Button
+                :label="$t('home.add-connection')"
+                icon="mdi mdi-plus"
+                size="small"
+                :disabled="!connectionDataReady || !agent.isReady.value"
+                @click="openAddConnectionDialog"
+              />
             </div>
-          </div>
-
-          <!-- Fallback View -->
-          <div v-else class="empty-pane">
-            <i class="mdi mdi-link-variant empty-pane-icon" aria-hidden="true"></i>
-            <h2>
-              {{ connectedAccounts.length ? "Select a connection" : "No connections yet" }}
-            </h2>
-            <p>
-              {{
-                connectedAccounts.length
-                  ? "Pick a connection from the list to review or edit its profile."
-                  : "Connect an account so workflows can publish builds to your destinations."
-              }}
-            </p>
-            <Button
-              label="Add connection"
-              icon="mdi mdi-plus"
-              size="small"
-              :disabled="!connectionDataReady || !agent.isReady.value"
-              @click="openAddConnectionDialog"
-            />
-          </div>
-        </transition>
-      </main>
+          </transition>
+        </main>
+      </div>
     </div>
 
     <!-- Connect Account Dialog -->
     <Dialog
       v-model:visible="isConnectDialogVisible"
+      class="connection-dialog"
       modal
       :header="
-        selectedConnectTarget ? `Connect ${selectedConnectTarget.displayName}` : 'Connect Profile'
+        selectedConnectTarget
+          ? $t('connections.connect-named', { name: selectedConnectTarget.displayName })
+          : $t('connections.connect-profile')
       "
       :style="{ width: '400px' }"
     >
       <div class="flex flex-column gap-3 py-2">
         <!-- Connection Name (Common to all) -->
         <div class="flex flex-column gap-1">
-          <label for="conn-name" class="text-xs font-bold opacity-70">Connection Name</label>
+          <label for="conn-name" class="text-xs font-bold opacity-70">{{
+            $t("connections.name")
+          }}</label>
           <InputText
             id="conn-name"
             v-model="newConnectionName"
-            placeholder="e.g., Work Account, Personal"
+            :placeholder="$t('connections.name-placeholder')"
             size="small"
             class="w-full"
           />
@@ -372,7 +381,7 @@
                 severity="secondary"
                 outlined
                 size="small"
-                v-tooltip.top="`Browse File`"
+                v-tooltip.top="$t('connections.browse-file')"
                 @click="browseForFieldFile(field.key, field.label)"
               />
             </div>
@@ -391,7 +400,7 @@
                 severity="secondary"
                 outlined
                 size="small"
-                v-tooltip.top="`Browse Directory`"
+                v-tooltip.top="$t('connections.browse-directory')"
                 @click="browseForFieldDirectory(field.key, field.label)"
               />
             </div>
@@ -422,21 +431,21 @@
         <!-- Fallback if integrations is not defined on the provider (e.g. for Google or generic) -->
         <template v-else>
           <div class="flex flex-column gap-1">
-            <label for="conn-email" class="text-xs font-bold opacity-70"
-              >Email Address / Identifier</label
-            >
+            <label for="conn-email" class="text-xs font-bold opacity-70">{{
+              $t("connections.email-address")
+            }}</label>
             <InputText
               id="conn-email"
               v-model="newConnectionEmail"
-              placeholder="e.g., mail@example.com"
+              :placeholder="$t('connections.email-placeholder')"
               size="small"
               class="w-full"
             />
           </div>
           <div class="flex flex-column gap-1">
-            <label for="conn-key" class="text-xs font-bold opacity-70"
-              >API Key / Token (Optional)</label
-            >
+            <label for="conn-key" class="text-xs font-bold opacity-70">{{
+              $t("connections.api-key-optional")
+            }}</label>
             <InputText
               id="conn-key"
               v-model="newConnectionKey"
@@ -461,7 +470,7 @@
       <template #footer>
         <div class="flex justify-end gap-2 mt-2">
           <Button
-            label="Cancel"
+            :label="$t('connections.cancel')"
             severity="secondary"
             outlined
             size="small"
@@ -469,7 +478,7 @@
           />
           <Button
             v-if="addTestable"
-            label="Test connection"
+            :label="$t('connections.test')"
             severity="secondary"
             outlined
             size="small"
@@ -478,7 +487,7 @@
             @click="runAddTest"
           />
           <Button
-            label="Connect & Save"
+            :label="$t('connections.connect-save')"
             size="small"
             :loading="connectingAccountLoader || addTesting"
             :disabled="!connectionDataReady || !agent.isReady.value || addTesting"
@@ -491,23 +500,24 @@
     <!-- Add New Connection Dialog -->
     <Dialog
       v-model:visible="isAddConnectionVisible"
+      class="connection-dialog"
       modal
-      header="Add New Connection"
+      :header="$t('connections.add-new')"
       :style="{ width: '450px', maxWidth: '90vw' }"
     >
       <div class="flex flex-column gap-3 py-2">
         <p class="text-xs text-secondary mb-1">
-          Select an integration to configure a new connection profile.
+          {{ $t("connections.pick-integration") }}
         </p>
 
         <!-- Search bar for new connections -->
         <div class="search-wrap mb-2">
           <IconField class="w-full">
-            <InputIcon class="pi pi-search text-xs" />
+            <InputIcon class="pi pi-search" />
             <InputText
               v-model="addSearchQuery"
-              placeholder="Search integrations..."
-              aria-label="Search integrations"
+              :placeholder="$t('connections.search-integrations')"
+              :aria-label="$t('connections.search-integrations-label')"
               class="w-full"
               size="small"
             />
@@ -545,7 +555,7 @@
                 <span class="plugin-row-desc">
                   {{
                     cleanPluginDescription(getPluginDescription(target.pluginName)) ||
-                    "Configure connection profile"
+                    $t("connections.configure-profile")
                   }}
                 </span>
               </span>
@@ -557,23 +567,24 @@
             v-if="filteredConnectionTargets.length === 0"
             class="text-center py-8 text-xs opacity-50 border border-dashed rounded-lg"
           >
-            No integrations match your search.
+            {{ $t("connections.no-integrations") }}
           </div>
         </div>
       </div>
       <template #footer>
         <Button
-          label="Cancel"
+          :label="$t('connections.cancel')"
           size="small"
           severity="secondary"
           @click="isAddConnectionVisible = false"
         />
       </template>
     </Dialog>
-  </div>
+  </PageShell>
 </template>
 
 <script lang="ts" setup>
+import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { useRouteReadiness } from "@renderer/composables/useRouteReadiness";
 import { buildIntegrationTargets } from "./integration-targets";
@@ -586,6 +597,7 @@ import Button from "primevue/button";
 import InputText from "primevue/inputtext";
 import ToggleSwitch from "primevue/toggleswitch";
 import Toast from "primevue/toast";
+import PageShell from "@renderer/components/PageShell.vue";
 import Dialog from "primevue/dialog";
 import IconField from "primevue/iconfield";
 import InputIcon from "primevue/inputicon";
@@ -624,6 +636,7 @@ interface ConnectedAccount {
 const connectionsStore = useConnectionsStore();
 const appStore = useAppStore();
 const api = useAPI();
+const { t } = useI18n();
 const toast = useToast();
 const agent = useAgentAvailability();
 
@@ -684,10 +697,10 @@ const runConnectionTest = async (
   try {
     const response = await api.execute("connection:test", { pluginName, values });
     if (response.type === "error")
-      return { status: "unverifiable", reason: "The connection could not be tested." };
+      return { status: "unverifiable", reason: t("connections.cannot-test") };
     return response.result;
   } catch {
-    return { status: "unverifiable", reason: "The connection could not be tested." };
+    return { status: "unverifiable", reason: t("connections.cannot-test") };
   }
 };
 
@@ -927,8 +940,8 @@ const disconnectAccount = async (accountId: string) => {
   } catch (err) {
     toast.add({
       severity: "error",
-      summary: "Connection Delete Failed",
-      detail: err instanceof Error ? err.message : "Unable to save connections.",
+      summary: t("connections.delete-failed"),
+      detail: err instanceof Error ? err.message : t("connections.save-unable"),
       life: 5000,
     });
     return;
@@ -944,8 +957,8 @@ const disconnectAccount = async (accountId: string) => {
 
   toast.add({
     severity: "success",
-    summary: "Connection Deleted",
-    detail: `Successfully deleted "${target.name}".`,
+    summary: t("connections.deleted"),
+    detail: t("connections.deleted-detail", { name: target.name }),
     life: 2500,
   });
 };
@@ -953,7 +966,7 @@ const disconnectAccount = async (accountId: string) => {
 // --- Dialog Pickers ---
 const browseForFieldFile = async (key: string, label: string) => {
   const paths = await api.execute("dialog:showOpenDialog", {
-    title: `Select ${label}`,
+    title: t("connections.select-file", { label }),
     properties: ["openFile"],
   });
   if (paths.type === "success" && !paths.result.canceled && paths.result.filePaths.length > 0) {
@@ -963,7 +976,7 @@ const browseForFieldFile = async (key: string, label: string) => {
 
 const browseForFieldDirectory = async (key: string, label: string) => {
   const paths = await api.execute("dialog:showOpenDialog", {
-    title: `Select ${label}`,
+    title: t("connections.select-file", { label }),
     properties: ["openDirectory"],
   });
   if (paths.type === "success" && !paths.result.canceled && paths.result.filePaths.length > 0) {
@@ -973,7 +986,7 @@ const browseForFieldDirectory = async (key: string, label: string) => {
 
 const browseForEditFieldFile = async (key: string, label: string) => {
   const paths = await api.execute("dialog:showOpenDialog", {
-    title: `Select ${label}`,
+    title: t("connections.select-file", { label }),
     properties: ["openFile"],
   });
   if (paths.type === "success" && !paths.result.canceled && paths.result.filePaths.length > 0) {
@@ -983,7 +996,7 @@ const browseForEditFieldFile = async (key: string, label: string) => {
 
 const browseForEditFieldDirectory = async (key: string, label: string) => {
   const paths = await api.execute("dialog:showOpenDialog", {
-    title: `Select ${label}`,
+    title: t("connections.select-file", { label }),
     properties: ["openDirectory"],
   });
   if (paths.type === "success" && !paths.result.canceled && paths.result.filePaths.length > 0) {
@@ -1032,8 +1045,8 @@ const saveNewAccount = async () => {
   if (!newConnectionName.value.trim()) {
     toast.add({
       severity: "error",
-      summary: "Validation Error",
-      detail: "Please provide a connection name.",
+      summary: t("connections.validation-error"),
+      detail: t("connections.name-required"),
       life: 3000,
     });
     return;
@@ -1110,8 +1123,8 @@ const saveNewAccount = async () => {
 
     toast.add({
       severity: "success",
-      summary: "Connection Added",
-      detail: `Successfully connected "${newAcc.name}".`,
+      summary: t("connections.added"),
+      detail: t("connections.added-detail", { name: newAcc.name }),
       life: 3000,
     });
 
@@ -1119,8 +1132,8 @@ const saveNewAccount = async () => {
   } catch (err) {
     toast.add({
       severity: "error",
-      summary: "Failed to Save Connection",
-      detail: (err instanceof Error && err.message) || "An unexpected error occurred.",
+      summary: t("connections.add-failed"),
+      detail: (err instanceof Error && err.message) || t("connections.unexpected-error"),
       life: 5000,
     });
   } finally {
@@ -1213,16 +1226,16 @@ const saveConnectionEdits = async () => {
   } catch (err) {
     toast.add({
       severity: "error",
-      summary: "Connection Save Failed",
-      detail: err instanceof Error ? err.message : "Unable to save connections.",
+      summary: t("connections.save-failed"),
+      detail: err instanceof Error ? err.message : t("connections.save-unable"),
       life: 5000,
     });
     return;
   }
   toast.add({
     severity: "success",
-    summary: "Connection Saved",
-    detail: "Successfully updated connection settings!",
+    summary: t("connections.saved"),
+    detail: t("connections.saved-detail"),
     life: 2500,
   });
 };
@@ -1242,7 +1255,7 @@ const loadConnectionData = async () => {
       failed.reason instanceof Error ? failed.reason.message : String(failed.reason);
   else if (connectionsStore.status === "error" || appStore.providerStatus === "error")
     connectionLoadError.value =
-      connectionsStore.error || appStore.providerError || "Unable to load connection data.";
+      connectionsStore.error || appStore.providerError || t("connections.load-unable");
 };
 watch(
   agent.isReady,
@@ -1282,9 +1295,21 @@ watch(selectedConnectionId, (id) => {
 <style lang="scss" scoped>
 .connections-page {
   container: connections / inline-size;
-  width: 100%;
-  height: 100%;
+  flex: 1 1 0;
+  min-height: 420px;
   overflow: hidden;
+  border: 1px solid var(--pl-border);
+  border-radius: var(--pl-radius);
+  background: var(--pl-card);
+}
+
+.pane-header :deep(.p-button) {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.connection-edit-form :deep(input) {
+  width: 100%;
 }
 
 .main-layout {
@@ -1681,5 +1706,148 @@ watch(selectedConnectionId, (id) => {
   .connection-edit-form {
     padding: 16px;
   }
+}
+
+/* Utility classes used by this page; the installed primeflex does not provide them. */
+.connections-page :deep(.flex),
+.connection-dialog :deep(.flex) {
+  display: flex;
+}
+.connections-page :deep(.flex-column),
+.connection-dialog :deep(.flex-column) {
+  flex-direction: column;
+}
+.connections-page :deep(.flex-grow-1),
+.connection-dialog :deep(.flex-grow-1) {
+  flex-grow: 1;
+  min-width: 0;
+}
+.connections-page :deep(.items-center),
+.connection-dialog :deep(.items-center) {
+  align-items: center;
+}
+.connections-page :deep(.items-start),
+.connection-dialog :deep(.items-start) {
+  align-items: flex-start;
+}
+.connections-page :deep(.justify-between),
+.connection-dialog :deep(.justify-between) {
+  justify-content: space-between;
+}
+.connections-page :deep(.justify-end),
+.connection-dialog :deep(.justify-end) {
+  justify-content: flex-end;
+}
+.connections-page :deep(.w-full),
+.connection-dialog :deep(.w-full) {
+  width: 100%;
+}
+.connections-page :deep(.overflow-y-auto),
+.connection-dialog :deep(.overflow-y-auto) {
+  overflow-y: auto;
+}
+.connections-page :deep(.max-w-\[500px\]),
+.connection-dialog :deep(.max-w-\[500px\]) {
+  max-width: 500px;
+}
+.connections-page :deep(.gap-0\.5),
+.connection-dialog :deep(.gap-0\.5) {
+  gap: 2px;
+}
+.connections-page :deep(.gap-1),
+.connection-dialog :deep(.gap-1) {
+  gap: 4px;
+}
+.connections-page :deep(.gap-1\.5),
+.connection-dialog :deep(.gap-1\.5) {
+  gap: 6px;
+}
+.connections-page :deep(.gap-2),
+.connection-dialog :deep(.gap-2) {
+  gap: 8px;
+}
+.connections-page :deep(.gap-3),
+.connection-dialog :deep(.gap-3) {
+  gap: 12px;
+}
+.connections-page :deep(.gap-4),
+.connection-dialog :deep(.gap-4) {
+  gap: 16px;
+}
+.connections-page :deep(.mt-1),
+.connection-dialog :deep(.mt-1) {
+  margin-top: 4px;
+}
+.connections-page :deep(.mt-2),
+.connection-dialog :deep(.mt-2) {
+  margin-top: 8px;
+}
+.connections-page :deep(.mt-4),
+.connection-dialog :deep(.mt-4) {
+  margin-top: 16px;
+}
+.connections-page :deep(.mb-1),
+.connection-dialog :deep(.mb-1) {
+  margin-bottom: 4px;
+}
+.connections-page :deep(.mb-2),
+.connection-dialog :deep(.mb-2) {
+  margin-bottom: 8px;
+}
+.connections-page :deep(.px-2),
+.connection-dialog :deep(.px-2) {
+  padding-inline: 8px;
+}
+.connections-page :deep(.px-3),
+.connection-dialog :deep(.px-3) {
+  padding-inline: 12px;
+}
+.connections-page :deep(.px-4),
+.connection-dialog :deep(.px-4) {
+  padding-inline: 16px;
+}
+.connections-page :deep(.py-1),
+.connection-dialog :deep(.py-1) {
+  padding-block: 4px;
+}
+.connections-page :deep(.py-2),
+.connection-dialog :deep(.py-2) {
+  padding-block: 8px;
+}
+.connections-page :deep(.py-6),
+.connection-dialog :deep(.py-6) {
+  padding-block: 24px;
+}
+.connections-page :deep(.py-8),
+.connection-dialog :deep(.py-8) {
+  padding-block: 32px;
+}
+.connections-page :deep(.text-xs),
+.connection-dialog :deep(.text-xs) {
+  font-size: 0.75rem;
+}
+.connections-page :deep(.text-sm),
+.connection-dialog :deep(.text-sm) {
+  font-size: 0.875rem;
+}
+.connections-page :deep(.text-center),
+.connection-dialog :deep(.text-center) {
+  text-align: center;
+}
+.connections-page :deep(.font-bold),
+.connection-dialog :deep(.font-bold) {
+  font-weight: 700;
+}
+.connections-page :deep(.opacity-50),
+.connection-dialog :deep(.opacity-50) {
+  opacity: 0.5;
+}
+.connections-page :deep(.opacity-70),
+.connection-dialog :deep(.opacity-70) {
+  opacity: 0.7;
+}
+.connections-page :deep(.opacity-75),
+.connection-dialog :deep(.opacity-75) {
+  opacity: 0.75;
 }
 </style>
