@@ -28,7 +28,7 @@
   "devDependencies": {
     "@iconify-json/line-md": "^1.2.11",
     "@iconify-json/mdi": "^1.2.3",
-    "@iconify-json/simple-icons": "^1.2.103",
+    "@iconify-json/simple-icons": "^1.2.104",
     "@iconify/vue": "^5.0.5",
     "@playwright/test": "1.65.1",
     "@tsconfig/node20": "^20.1.11",
@@ -41,8 +41,8 @@
     "sass": "^1.108.2",
     "typescript": "~5.9.3",
     "unplugin-icons": "^24.0.0",
-    "vite": "^8.3.8",
-    "vitest": "^5.1.1",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2",
     "vue-tsc": "^3.1.5"
   }
 }
