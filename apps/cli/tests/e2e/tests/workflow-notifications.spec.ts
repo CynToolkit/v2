@@ -92,6 +92,23 @@ describe("run notifications through the shared engine", () => {
       name: "Notify workflow",
       source: { provider: "@pipelab/core/source/folder", config: { path: sourcePath } },
     }),
+    // Ship refuses a workflow without an enabled destination.
+    destinations: [
+      {
+        id: "zip",
+        provider: "@pipelab/core/destination/zip",
+        enabled: true,
+        config: {},
+        slots: [
+          {
+            id: "zip",
+            enabled: true,
+            input: { source: true },
+            config: { outputPath: join(dirname(sourcePath), "release.zip") },
+          },
+        ],
+      },
+    ],
     notifications: [
       {
         id: "team",

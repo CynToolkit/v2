@@ -31,6 +31,46 @@ const status = (listr: ReturnType<typeof createWorkflowListr>, title: string) =>
 
 const step = (title: string, task: ListrTask["task"]): ListrTask => ({ title, task });
 
+/** A workflow Ship accepts: it refuses one without an enabled destination. */
+const shippableConfig = (
+  sandbox: Awaited<ReturnType<typeof createSandbox>>,
+  input: Parameters<typeof createReleaseConfig>[0],
+): ReleaseConfig => ({
+  ...createReleaseConfig(input),
+  destinations: [
+    {
+      id: "zip",
+      provider: "@pipelab/core/destination/zip",
+      enabled: true,
+      config: {},
+      slots: [
+        {
+          id: "zip",
+          enabled: true,
+          input: { source: true },
+          config: { outputPath: join(sandbox.paths.output, "release.zip") },
+        },
+      ],
+    },
+  ],
+});
+
+/** Settles the ZIP step `shippableConfig` adds, as the real engine would, in a mocked run. */
+const completeShippableDelivery = (onEvent?: (event: WorkflowEvent) => void) => {
+  const stepId = "release-zip-zip-zip";
+  const uses = "@pipelab/core/archive/zip";
+  onEvent?.({ type: "step.started", stepId, uses, timestamp: 10 });
+  onEvent?.({
+    type: "step.completed",
+    stepId,
+    uses,
+    outputs: {},
+    artifacts: [],
+    duration: 1,
+    timestamp: 11,
+  });
+};
+
 const persistWorkflowFixture = async (
   sandbox: Awaited<ReturnType<typeof createSandbox>>,
   config: ReleaseConfig,
@@ -71,7 +111,7 @@ describe("CLI and IPC workflow execution parity", () => {
     const sourcePath = join(sandbox.path, "source");
     await mkdir(sourcePath, { recursive: true });
     await writeFile(join(sourcePath, "marker.txt"), "same workflow");
-    const config = createReleaseConfig({
+    const config = shippableConfig(sandbox, {
       id: "parity-workflow",
       project: "parity-project",
       name: "Parity workflow",
@@ -167,7 +207,7 @@ describe("CLI and IPC workflow execution parity", () => {
     sandbox = await createSandbox("workflow-cli-ipc-missing-env");
     const variableName = "PIPELAB_PARITY_REQUIRED_SOURCE_PATH";
     vi.stubEnv(variableName, undefined);
-    const config = createReleaseConfig({
+    const config = shippableConfig(sandbox, {
       id: "missing-env-workflow",
       project: "parity-project",
       name: "Missing environment workflow",
@@ -203,6 +243,45 @@ describe("CLI and IPC workflow execution parity", () => {
     expect(error?.type).toBe("end");
     if (error?.type === "end" && error.data.type === "error") {
       expect(error.data.ipcError).toContain(variableName);
+    }
+  });
+
+  test("refuses to ship a workflow without destinations through CLI and IPC", async () => {
+    sandbox = await createSandbox("workflow-cli-ipc-no-destination");
+    const config = createReleaseConfig({
+      id: "no-destination-workflow",
+      project: "parity-project",
+      name: "No destination workflow",
+      source: { provider: "@pipelab/core/source/folder", config: { path: sandbox.paths.input } },
+    });
+    await persistWorkflowFixture(sandbox, config);
+    const message = "Add an enabled destination before shipping this workflow.";
+
+    await expect(
+      runWorkflowCommand(config.id, {
+        userData: sandbox.paths.userData,
+        skipPersistence: true,
+      }),
+    ).rejects.toThrow(message);
+
+    const context = new PipelabContext({ userDataPath: sandbox.paths.userData });
+    registerWorkflowHandlers(context);
+    const sentEvents: Array<Events<"workflow:execute">> = [];
+    await useAPI()
+      .handlers.get("workflow:execute")
+      ?.run(
+        { sender: "parity-test" },
+        {
+          value: { name: `workflows/${config.id}`, env: {} },
+          send: async (events) => {
+            sentEvents.push(events);
+          },
+        },
+      );
+    const error = sentEvents.find((event) => event.type === "end" && event.data.type === "error");
+    expect(error?.type).toBe("end");
+    if (error?.type === "end" && error.data.type === "error") {
+      expect(error.data.ipcError).toContain(message);
     }
   });
 
@@ -276,7 +355,7 @@ describe("workflow CLI result output", () => {
 
   test("dry-runs a Release Workflow JSON file without a saved workflow index entry", async () => {
     sandbox = await createSandbox("workflow-file-dry-run");
-    const config = createReleaseConfig({
+    const config = shippableConfig(sandbox, {
       id: "portable-release",
       project: "ci-project",
       name: "Portable release",
@@ -295,7 +374,7 @@ describe("workflow CLI result output", () => {
     });
 
     expect(output).toHaveBeenCalledWith(
-      `Dry run for ${workflowFile}: 0 build profile(s), 0 destination(s)`,
+      `Dry run for ${workflowFile}: 0 build profile(s), 1 destination(s)`,
     );
   });
 
@@ -304,7 +383,7 @@ describe("workflow CLI result output", () => {
     { description: "name", id: "nightly-release", name: "nightly.json" },
   ])("runs a saved workflow when its $description ends in .json", async ({ id, name }) => {
     sandbox = await createSandbox(`workflow-saved-${id.replaceAll(".", "-")}`);
-    const config = createReleaseConfig({
+    const config = shippableConfig(sandbox, {
       id,
       project: "cli-project",
       name,
@@ -320,7 +399,7 @@ describe("workflow CLI result output", () => {
     });
 
     expect(output).toHaveBeenCalledWith(
-      `Dry run for ${identifier}: 0 build profile(s), 0 destination(s)`,
+      `Dry run for ${identifier}: 0 build profile(s), 1 destination(s)`,
     );
   });
 
@@ -329,7 +408,7 @@ describe("workflow CLI result output", () => {
     const sourceDirectory = join(sandbox.path, "source");
     await mkdir(sourceDirectory);
     await writeFile(join(sourceDirectory, "game.txt"), "game");
-    const config = createReleaseConfig({
+    const config = shippableConfig(sandbox, {
       id: "portable-release.json",
       project: "ci-project",
       name: "Portable release",
@@ -378,6 +457,7 @@ describe("workflow CLI result output", () => {
         duration: 1,
         timestamp: 2,
       });
+      completeShippableDelivery(options?.onEvent);
       return { result, safeResult: result, runId: "run-json-suffix" };
     });
 
@@ -389,7 +469,7 @@ describe("workflow CLI result output", () => {
 
   test("renders and settles nested phase tasks from runtime events", async () => {
     sandbox = await createSandbox("workflow-cli-phases");
-    const config = createReleaseConfig({
+    const config = shippableConfig(sandbox, {
       id: "phase-workflow",
       project: "cli-project",
       name: "Phase workflow",
@@ -472,6 +552,7 @@ describe("workflow CLI result output", () => {
         duration: 1,
         timestamp: 6,
       });
+      completeShippableDelivery(options?.onEvent);
       return { result, safeResult: result, runId: "phase-run" };
     });
 
@@ -496,7 +577,7 @@ describe("workflow CLI result output", () => {
 
   test("warns about literal Connection values before returning from dry-run", async () => {
     sandbox = await createSandbox("workflow-dry-run-literal-warning");
-    const config = createReleaseConfig({
+    const config = shippableConfig(sandbox, {
       id: "portable-release",
       project: "ci-project",
       name: "Portable release",
@@ -615,7 +696,7 @@ describe("workflow CLI result output", () => {
 
   test("resolves relative provider paths against the workflow file directory", async () => {
     sandbox = await createSandbox("workflow-file-relative-source");
-    const config = createReleaseConfig({
+    const config = shippableConfig(sandbox, {
       id: "portable-release",
       project: "ci-project",
       name: "Portable release",
@@ -644,7 +725,7 @@ describe("workflow CLI result output", () => {
     const sourceDirectory = join(sandbox.path, "builds", "release");
     await mkdir(sourceDirectory, { recursive: true });
     await writeFile(join(sourceDirectory, "game.txt"), "game");
-    const config = createReleaseConfig({
+    const config = shippableConfig(sandbox, {
       id: "portable-release",
       project: "ci-project",
       name: "Portable release",
@@ -693,6 +774,7 @@ describe("workflow CLI result output", () => {
           duration: 1,
           timestamp: 2,
         });
+        completeShippableDelivery(options?.onEvent);
         return { result, safeResult: result, runId: "run-embedded-environment-path" };
       },
     );
@@ -710,7 +792,7 @@ describe("workflow CLI result output", () => {
 
   test("submits a portable workflow file and its Connection mappings to shared execution", async () => {
     sandbox = await createSandbox("workflow-file-run");
-    const config = createReleaseConfig({
+    const config = shippableConfig(sandbox, {
       id: "portable-release",
       project: "ci-project",
       name: "Portable release",
@@ -760,6 +842,7 @@ describe("workflow CLI result output", () => {
           duration: 1,
           timestamp: 2,
         });
+        completeShippableDelivery(options?.onEvent);
         return { result, safeResult: result, runId: "run-portable-file" };
       },
     );
@@ -781,7 +864,7 @@ describe("workflow CLI result output", () => {
 
   test("writes the redacted run result instead of artifact paths containing environment values", async () => {
     sandbox = await createSandbox("workflow-result-output");
-    const config = createReleaseConfig({
+    const config = shippableConfig(sandbox, {
       id: "workflow-output",
       project: "main",
       name: "Workflow output",
@@ -850,6 +933,7 @@ describe("workflow CLI result output", () => {
           duration: 1,
           timestamp: 2,
         });
+        completeShippableDelivery(options?.onEvent);
         return { result, safeResult, runId: "run-output-test" };
       },
     );
@@ -867,7 +951,7 @@ describe("workflow CLI result output", () => {
 
   test("forwards run-scoped connection overrides to shared workflow execution", async () => {
     sandbox = await createSandbox("workflow-connection-overrides");
-    const config = createReleaseConfig({
+    const config = shippableConfig(sandbox, {
       id: "workflow-connections",
       project: "main",
       name: "Workflow connections",
@@ -932,6 +1016,7 @@ describe("workflow CLI result output", () => {
           duration: 1,
           timestamp: 2,
         });
+        completeShippableDelivery(options?.onEvent);
         return { result, safeResult: result, runId: "run-connection-test" };
       },
     );

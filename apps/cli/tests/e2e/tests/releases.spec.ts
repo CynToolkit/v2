@@ -252,7 +252,23 @@ describe("CLI release dry-run", () => {
             config: { path: sandbox.paths.input },
           },
           builds: [],
-          destinations: [],
+          // Ship refuses a workflow without an enabled destination.
+          destinations: [
+            {
+              id: "zip",
+              provider: "@pipelab/core/destination/zip",
+              enabled: true,
+              config: {},
+              slots: [
+                {
+                  id: "zip",
+                  enabled: true,
+                  input: { source: true },
+                  config: { outputPath: join(sandbox.paths.output, "release.zip") },
+                },
+              ],
+            },
+          ],
         }),
       );
 

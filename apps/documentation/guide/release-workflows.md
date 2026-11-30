@@ -24,6 +24,13 @@ provider account, **Add** opens a new connection form; **Select** opens the
 existing destination field so you can choose a saved account. Unresolved
 defaults remain visible there for you to complete.
 
+A workflow needs at least one enabled destination to ship. If you remove or
+disable every destination, or the only remaining ones are unavailable on this
+computer (such as Pipelab Cloud without a configured Cloud Worker), the
+workflow shows a blocker and **Ship** stays unavailable. `pipelab workflow run`
+refuses the same workflow with the same message, including with `--dry-run`.
+You can still save the workflow and edit its builds.
+
 Provider cards are populated from the providers available in the application.
 Compatibility depends on the artifact type, destination, selected target, and
 host. The [provider catalog](/guide/integrations/) links to the exact inputs,
