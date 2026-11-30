@@ -39,7 +39,7 @@ provide the alias's `username` and `password` fields directly from the
 initiating environment, without a saved Connection registry:
 
 ```sh
-doppler run --project pipelab --config dev_personal -- pipelab workflow run <workflow-id> \
+pipelab workflow run <workflow-id> \
   --connection construct-production.username=env:CONSTRUCT_USERNAME \
   --connection construct-production.password=env:CONSTRUCT_PASSWORD
 ```

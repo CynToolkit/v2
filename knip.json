@@ -36,5 +36,5 @@
     "packages/providers/src/*/index.ts": ["duplicates"]
   },
   "ignoreDependencies": ["@pipelab/tsconfig"],
-  "ignoreBinaries": ["tsx", "supabase", "doppler", "taskkill.exe"]
+  "ignoreBinaries": ["tsx", "supabase", "taskkill.exe"]
 }

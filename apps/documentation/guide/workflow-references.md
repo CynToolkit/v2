@@ -27,15 +27,13 @@ and objects. Task inputs can also read a named environment variable at runtime:
 }
 ```
 
-The CLI resolves environment references from its process environment. For
-example, run a saved workflow with Doppler:
+Set the referenced variables in the environment before running the saved workflow.
 
 ```sh
-doppler run --project pipelab --config dev_personal -- pipelab workflow run <workflow-id>
+pipelab workflow run <workflow-id>
 ```
 
-The `--` after the Doppler options separates Doppler arguments from the
-workflow command. Keep only the variable references in workflow configuration;
+Keep only the variable references in workflow configuration;
 resolved environment values are redacted from task logs, errors, and run
 results. If a referenced variable is missing, the error names the variable but
 does not print its value.

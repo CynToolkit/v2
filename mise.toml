@@ -21,8 +21,12 @@ dir = "apps/desktop"
 depends = ["install"]
 
 [tasks."supabase:setup"]
-description = "Start local Supabase and apply migrations"
-run = "supabase start && supabase migration up"
+description = "Start the managed Supabase Docker stack and apply migrations"
+run = "supabase start --runtime docker && supabase migration up"
+
+[tasks."supabase:stop"]
+description = "Stop the local Supabase stack and preserve its data"
+run = "supabase stop"
 
 [tasks."deploy:artifacts"]
 description = "Deploy the Pipelab Cloud Worker and upload its secrets"
@@ -35,7 +39,7 @@ run = 'supabase functions deploy --remote="${SUPABASE_PROJECT_REF:?Set SUPABASE_
 
 [tasks."setup:construct"]
 description = "Seed the signed-in Chromium profile used by Construct exports"
-run = 'pnpm --filter @pipelab/providers exec playwright install chromium && node scripts/setup/construct-profile.mjs'
+run = 'pnpm --filter @pipelab/providers exec playwright install chromium && node --env-file-if-exists=.env scripts/setup/construct-profile.mjs'
 depends = ["install"]
 
 [tasks."setup:poki"]

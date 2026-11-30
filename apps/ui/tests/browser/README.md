@@ -149,24 +149,25 @@ clearly defers destination account setup to Configuration.
 
 ## Local hosted auth
 
-Run against the local Supabase stack. Do not evaluate or log the complete
-`supabase status --output env` output because it also contains server-only
-credentials. The UI command filters the local public anon key and passes it
-under the canonical `SUPABASE_PUBLISHABLE_KEY` variable:
+Start the local Docker stack from the repository root with `mise run supabase:setup`.
+Discover the assigned URLs and public key from the current worktree's stack.
+The filter below extracts only the values this browser journey needs.
 
 ```sh
-SUPABASE_PUBLISHABLE_KEY="$(supabase status --output env | sed -n 's/^ANON_KEY=//p' | tr -d '\"')" \
-SUPABASE_URL=http://127.0.0.1:54321 VITE_PIPELAB_MODE=hosted \
-  pnpm --filter @pipelab/ui dev --host 127.0.0.1 --port 5185
+local_status="$(supabase status --env --output-format json)"
+export SUPABASE_URL="$(printf '%s' "$local_status" | node -pe 'JSON.parse(require("node:fs").readFileSync(0)).API_URL')"
+export SUPABASE_PUBLISHABLE_KEY="$(printf '%s' "$local_status" | node -pe 'JSON.parse(require("node:fs").readFileSync(0)).PUBLISHABLE_KEY')"
+unset local_status
+VITE_PIPELAB_MODE=hosted pnpm --filter @pipelab/ui dev --host 127.0.0.1 --port 5185
 ```
 
 Never pass a service-role or secret key to the UI.
 
-Then run the browser journey:
+In another terminal, set `SUPABASE_URL` to the Project URL and `MAILPIT_URL`
+to the Mailpit URL reported by `supabase status`, then run the browser journey:
 
 ```sh
-EXPECT_EMAIL_CONFIRMATION=1 EXPECT_PASSWORD_RESET=1 MAILPIT_URL=http://127.0.0.1:54324 \
-SUPABASE_URL=http://127.0.0.1:54321 \
+EXPECT_EMAIL_CONFIRMATION=1 EXPECT_PASSWORD_RESET=1 \
 UI_BASE_URL=http://127.0.0.1:5185 \
 CHROMIUM_PATH=/usr/bin/chromium \
 node apps/ui/tests/browser/hosted-auth-local.cjs

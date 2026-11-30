@@ -6,7 +6,7 @@ const email = `cloud-quota-${userId}@example.test`;
 
 function runQuery(sql) {
   return new Promise((resolve, reject) => {
-    const child = spawn("supabase", ["db", "query", "--local", "--output-format", "json", sql], {
+    const child = spawn("supabase", ["db", "query", "--output-format", "json", sql], {
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "";
