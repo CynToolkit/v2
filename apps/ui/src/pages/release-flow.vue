@@ -266,11 +266,15 @@
                 v-for="(slot, slotIndex) in destination.slots"
                 :key="slot.id"
                 class="slot-row"
-                :class="{ unavailable: slotUnavailableReason(slot) }"
+                :class="{
+                  unavailable: slotUnavailableReason(slot),
+                  disabled: !destination.enabled || !slot.enabled,
+                }"
               >
                 <ToggleSwitch
                   class="row-switch"
-                  :model-value="slot.enabled"
+                  :model-value="destination.enabled && slot.enabled"
+                  :disabled="!destination.enabled"
                   v-tooltip.top="
                     slot.enabled
                       ? t('release-flow.skip-deployment')
@@ -303,11 +307,13 @@
                   :label="
                     slotUnavailableReason(slot)
                       ? slotUnavailableReason(slot)!
-                      : slotCardIssues(slot).length
-                        ? t('release-flow.needs-attention')
-                        : slot.input
-                          ? t('release-flow.ready')
-                          : t('release-flow.output-required')
+                      : !destination.enabled || !slot.enabled
+                        ? t('release-flow.disabled')
+                        : slotCardIssues(slot).length
+                          ? t('release-flow.needs-attention')
+                          : slot.input
+                            ? t('release-flow.ready')
+                            : t('release-flow.output-required')
                   "
                   :detail="firstIssueDetail(slotCardIssues(slot))"
                 />
@@ -2669,6 +2675,9 @@ watch([flowId, projectId], () => {
 }
 .slot-row:hover {
   background: var(--pl-hover);
+}
+.slot-row.disabled:not(.unavailable) > :not(.row-switch) {
+  opacity: 0.6;
 }
 .slot-row.unavailable {
   background: transparent;
