@@ -56,7 +56,7 @@
     "commander": "^15.1.0",
     "dotenv": "18.0.10",
     "listr2": "11.4.1",
-    "posthog-node": "6.0.5"
+    "posthog-node": "6.2.0"
   },
   "devDependencies": {
     "@pipelab/test-utils": "workspace:*",
