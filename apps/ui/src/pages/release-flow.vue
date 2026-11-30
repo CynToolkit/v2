@@ -215,7 +215,7 @@
                 :detail="firstIssueDetail(cardIssues(`destinations.${index}`))"
               />
               <Button
-                :disabled="!destination.enabled || isDestinationUnavailable(destination)"
+                :disabled="isDestinationUnavailable(destination)"
                 text
                 rounded
                 size="small"
@@ -331,7 +331,6 @@
                   @update:model-value="chooseSlotOutput(destination, slot, $event)"
                 />
                 <Button
-                  :disabled="!slot.enabled"
                   text
                   rounded
                   severity="secondary"
@@ -604,7 +603,8 @@
       v-model:visible="destinationSettingsVisible"
       modal
       :style="dialogStyle"
-      ><template #header>
+    >
+      <template #header>
         <span class="p-dialog-title">{{ t("release-flow.edit-destination-short") }}</span>
         <Tag
           v-if="settingsDestination && !settingsDestination.enabled"
@@ -671,8 +671,8 @@
         </div>
       </template>
     </Dialog>
-    <Dialog class="pl-dialog" v-model:visible="slotSettingsVisible" modal :style="dialogStyle"
-      ><template #header>
+    <Dialog class="pl-dialog" v-model:visible="slotSettingsVisible" modal :style="dialogStyle">
+      <template #header>
         <span class="p-dialog-title">{{ t("release-flow.deployment-settings") }}</span>
         <Tag
           v-if="settingsSlot && !settingsSlot.enabled"
