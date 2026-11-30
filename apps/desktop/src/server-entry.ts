@@ -1,6 +1,8 @@
 import { isRecord } from "@pipelab/shared";
 import { parseArgs } from "node:util";
 import { startServer } from "@pipelab/cli/serve";
+import { PostHog } from "posthog-node";
+import { createCrashReporter } from "./main/crash-reporter";
 import { cancelAllWorkflowRuns, webSocketServer } from "@pipelab/core-node";
 
 /**
@@ -34,6 +36,18 @@ if (!authToken) {
   process.exit(2);
 }
 
+// Crash reporting is only on in packaged production builds (decided by Desktop), which also
+// passes the PostHog key that was inlined into its own bundle.
+const posthogApiKey = process.env.PIPELAB_POSTHOG_API_KEY;
+const crashReporter = createCrashReporter({
+  client:
+    process.env.PIPELAB_CRASH_REPORTING === "1" && posthogApiKey
+      ? new PostHog(posthogApiKey, { host: "https://eu.i.posthog.com" })
+      : undefined,
+  distinctId: "desktop-server-process",
+  version: process.env.PIPELAB_APP_VERSION || "unknown",
+});
+
 let stopping = false;
 const shutdown = async (exitCode: number) => {
   if (stopping) return;
@@ -52,10 +66,11 @@ const shutdown = async (exitCode: number) => {
 // serving, since the server itself is healthy.
 process.on("uncaughtException", (error) => {
   console.error("[Server] Uncaught exception:", error);
-  void shutdown(1);
+  void crashReporter.report("uncaught_exception", error).finally(() => void shutdown(1));
 });
 process.on("unhandledRejection", (reason) => {
   console.error("[Server] Unhandled background error (the server keeps running):", reason);
+  void crashReporter.report("unhandled_rejection", reason);
 });
 
 process.on("message", (message) => {

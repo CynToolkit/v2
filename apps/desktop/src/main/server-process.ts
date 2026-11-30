@@ -130,6 +130,11 @@ const spawnServer = (preferredPort: number): Promise<SpawnServerResult> => {
       ELECTRON_RUN_AS_NODE: "1",
       PIPELAB_AUTH_TOKEN: authToken,
       NODE_ENV: is.dev ? "development" : "production",
+      // The server cannot ask Electron whether this is a packaged build or which version it is.
+      PIPELAB_CRASH_REPORTING: app.isPackaged && process.env.TEST !== "true" ? "1" : "0",
+      PIPELAB_APP_VERSION: app.getVersion(),
+      // The key is inlined into the main bundle at build time; the server bundle has no copy.
+      PIPELAB_POSTHOG_API_KEY: process.env.POSTHOG_API_KEY || "",
     },
   });
   child.stdout?.on("data", (chunk: Buffer) => process.stdout.write(chunk));
