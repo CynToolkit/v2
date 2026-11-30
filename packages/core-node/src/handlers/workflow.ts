@@ -39,7 +39,11 @@ import { WorkflowRunCancellationRegistry } from "./workflow-run-cancellation";
 import { getPipelabCloudDownloadUrl } from "../pipelab-cloud";
 import { buildCoreReleaseRegistry } from "../release/registry";
 import { getReleaseWorkflowValueRequirements } from "../release/workflow-value-requirements";
-import { planReleaseForHost, releaseConfigForHost } from "../release/plan-for-host";
+import {
+  noDestinationIssue,
+  planReleaseForHost,
+  releaseConfigForHost,
+} from "../release/plan-for-host";
 import { builtInProviders } from "../providers-registry";
 import { testConnection } from "./connection-test";
 import { applyRetention } from "../release/apply-retention";
@@ -51,8 +55,13 @@ const host = () => ({ platform: process.platform, architecture: process.arch });
 const registry = () => buildCoreReleaseRegistry();
 const catalog = () => buildReleaseCatalog(registry(), host());
 
-const issuesFor = (config: ReleaseConfig) =>
-  validateRelease(releaseConfigForHost(config, registry(), host()), registry(), { host: host() });
+const issuesFor = (config: ReleaseConfig) => {
+  const resolved = releaseConfigForHost(config, registry(), host());
+  const issues = validateRelease(resolved, registry(), { host: host() });
+  return resolved.destinations.some((destination) => destination.enabled)
+    ? issues
+    : [...issues, noDestinationIssue];
+};
 
 export const prepareReleaseWorkflow = (
   config: ReleaseConfig,

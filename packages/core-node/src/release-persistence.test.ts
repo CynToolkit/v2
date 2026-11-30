@@ -55,10 +55,67 @@ const withDefaults = (config: ReleaseConfig) =>
     host: { platform: process.platform, architecture: process.arch },
   });
 
+/** A workflow a run accepts: Ship refuses one without an enabled destination. */
+const shippableConfig = (
+  context: PipelabContext,
+  input: Parameters<typeof createReleaseConfig>[0],
+): ReleaseConfig => ({
+  ...createReleaseConfig(input),
+  destinations: [
+    {
+      id: "zip",
+      provider: "@pipelab/core/destination/zip",
+      enabled: true,
+      config: {},
+      slots: [
+        {
+          id: "zip",
+          enabled: true,
+          input: { source: true },
+          config: { outputPath: join(context.userDataPath, "release.zip") },
+        },
+      ],
+    },
+  ],
+});
+
+/** A Construct workflow a run accepts: its export is built for the web, then copied to a folder. */
+const shippableConstructConfig = (
+  context: PipelabContext,
+  input: Parameters<typeof createReleaseConfig>[0],
+): ReleaseConfig => ({
+  ...createReleaseConfig(input),
+  builds: [
+    {
+      id: "construct",
+      type: "web",
+      engine: "@pipelab/plugin-construct/producer",
+      config: {},
+      targets: [{ id: "web", config: {} }],
+    },
+  ],
+  destinations: [
+    {
+      id: "folder",
+      provider: "@pipelab/core/destination/folder",
+      enabled: true,
+      config: {},
+      slots: [
+        {
+          id: "web",
+          enabled: true,
+          config: { outputDir: join(context.userDataPath, "output") },
+          input: { buildId: "construct", targetId: "web" },
+        },
+      ],
+    },
+  ],
+});
+
 describe("ReleasePersistence", () => {
   it.each(["Node.js", "pnpm"])("persists a terminal run when %s setup fails", async (runtime) => {
     const { context } = await setup();
-    const config = createReleaseConfig({
+    const config = shippableConfig(context, {
       id: "workflow-1",
       project: "project-1",
       name: "Release",
@@ -103,7 +160,7 @@ describe("ReleasePersistence", () => {
     const variableName = "PIPELAB_REQUIRED_SOURCE_PATH_FOR_PREFLIGHT";
     const previousValue = process.env[variableName];
     delete process.env[variableName];
-    const config = createReleaseConfig({
+    const config = shippableConfig(context, {
       id: "workflow-1",
       project: "project-1",
       name: "Release",
@@ -144,7 +201,7 @@ describe("ReleasePersistence", () => {
 
   it("executes an imported Release Workflow config without loading it from the saved index", async () => {
     const { context } = await setup();
-    const config = createReleaseConfig({
+    const config = shippableConfig(context, {
       id: "workflow-1",
       project: "project-1",
       name: "Imported workflow",
@@ -180,7 +237,7 @@ describe("ReleasePersistence", () => {
   it("preflights empty required release environment values before creating history", async () => {
     const { context } = await setup();
     const variableName = "PIPELAB_EMPTY_REQUIRED_SOURCE_PATH_FOR_PREFLIGHT";
-    const config = createReleaseConfig({
+    const config = shippableConfig(context, {
       id: "workflow-1",
       project: "project-1",
       name: "Release",
@@ -297,7 +354,7 @@ describe("ReleasePersistence", () => {
   it("preflights a configured optional Construct account alias before creating history", async () => {
     const { context } = await setup();
     const alias = "construct-production";
-    const config = createReleaseConfig({
+    const config = shippableConstructConfig(context, {
       id: "workflow-1",
       project: "project-1",
       name: "Construct release",
@@ -346,7 +403,7 @@ describe("ReleasePersistence", () => {
     async (scenario) => {
       const { context } = await setup();
       const alias = "construct-production";
-      const config = createReleaseConfig({
+      const config = shippableConstructConfig(context, {
         id: "workflow-1",
         project: "project-1",
         name: "Construct release",
@@ -661,7 +718,7 @@ describe("ReleasePersistence", () => {
     const variableName = "PIPELAB_REQUIRED_CONNECTION_VALUE_FOR_PREFLIGHT";
     const previousValue = process.env[variableName];
     delete process.env[variableName];
-    const config = createReleaseConfig({
+    const config = shippableConfig(context, {
       id: "workflow-1",
       project: "project-1",
       name: "Release",
@@ -778,7 +835,7 @@ describe("ReleasePersistence", () => {
     await writeFile(join(sourcePath, "marker.txt"), "provided by the client");
     await mkdir(changedSourcePath, { recursive: true });
     await writeFile(join(changedSourcePath, "marker.txt"), "changed during runtime setup");
-    const config = createReleaseConfig({
+    const config = shippableConfig(context, {
       id: "workflow-1",
       project: "project-1",
       name: "Release",
@@ -825,7 +882,7 @@ describe("ReleasePersistence", () => {
     const sourcePath = join(context.userDataPath, "ipc-client-source");
     await mkdir(sourcePath, { recursive: true });
     await writeFile(join(sourcePath, "marker.txt"), "provided over IPC");
-    const config = createReleaseConfig({
+    const config = shippableConfig(context, {
       id: "workflow-1",
       project: "project-1",
       name: "Release",
@@ -983,7 +1040,7 @@ describe("ReleasePersistence", () => {
     const { context } = await setup();
     const variableName = "PIPELAB_ARTIFACT_PATH_SECRET";
     const secretPath = "/private/path-with-sensitive-value";
-    const config = createReleaseConfig({
+    const config = shippableConfig(context, {
       id: "workflow-1",
       project: "project-1",
       name: "Release",
@@ -1063,7 +1120,7 @@ describe("ReleasePersistence", () => {
     const secret = "private-error-name-value";
     const setupError = new Error("runtime setup failed");
     setupError.name = `Failure-${secret}`;
-    const config = createReleaseConfig({
+    const config = shippableConfig(context, {
       id: "workflow-1",
       project: "project-1",
       name: "Release",
