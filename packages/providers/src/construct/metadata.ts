@@ -55,6 +55,7 @@ export const constructSourceDescriptor: ReleaseSourceDescriptor = {
 
 const desktopUnavailable: Availability = {
   available: false,
+  code: "construct-desktop-unavailable",
   reason: "Construct desktop exports are not available yet",
 };
 

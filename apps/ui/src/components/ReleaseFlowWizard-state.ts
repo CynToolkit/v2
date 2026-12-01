@@ -1,6 +1,8 @@
 import { createReleaseConfig } from "@pipelab/shared";
+import { availabilityText } from "../utils/validation-issue-text";
 import type { ReleaseCatalog, ReleaseCatalogTarget, ReleaseConfig } from "@pipelab/shared";
 import { suggestMissingConnectionAliases } from "../pages/release-flow-model";
+import type { ReleaseTranslate } from "../pages/release-flow-model";
 import { releaseWorkflowConnectionAliases } from "../utils/release-connection-bindings";
 import type { ReleaseWizardCanCreateState } from "./ReleaseFlowWizard-state.types";
 
@@ -112,6 +114,19 @@ export const releaseWizardSourceIsReady = (
   );
 };
 
+/**
+ * Built-in file sources that the new-workflow wizard no longer offers. Existing workflows that use
+ * them keep working, because the catalog still contains them.
+ */
+const HIDDEN_WIZARD_SOURCES: ReadonlySet<string> = new Set([
+  "@pipelab/core/source/folder",
+  "@pipelab/core/source/web-folder",
+  "@pipelab/core/source/zip",
+  "@pipelab/core/source/web-zip",
+]);
+export const releaseWizardSourceChoices = (catalog: ReleaseCatalog) =>
+  catalog.sources.filter((source) => !HIDDEN_WIZARD_SOURCES.has(source.id));
+
 export const releaseWizardHasSource = (
   source: ReleaseConfig["source"],
   catalog: ReleaseCatalog,
@@ -141,13 +156,25 @@ export const releaseWizardIsOfflineBrowserDraft = (isBrowser: boolean, agentRead
 export const releaseWizardTargetAvailability = (
   target: ReleaseCatalogTarget,
   agentReady: boolean,
+  translate?: ReleaseTranslate,
 ) => {
   if (!agentReady || target.availabilityStatus === "unknown")
-    return "Availability: Unknown (agent required)";
-  if (target.availability?.available === false)
-    return `Unavailable: ${target.availability.reason || "not supported on this device"}`;
-  if (target.availability?.available === true) return "Available on this device";
-  return "No host availability check required";
+    return translate
+      ? translate("release-wizard.availability-unknown")
+      : "Availability: Unknown (agent required)";
+  if (target.availability?.available === false) {
+    const availableReason =
+      availabilityText(target.availability, (key, params) => translate?.(key, params) ?? key) ||
+      "not supported on this device";
+    return translate
+      ? translate("release-wizard.unavailable-reason", { reason: availableReason })
+      : `Unavailable: ${availableReason}`;
+  }
+  if (target.availability?.available === true)
+    return translate ? translate("release-wizard.available-device") : "Available on this device";
+  return translate
+    ? translate("release-wizard.availability-check-not-required")
+    : "No host availability check required";
 };
 
 export const releaseWizardDestination = (

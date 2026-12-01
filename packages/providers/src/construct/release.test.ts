@@ -187,6 +187,7 @@ describe("Construct producer", () => {
     for (const id of ["webview2-windows-x64", "wkwebview-macos-arm64", "cef-linux-x64"]) {
       expect(target(id).isAvailable?.(context.host)).toEqual({
         available: false,
+        code: "construct-desktop-unavailable",
         reason: "Construct desktop exports are not available yet",
       });
     }

@@ -1,17 +1,18 @@
 <template>
   <span
     v-if="kind === 'problem'"
-    v-tooltip.top="label"
+    v-tooltip.top="detail || translatedLabel"
     class="release-status-dot"
     role="img"
-    :aria-label="label"
+    :aria-label="detail ? `${translatedLabel}: ${detail}` : translatedLabel"
   />
-  <span v-else-if="kind === 'ready'" class="release-status-ready">{{ label }}</span>
-  <span v-else class="release-status-note">{{ label }}</span>
+  <span v-else-if="kind === 'ready'" class="release-status-ready">{{ translatedLabel }}</span>
+  <span v-else class="release-status-note">{{ translatedLabel }}</span>
 </template>
 
 <script setup lang="ts">
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 import type { ReleaseStatusProps } from "./ReleaseStatus.types";
 
 /**
@@ -19,6 +20,7 @@ import type { ReleaseStatusProps } from "./ReleaseStatus.types";
  * muted text for neutral states such as "Disabled". The label stays available to assistive tech.
  */
 const props = defineProps<ReleaseStatusProps>();
+const { t } = useI18n();
 const kind = computed(() =>
   props.label === "Ready"
     ? "ready"
@@ -26,14 +28,29 @@ const kind = computed(() =>
       ? "problem"
       : "neutral",
 );
+const translatedLabel = computed(() => {
+  const keyByLabel: Record<string, string> = {
+    Ready: "app.ready",
+    "Needs attention": "app.needs-attention",
+    "Output required": "app.output-required",
+    Disabled: "app.disabled",
+    Unavailable: "app.unavailable",
+    "Not configured": "app.not-configured",
+    Checking: "app.checking",
+    "Not used": "app.not-used",
+    "Ready to ship": "app.ready-to-ship",
+  };
+  const key = keyByLabel[props.label];
+  return key ? t(key) : props.label;
+});
 </script>
 
 <style scoped>
 .release-status-dot {
   display: inline-block;
   flex: 0 0 auto;
-  width: 8px;
-  height: 8px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
   background: var(--p-orange-500, #f97316);
 }

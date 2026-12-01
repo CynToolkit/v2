@@ -4,7 +4,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createProviderDefinition } from "@pipelab/shared";
 import type { WorkflowTask } from "@pipelab/workflow-runtime";
-import type { ReleaseProducerDefinition, ReleaseSourceDefinition } from "@pipelab/shared";
+import type {
+  ReleaseProducerDefinition,
+  ReleaseSourceDefinition,
+  ValidationIssue,
+} from "@pipelab/shared";
 import {
   exportGodotProject,
   findGodotExecutable,
@@ -44,7 +48,37 @@ const presetInfoForProject = (projectPath: string, preset: string): PresetInfoFo
 };
 
 const inspect = async (path: string) => {
-  const project = await readFile(join(path, "project.godot"), "utf8");
+  let project: string;
+  try {
+    project = await readFile(join(path, "project.godot"), "utf8");
+  } catch {
+    // The folder is gone or is not a Godot project: report it on the path field instead of failing.
+    return {
+      metadata: {
+        projectName: undefined as string | undefined,
+        godotVersion: undefined as string | undefined,
+      },
+      data: {
+        executable: undefined as string | undefined,
+        templatesAvailable: false,
+        presets: [] as string[],
+        presetPlatforms: {} as Record<string, string>,
+      },
+      fieldOptions: {} as Record<
+        string,
+        { label: string; value: string; metadata?: Record<string, string> }[]
+      >,
+      issues: [
+        {
+          code: "godot.project.missing" as const,
+          message: `No Godot project found at ${path} (project.godot is missing).`,
+          params: { path },
+          severity: "error" as const,
+          path: "path",
+        },
+      ],
+    };
+  }
   const projectName = project.match(/^config\/name\s*=\s*"([^"]+)"/m)?.[1] || "Godot project";
   const version = project.match(/^config\/version\s*=\s*"([^"]+)"/m)?.[1]?.trim() || undefined;
   const presets: string[] = [];
@@ -90,16 +124,26 @@ const inspect = async (path: string) => {
       ...(!executable
         ? [
             {
-              code: "godot.executable.missing",
+              code: "godot.executable.missing" as const,
               message: "Godot executable not found.",
               severity: "error" as const,
+            },
+          ]
+        : []),
+      ...(!presets.length
+        ? [
+            {
+              code: "godot.presets.none" as const,
+              message:
+                "No export presets found. In Godot, open Project > Export, add a preset, then reload.",
+              severity: "warning" as const,
             },
           ]
         : []),
       ...(!templatesAvailable
         ? [
             {
-              code: "godot.templates.missing",
+              code: "godot.templates.missing" as const,
               message: "Godot export templates are missing.",
               severity: "warning" as const,
             },
@@ -179,13 +223,14 @@ export const godotExporter: ReleaseProducerDefinition = {
   validate: (config, context) =>
     config.targets
       .filter((target) => target.enabled)
-      .flatMap((target) => {
+      .flatMap<ValidationIssue>((target) => {
         const preset = String(target.config.preset || "").trim();
         if (!preset)
           return [
             {
               code: "godot.preset.required",
               message: `Choose a preset for ${target.id}.`,
+              params: { targetId: target.id },
               severity: "error" as const,
               path: `targets.${target.id}.config.preset`,
             },
@@ -198,6 +243,7 @@ export const godotExporter: ReleaseProducerDefinition = {
             {
               code: "godot.preset.unknown",
               message: `Preset ${preset} does not exist in export_presets.cfg.`,
+              params: { preset },
               severity: "error" as const,
               path: `targets.${target.id}.config.preset`,
             },
@@ -207,6 +253,7 @@ export const godotExporter: ReleaseProducerDefinition = {
               {
                 code: "godot.preset.target-mismatch",
                 message: `Preset ${preset} does not match target ${target.id}.`,
+                params: { preset, targetId: target.id },
                 severity: "error" as const,
                 path: `targets.${target.id}.config.preset`,
               },
@@ -219,9 +266,10 @@ export const godotExporter: ReleaseProducerDefinition = {
       return {
         issues: config.targets
           .filter((target) => target.enabled)
-          .map((target) => ({
+          .map<ValidationIssue>((target) => ({
             code: "godot.preset.required",
             message: `Choose a preset for ${target.id}.`,
+            params: { targetId: target.id },
             severity: "error" as const,
             path: `targets.${target.id}.config.preset`,
           })),
@@ -234,7 +282,7 @@ export const godotExporter: ReleaseProducerDefinition = {
       ...sourceInspection.issues,
       ...config.targets
         .filter((target) => target.enabled)
-        .flatMap((target) => {
+        .flatMap<ValidationIssue>((target) => {
           if (String(target.config.preset || "").trim()) return [];
           const matchingPreset = options.find((option) => {
             const platform = String(option.metadata?.platform || "");
@@ -248,6 +296,7 @@ export const godotExporter: ReleaseProducerDefinition = {
             {
               code: "godot.preset.required",
               message: `Choose a preset for ${target.id}.`,
+              params: { targetId: target.id },
               severity: "error" as const,
               path: `targets.${target.id}.config.preset`,
             },

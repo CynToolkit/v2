@@ -6,6 +6,7 @@ packages:
 
 overrides:
   "@codemirror/state": "6.4.1"
+  "cross-spawn": "^7.1.2"
 
 onlyBuiltDependencies:
   - "@parcel/watcher"

@@ -1,56 +1,49 @@
 <template>
-  <main class="cloud-files-page">
-    <header class="page-header">
-      <div>
-        <p class="eyebrow">Pipelab Cloud</p>
-        <h1>Cloud files</h1>
-        <p class="muted">Manage release artifacts, storage, and private share links.</p>
-      </div>
-      <button
-        v-if="auth.user"
-        type="button"
-        class="secondary-button"
-        :disabled="loading"
-        @click="load"
-      >
-        Refresh
+  <PageShell :title="$t('home.cloud-files')" :description="$t('home.cloud-files-description')">
+    <template v-if="auth.user" #actions>
+      <button type="button" class="secondary-button" :disabled="loading" @click="load">
+        {{ $t("home.refresh") }}
       </button>
-    </header>
+    </template>
 
     <div v-if="!auth.user" class="empty-state signin-state" role="status">
       <i class="mdi mdi-cloud-lock-outline empty-state-icon" aria-hidden="true" />
-      <h2>Sign in to use Cloud files</h2>
+      <h2>{{ $t("cloud.sign-in-title") }}</h2>
       <p class="muted">
-        Your uploaded release artifacts and private share links appear here once you are signed in.
+        {{ $t("cloud.sign-in-body") }}
       </p>
     </div>
     <p v-else-if="loading && !overview" class="notice" role="status" aria-busy="true">
-      Loading Cloud files…
+      {{ $t("cloud.loading") }}
     </p>
     <p v-else-if="error" class="notice error" role="alert">{{ error }}</p>
 
     <template v-if="auth.user && overview">
-      <section v-if="overview.notifications.length" class="warning" aria-label="Cloud notices">
+      <section
+        v-if="overview.notifications.length"
+        class="warning"
+        :aria-label="$t('cloud.notices')"
+      >
         <article v-for="notice in overview.notifications" :key="notice.id">
-          <strong>Artifacts scheduled for deletion</strong>
+          <strong>{{ $t("cloud.scheduled-deletion") }}</strong>
           <p>{{ notice.message }}</p>
         </article>
       </section>
 
-      <section class="usage-card" aria-label="Cloud storage usage">
+      <section class="usage-card" :aria-label="$t('cloud.storage-usage')">
         <div>
-          <h2>Storage</h2>
+          <h2>{{ $t("cloud.storage") }}</h2>
           <p>
-            {{ formatBytes(overview.usage.usedBytes) }} used
+            {{ $t("cloud.used", { size: formatBytes(overview.usage.usedBytes) }) }}
             <span v-if="overview.usage.quotaBytes !== null">
-              of {{ formatBytes(overview.usage.quotaBytes) }}
+              {{ $t("cloud.of-quota", { size: formatBytes(overview.usage.quotaBytes) }) }}
             </span>
           </p>
         </div>
         <div
           class="usage-track"
           role="progressbar"
-          aria-label="Storage used"
+          :aria-label="$t('cloud.storage-used')"
           :aria-valuenow="usagePercent"
           aria-valuemin="0"
           aria-valuemax="100"
@@ -58,50 +51,58 @@
           <span :style="{ width: `${usagePercent}%` }" />
         </div>
         <p v-if="overview.usage.retentionDays" class="muted">
-          Unpinned history is kept for {{ overview.usage.retentionDays }} days.
+          {{ $t("cloud.retention", { days: overview.usage.retentionDays }) }}
         </p>
         <p v-if="overview.entitlement.status === 'grace'" class="grace-copy">
-          Your paid period has ended. Download existing files or renew before
-          {{ formatDate(overview.entitlement.graceUntil) }}. New uploads are paused.
+          {{ $t("cloud.grace", { date: formatDate(overview.entitlement.graceUntil) }) }}
         </p>
         <p v-else-if="overview.entitlement.status !== 'active'" class="muted">
-          An active paid plan is required for new uploads and share links.
+          {{ $t("cloud.plan-required") }}
         </p>
       </section>
 
       <section class="artifacts-section" aria-labelledby="artifacts-heading">
         <div class="section-heading">
-          <h2 id="artifacts-heading">Artifacts</h2>
-          <span class="muted">{{ overview.artifacts.length }} files</span>
+          <h2 id="artifacts-heading">{{ $t("cloud.artifacts") }}</h2>
+          <span class="muted">{{
+            $t("cloud.files-count", { count: overview.artifacts.length })
+          }}</span>
         </div>
         <p v-if="overview.artifacts.length === 0" class="empty-state">
-          No hosted artifacts yet. Add Pipelab Cloud as a Release Destination to upload a build.
+          {{ $t("cloud.empty") }}
         </p>
         <article v-for="artifact in overview.artifacts" :key="artifact.id" class="artifact-card">
           <div class="artifact-main">
             <div class="artifact-title-row">
               <h3>{{ artifact.original_name }}</h3>
-              <span v-if="artifact.pinned" class="pin-badge">Latest release</span>
+              <span v-if="artifact.pinned" class="pin-badge">{{ $t("cloud.latest-release") }}</span>
             </div>
             <p class="muted">
               {{ artifact.artifact_output_id }} · {{ formatBytes(Number(artifact.size)) }} ·
-              uploaded {{ formatDate(artifact.uploaded_at) }}
+              {{ $t("cloud.uploaded", { date: formatDate(artifact.uploaded_at) }) }}
             </p>
             <p class="identity muted">
-              Project {{ artifact.project_id }} · Profile {{ artifact.build_profile_id }} · Target
-              {{ artifact.build_target_id }}
+              {{
+                $t("cloud.identity", {
+                  project: artifact.project_id,
+                  profile: artifact.build_profile_id,
+                  target: artifact.build_target_id,
+                })
+              }}
             </p>
             <div v-if="shareUrls[artifact.id]" class="share-link-row">
-              <label class="sr-only" :for="`share-${artifact.id}`">Share link</label>
+              <label class="sr-only" :for="`share-${artifact.id}`">{{
+                $t("cloud.share-link")
+              }}</label>
               <input :id="`share-${artifact.id}`" :value="shareUrls[artifact.id]" readonly />
               <button type="button" class="secondary-button" @click="copyShareLink(artifact.id)">
-                Copy link
+                {{ $t("cloud.copy-link") }}
               </button>
             </div>
           </div>
           <div class="artifact-actions">
             <button type="button" class="secondary-button" @click="download(artifact)">
-              Download
+              {{ $t("cloud.download") }}
             </button>
             <button
               v-if="artifact.hasShareLink"
@@ -109,10 +110,10 @@
               class="secondary-button"
               @click="share(artifact)"
             >
-              {{ shareUrls[artifact.id] ? "Show link" : "Get link" }}
+              {{ shareUrls[artifact.id] ? $t("cloud.show-link") : $t("cloud.get-link") }}
             </button>
             <button v-else type="button" class="secondary-button" @click="share(artifact)">
-              Create share link
+              {{ $t("cloud.create-link") }}
             </button>
             <button
               v-if="artifact.hasShareLink"
@@ -120,19 +121,23 @@
               class="text-button"
               @click="revoke(artifact)"
             >
-              Revoke link
+              {{ $t("cloud.revoke-link") }}
             </button>
-            <button type="button" class="danger-button" @click="remove(artifact)">Delete</button>
+            <button type="button" class="danger-button" @click="remove(artifact)">
+              {{ $t("cloud.delete") }}
+            </button>
           </div>
         </article>
       </section>
     </template>
-  </main>
+  </PageShell>
 </template>
 
 <script setup lang="ts">
 import { useRouteReadiness } from "@renderer/composables/useRouteReadiness";
+import PageShell from "@renderer/components/PageShell.vue";
 import { computed, onMounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { useAuth } from "@renderer/store/auth";
 
 interface Artifact {
@@ -174,6 +179,7 @@ interface Overview {
   notifications: OverviewNotification[];
 }
 
+const { t } = useI18n();
 const auth = useAuth();
 const workerUrl = process.env.PIPELAB_CLOUD_WORKER_URL;
 const overview = ref<Overview>();
@@ -204,7 +210,7 @@ const toOverview = (result: Record<string, unknown>): Overview => {
     !isRecord(entitlement) ||
     typeof entitlement.status !== "string"
   )
-    throw new Error("Cloud returned an invalid file overview.");
+    throw new Error(t("cloud.err-overview"));
   return {
     artifacts,
     notifications,
@@ -221,9 +227,9 @@ const toOverview = (result: Record<string, unknown>): Overview => {
 };
 
 const callWorker = async (action: string, payload: Record<string, unknown> = {}) => {
-  if (!workerUrl) throw new Error("Cloud files are not configured for this deployment.");
+  if (!workerUrl) throw new Error(t("cloud.err-not-configured"));
   const accessToken = await auth.getCloudAccessToken();
-  if (!accessToken) throw new Error("Sign in to Pipelab Cloud to continue.");
+  if (!accessToken) throw new Error(t("cloud.err-sign-in"));
   const response = await fetch(new URL("/", workerUrl), {
     method: "POST",
     headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
@@ -234,10 +240,10 @@ const callWorker = async (action: string, payload: Record<string, unknown> = {})
     const message =
       result && typeof result === "object" && "error" in result && typeof result.error === "string"
         ? result.error
-        : `Cloud request failed (${response.status}).`;
+        : t("cloud.err-request", { status: response.status });
     throw new Error(message);
   }
-  if (!isRecord(result)) throw new Error("Cloud returned an invalid response.");
+  if (!isRecord(result)) throw new Error(t("cloud.err-response"));
   return result;
 };
 
@@ -252,7 +258,7 @@ const load = async () => {
   try {
     overview.value = toOverview(await callWorker("listArtifacts"));
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Could not load Cloud files.";
+    error.value = cause instanceof Error ? cause.message : t("cloud.err-load");
   } finally {
     loading.value = false;
     initialLoadSettled.value = true;
@@ -265,15 +271,14 @@ const refreshAfterAction = async (action: () => Promise<void>) => {
     await action();
     await load();
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Cloud action failed.";
+    error.value = cause instanceof Error ? cause.message : t("cloud.err-action");
   }
 };
 
 const download = (artifact: Artifact) =>
   refreshAfterAction(async () => {
     const result = await callWorker("getArtifactDownloadUrl", { hostedArtifactId: artifact.id });
-    if (typeof result.downloadUrl !== "string")
-      throw new Error("Cloud returned an invalid download URL.");
+    if (typeof result.downloadUrl !== "string") throw new Error(t("cloud.err-download-url"));
     const anchor = document.createElement("a");
     anchor.href = result.downloadUrl;
     anchor.rel = "noopener noreferrer";
@@ -287,8 +292,7 @@ const share = (artifact: Artifact) =>
     let shareUrl = typeof existing.shareUrl === "string" ? existing.shareUrl : undefined;
     if (!shareUrl) {
       const created = await callWorker("createShareLink", { hostedArtifactId: artifact.id });
-      if (typeof created.shareUrl !== "string")
-        throw new Error("Cloud returned an invalid share link.");
+      if (typeof created.shareUrl !== "string") throw new Error(t("cloud.err-share-link"));
       shareUrl = created.shareUrl;
     }
     shareUrls.value = { ...shareUrls.value, [artifact.id]: shareUrl };
@@ -299,9 +303,9 @@ const copyShareLink = async (artifactId: string) => {
   if (!shareUrl) return;
   try {
     await navigator.clipboard.writeText(shareUrl);
-    error.value = "Share link copied.";
+    error.value = t("cloud.link-copied");
   } catch {
-    error.value = "Clipboard access is unavailable. Select and copy the share link.";
+    error.value = t("cloud.clipboard-unavailable");
   }
 };
 
@@ -314,10 +318,7 @@ const revoke = (artifact: Artifact) =>
   });
 
 const remove = (artifact: Artifact) => {
-  if (
-    !window.confirm(`Delete “${artifact.original_name}” from Pipelab Cloud? This cannot be undone.`)
-  )
-    return;
+  if (!window.confirm(t("cloud.confirm-delete", { name: artifact.original_name }))) return;
   return refreshAfterAction(async () => {
     await callWorker("deleteArtifact", { hostedArtifactId: artifact.id });
   });
@@ -352,24 +353,12 @@ watch(
 </script>
 
 <style scoped>
-.cloud-files-page {
-  box-sizing: border-box;
-  width: min(100%, 1080px);
-  margin: 0 auto;
-  padding: 36px clamp(16px, 3vw, 40px) 64px;
-  color: var(--p-text-color, #18181b);
-}
-.page-header,
 .section-heading,
 .artifact-title-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-}
-.page-header {
-  margin-bottom: 1.5rem;
-  padding-bottom: 0;
 }
 .empty-state.signin-state {
   display: flex;
@@ -418,14 +407,6 @@ h3 {
   margin: 0;
   font-size: 1rem;
   overflow-wrap: anywhere;
-}
-.eyebrow {
-  margin-bottom: 0.4rem;
-  color: var(--p-text-muted-color, #64748b);
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
 }
 .muted {
   color: var(--p-text-muted-color, #64748b);
@@ -581,17 +562,11 @@ h3 {
   border: 0;
 }
 @media (max-width: 720px) {
-  .cloud-files-page {
-    padding: 1rem;
-  }
   .artifact-card {
     flex-direction: column;
   }
   .artifact-actions {
     justify-content: flex-start;
-  }
-  .page-header {
-    align-items: flex-start;
   }
 }
 </style>

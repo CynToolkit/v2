@@ -2,14 +2,14 @@
   <div class="workflow-page">
     <main class="plan-page" :aria-busy="planning">
       <header class="list-heading">
-        <h2>Plan</h2>
+        <h2>{{ $t("workflow-plan.title") }}</h2>
         <Button
           icon="pi pi-refresh"
           text
           rounded
           size="small"
-          aria-label="Refresh plan"
-          v-tooltip.top="'Refresh plan'"
+          :aria-label="$t('workflow-plan.refresh')"
+          v-tooltip.top="$t('workflow-plan.refresh')"
           :loading="planning"
           @click="load"
         />
@@ -17,11 +17,11 @@
 
       <Message v-if="error" severity="error" :closable="false" role="alert">{{ error }}</Message>
       <p v-else-if="!agent.isReady.value && !plan" class="state-copy" role="status">
-        The plan is unavailable while the engine is disconnected.
+        {{ $t("workflow-plan.disconnected") }}
       </p>
 
       <template v-if="layout">
-        <div class="viewport" role="group" aria-label="Plan graph. Drag to pan, scroll to zoom.">
+        <div class="viewport" role="group" :aria-label="$t('workflow-plan.graph-aria')">
           <VueFlow
             id="plan-graph"
             :nodes="flowNodes"
@@ -69,15 +69,19 @@
             </template>
           </VueFlow>
         </div>
-        <ul class="legend" aria-label="Legend">
-          <li class="kind-source">Source</li>
-          <li class="kind-build">Build</li>
-          <li class="kind-automatic">Automatic step</li>
-          <li class="kind-destination">Destination</li>
+        <ul class="legend" :aria-label="$t('workflow-plan.legend')">
+          <li class="kind-source">{{ $t("workflow-plan.source") }}</li>
+          <li class="kind-build">{{ $t("workflow-plan.build") }}</li>
+          <li class="kind-automatic">{{ $t("workflow-plan.automatic-step") }}</li>
+          <li class="kind-destination">{{ $t("workflow-plan.destination") }}</li>
         </ul>
       </template>
 
-      <ul v-if="plan?.issues.length" class="plan-issues" aria-label="Planner issues">
+      <ul
+        v-if="plan?.issues.length"
+        class="plan-issues"
+        :aria-label="$t('workflow-plan.planner-issues')"
+      >
         <li v-for="(issue, index) in plan.issues" :key="index" :class="issue.severity">
           <i
             :class="
@@ -85,7 +89,7 @@
             "
             aria-hidden="true"
           />
-          {{ issue.message }}
+          {{ issueText(issue) }}
         </li>
       </ul>
     </main>
@@ -95,6 +99,8 @@
 <script setup lang="ts">
 import { useWorkflowTab } from "../composables/workflow-header-state";
 import { computed, nextTick, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
+import { useValidationIssueText } from "../composables/useValidationIssueText";
 import { useRoute } from "vue-router";
 import { MarkerType, useVueFlow, BaseEdge, Handle, Position, VueFlow } from "@vue-flow/core";
 import type { Edge, Node } from "@vue-flow/core";
@@ -130,6 +136,8 @@ const fallbackIcon = (kind: string) =>
   Object.entries(FALLBACK_ICON).find(([name]) => name === kind)?.[1];
 
 const route = useRoute();
+const { t } = useI18n();
+const issueText = useValidationIssueText();
 useWorkflowTab(() => void workflowDoc.sync());
 const agent = useAgentAvailability();
 const appStore = useAppStore();
@@ -199,6 +207,11 @@ watch(
         appStore.releaseCatalog,
         appStore.providerDefinitions,
         value,
+        {
+          source: t("workflow-plan.source"),
+          automaticStep: t("workflow-plan.automatic-step"),
+          addedByPlanner: t("workflow-plan.added-by-planner"),
+        },
       );
       if (current !== layoutGeneration) return;
       layoutError.value = "";

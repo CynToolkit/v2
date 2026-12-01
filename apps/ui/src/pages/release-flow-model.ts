@@ -1,3 +1,4 @@
+import { availabilityText, validationIssueText } from "../utils/validation-issue-text";
 import { toRaw } from "vue";
 import {
   plannedUsedTargetKeys,
@@ -38,6 +39,8 @@ export interface ReleaseOutputOption {
   label: string;
   ref: ReleaseOutputRef;
 }
+
+export type ReleaseTranslate = (key: string, params?: Record<string, unknown>) => string;
 
 export type ReleaseOutputOwnerRef = ReleaseOutputOwnerRefSource | ReleaseOutputOwnerRefBuild;
 
@@ -113,6 +116,7 @@ export const appendReleaseDestinationInstance = (
   definition: ReleaseCatalog["destinations"][number],
   createId: () => string,
   catalog?: ReleaseCatalog,
+  translate?: ReleaseTranslate,
 ) => {
   const usedAliases = new Set(catalog ? releaseWorkflowConnectionAliases(flow, catalog) : []);
   const destination: ReleaseConfig["destinations"][number] = {
@@ -120,7 +124,16 @@ export const appendReleaseDestinationInstance = (
     provider: definition.id,
     enabled: true,
     config: structuredClone(toRaw(definition.defaultConfig)),
-    slots: [{ id: createId(), name: "Deployment 1", enabled: true, config: {} }],
+    slots: [
+      {
+        id: createId(),
+        name: translate
+          ? translate("release-flow.deployment-default", { index: 1 })
+          : "Deployment 1",
+        enabled: true,
+        config: {},
+      },
+    ],
   };
   suggestMissingConnectionAliases(destination.config, definition.fields, usedAliases);
   for (const slot of destination.slots)
@@ -146,6 +159,7 @@ export const missingRequiredFieldIssues = (
   config: ReleaseConfig,
   catalog: ReleaseCatalog,
   plan?: ReleasePlan,
+  translate?: ReleaseTranslate,
 ) => {
   const issues: ValidationIssue[] = [];
   const hasConfiguredValue = (value: unknown): boolean => {
@@ -165,7 +179,10 @@ export const missingRequiredFieldIssues = (
       if (hasConfiguredValue(values[field.key])) continue;
       issues.push({
         code: "release.field.required",
-        message: `${field.label} is required.`,
+        message: translate
+          ? translate("release-flow.required-field", { label: field.label })
+          : `${field.label} is required.`,
+        params: { label: field.label },
         severity: "error",
         path: `${prefix}.${field.key}`,
       });
@@ -335,11 +352,17 @@ export const buildTargetsFor = (catalog: ReleaseCatalog, engine: string, type: s
 export const buildTargetIsAvailable = (target: ReleaseCatalogTarget) =>
   target.availabilityStatus !== "unknown" && target.availability?.available !== false;
 
-export const buildTargetAvailabilityReason = (target: ReleaseCatalogTarget) =>
+export const buildTargetAvailabilityReason = (
+  target: ReleaseCatalogTarget,
+  translate?: ReleaseTranslate,
+) =>
   target.availabilityStatus === "unknown"
-    ? "Requires agent to check availability."
+    ? translate
+      ? translate("release-flow.requires-agent")
+      : "Requires agent to check availability."
     : target.availability?.available === false
-      ? target.availability.reason || "Unavailable on this device."
+      ? availabilityText(target.availability, (key, params) => translate?.(key, params) ?? key) ||
+        (translate ? translate("release-flow.unavailable-device") : "Unavailable on this device.")
       : undefined;
 
 export const buildProfileSummary = (catalog: ReleaseCatalog, build: ReleaseBuildProfileConfig) => {
@@ -681,12 +704,30 @@ export const releaseCanRun = (
     !issues.some((issue) => issue.severity === "error"),
   );
 
-export const deploymentSlotLabel = (slot: ReleaseDestinationSlot, index: number) =>
-  slot.name?.trim() || `Deployment ${index + 1}`;
+export const deploymentSlotLabel = (
+  slot: ReleaseDestinationSlot,
+  index: number,
+  translate?: ReleaseTranslate,
+) =>
+  slot.name?.trim() ||
+  (translate
+    ? translate("release-flow.deployment-default", { index: index + 1 })
+    : `Deployment ${index + 1}`);
 
-export const readinessLabel = (enabled: boolean, configured: boolean, hasIssues: boolean) => {
-  if (!enabled) return "Disabled";
-  return configured && !hasIssues ? "Ready" : "Needs attention";
+export const readinessLabel = (
+  enabled: boolean,
+  configured: boolean,
+  hasIssues: boolean,
+  translate?: ReleaseTranslate,
+) => {
+  if (!enabled) return translate ? translate("release-flow.disabled") : "Disabled";
+  return configured && !hasIssues
+    ? translate
+      ? translate("release-flow.ready")
+      : "Ready"
+    : translate
+      ? translate("release-flow.needs-attention")
+      : "Needs attention";
 };
 
 export type ReleaseRepairRoute = "connections" | "builds" | "configuration" | "issues";
@@ -723,37 +764,63 @@ export interface ReleaseBlockerContext {
 export const releaseBlockerPresentation = (
   issue: ValidationIssue,
   context: ReleaseBlockerContext = {},
+  translate?: ReleaseTranslate,
 ) => {
   const route = releaseRepairRoute(issue);
   const connectionLabel = context.connectionLabel;
   const configureLabel = context.destinationLabel || context.targetLabel;
   const connectionAction = connectionLabel
     ? context.hasMatchingConnection
-      ? `Select ${connectionLabel} connection`
-      : `Add ${connectionLabel} connection`
+      ? translate
+        ? translate("release-flow.select-connection", { label: connectionLabel })
+        : `Select ${connectionLabel} connection`
+      : translate
+        ? translate("release-flow.add-connection-action", { label: connectionLabel })
+        : `Add ${connectionLabel} connection`
     : undefined;
   const title = connectionLabel
-    ? `Connect your ${connectionLabel} ${context.connectionFieldLabel || "account"}`
+    ? translate
+      ? translate("release-flow.connect-account", {
+          label: connectionLabel,
+          field: context.connectionFieldLabel || "account",
+        })
+      : `Connect your ${connectionLabel} ${context.connectionFieldLabel || "account"}`
     : route === "builds"
-      ? `Configure ${context.targetLabel || "build"}`
+      ? translate
+        ? translate("release-flow.configure-target", { label: context.targetLabel || "build" })
+        : `Configure ${context.targetLabel || "build"}`
       : route === "configuration"
-        ? `Configure ${configureLabel || "release"}`
+        ? translate
+          ? translate("release-flow.configure-target", { label: configureLabel || "release" })
+          : `Configure ${configureLabel || "release"}`
         : route === "connections"
-          ? "Manage connections"
-          : "Resolve workflow issue";
+          ? translate
+            ? translate("release-flow.manage-connections")
+            : "Manage connections"
+          : translate
+            ? translate("release-flow.review-issues")
+            : "Resolve workflow issue";
 
   return {
     title,
-    description: issue.message,
+    description: validationIssueText(issue, (key, params) => translate?.(key, params) ?? key),
     actionLabel:
       connectionAction ||
       (route === "builds"
-        ? "Configure build"
+        ? translate
+          ? translate("release-flow.configure-build")
+          : "Configure build"
         : route === "configuration"
-          ? `Configure ${configureLabel || "release"}`
+          ? translate
+            ? translate("release-flow.configure-target", { label: configureLabel || "release" })
+            : `Configure ${configureLabel || "release"}`
           : route === "connections"
-            ? "Manage connections"
-            : "Review issues"),
+            ? translate
+              ? translate("release-flow.manage-connections")
+              : "Manage connections"
+            : translate
+              ? translate("release-flow.review-issues")
+              : "Review issues"),
   };
 };
 

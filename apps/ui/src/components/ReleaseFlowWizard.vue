@@ -3,23 +3,23 @@
     v-model:visible="visible"
     class="pl-dialog pl-workflow"
     modal
-    header="New workflow"
+    :header="t('release-wizard.new-workflow')"
     :style="{ width: '720px', maxWidth: '96vw' }"
   >
     <p v-if="!isReady && !isBrowser" role="status">
-      Reconnect the agent to continue setting up this workflow.
+      {{ t("release-wizard.reconnect-agent") }}
     </p>
-    <p v-else-if="catalogLoading" role="status">Loading workflow options…</p>
+    <p v-else-if="catalogLoading" role="status">{{ t("release-wizard.loading-options") }}</p>
     <div v-else-if="catalogError" role="alert">
       <p>{{ catalogError }}</p>
-      <Button label="Retry" text @click="loadCatalog" />
+      <Button :label="t('release-wizard.retry')" text @click="loadCatalog" />
     </div>
     <Stepper
       v-model:value="step"
       :linear="!isBrowser"
       :inert="catalogLoading || (!isBrowser && (!isReady || Boolean(catalogError)))"
     >
-      <StepList class="wizard-step-list" aria-label="Wizard steps">
+      <StepList class="wizard-step-list" :aria-label="t('release-wizard.wizard-steps')">
         <Step
           v-for="item in steps"
           :key="item.value"
@@ -45,18 +45,18 @@
       <StepPanels>
         <StepPanel value="details">
           <div class="wizard-panel">
-            <h2>Name your workflow</h2>
+            <h2>{{ t("release-wizard.name-workflow") }}</h2>
             <div class="field wide">
-              <label for="release-name">Name</label>
+              <label for="release-name">{{ t("release-wizard.name") }}</label>
               <InputText id="release-name" v-model="draft.name" />
             </div>
             <div class="field wide">
-              <label for="release-description">Description</label>
+              <label for="release-description">{{ t("release-wizard.description") }}</label>
               <Textarea id="release-description" v-model="draft.description" rows="3" />
             </div>
             <div class="wizard-actions">
               <Button
-                label="Continue"
+                :label="t('release-wizard.continue')"
                 icon="pi pi-arrow-right"
                 iconPos="right"
                 :disabled="!canContinueDetails"
@@ -67,10 +67,10 @@
         </StepPanel>
         <StepPanel value="source">
           <div class="wizard-panel">
-            <h2>Choose a source</h2>
+            <h2>{{ t("release-wizard.choose-source") }}</h2>
             <div class="choice-grid source-grid">
               <button
-                v-for="source in catalog.sources"
+                v-for="source in releaseWizardSourceChoices(catalog)"
                 :key="source.id"
                 type="button"
                 class="choice-card"
@@ -103,13 +103,13 @@
             </template>
             <div class="wizard-actions">
               <Button
-                label="Back"
+                :label="t('release-wizard.back')"
                 text
                 severity="secondary"
                 @click="step = releaseWizardPreviousStep(step, activeSteps)"
               />
               <Button
-                label="Continue"
+                :label="t('release-wizard.continue')"
                 icon="pi pi-arrow-right"
                 iconPos="right"
                 :disabled="!canContinueSource"
@@ -120,7 +120,7 @@
         </StepPanel>
         <StepPanel value="destinations">
           <div class="wizard-panel">
-            <h2>Where do you want to ship?</h2>
+            <h2>{{ t("release-wizard.ship-destination") }}</h2>
             <div class="destination-grid">
               <button
                 v-for="destination in catalog.destinations"
@@ -151,13 +151,13 @@
             </div>
             <div class="wizard-actions">
               <Button
-                label="Back"
+                :label="t('release-wizard.back')"
                 text
                 severity="secondary"
                 @click="step = releaseWizardPreviousStep(step, activeSteps)"
               />
               <Button
-                label="Continue"
+                :label="t('release-wizard.continue')"
                 icon="pi pi-arrow-right"
                 iconPos="right"
                 :disabled="!canContinueDestinations"
@@ -168,14 +168,14 @@
         </StepPanel>
         <StepPanel value="recap">
           <div class="wizard-panel">
-            <h2>Review and create</h2>
+            <h2>{{ t("release-wizard.review-create") }}</h2>
             <div class="review-card">
               <div class="review-title">
                 <strong>{{ recap.name }}</strong>
                 <small v-if="recap.description">{{ recap.description }}</small>
               </div>
               <div class="review-section">
-                <span class="review-label">Source</span>
+                <span class="review-label">{{ t("release-wizard.source") }}</span>
                 <span class="review-item">
                   <img
                     v-if="providerIconImage(sourceIcon(sourceDefinition))"
@@ -194,7 +194,7 @@
                 </span>
               </div>
               <div class="review-section">
-                <span class="review-label">Destinations</span>
+                <span class="review-label">{{ t("release-wizard.destinations") }}</span>
                 <span class="review-chips">
                   <span
                     v-for="destination in recap.destinations"
@@ -223,21 +223,23 @@
               </div>
             </div>
             <p v-if="invalidEnvironmentBindingCount" class="review-error" role="alert">
-              Fix invalid environment variable names before creating this workflow.
+              {{ t("release-wizard.invalid-environment") }}
             </p>
             <div v-if="createError" class="wizard-create-error" role="alert">
               <span>{{ createError }}</span>
-              <Button label="Retry" text @click="create" />
+              <Button :label="t('release-wizard.retry')" text @click="create" />
             </div>
             <div class="wizard-actions">
               <Button
-                label="Back"
+                :label="t('release-wizard.back')"
                 text
                 severity="secondary"
                 @click="step = releaseWizardPreviousStep(step, activeSteps)"
               />
               <Button
-                :label="createPending ? 'Creating workflow…' : 'Create workflow'"
+                :label="
+                  createPending ? t('release-wizard.create-pending') : t('release-wizard.create')
+                "
                 icon="mdi mdi-rocket-launch-outline"
                 :disabled="!canCreate"
                 @click="create"
@@ -253,13 +255,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, toRaw, watch } from "vue";
 import { nanoid } from "nanoid";
-import type { IconType, ReleaseFieldDefinition } from "@pipelab/shared";
+import { useI18n } from "vue-i18n";
+import type { ReleaseFieldDefinition } from "@pipelab/shared";
 import { useAPI } from "../composables/api";
 import { useAgentAvailability } from "../composables/useAgentAvailability";
 import { uiEnvironment } from "../composables/ui-runtime";
+import { useDestinationIcon } from "../composables/useDestinationIcon";
 import { useAppStore } from "../store/app";
 import {
-  destinationIcon as resolveDestinationIcon,
   sourceIcon as resolveSourceIcon,
   providerIconClass,
   providerIconImage,
@@ -278,9 +281,9 @@ import {
   releaseWizardDestination,
   releaseWizardRecap,
   releaseWizardIsOfflineBrowserDraft,
+  releaseWizardSourceChoices,
   releaseWizardSourceIsReady,
   suggestReleaseWizardConnectionAliases,
-  releaseWizardTargetAvailability,
   RELEASE_WIZARD_STEPS,
   type ReleaseWizardStep,
   releaseWizardNextStep,
@@ -300,6 +303,7 @@ import ReleaseFieldControl from "./ReleaseFieldControl.vue";
 
 const props = defineProps<ReleaseFlowWizardProps>();
 const emit = defineEmits<ReleaseFlowWizardEmits>();
+const { t } = useI18n();
 const api = useAPI();
 const appStore = useAppStore();
 const { isReady } = useAgentAvailability();
@@ -318,10 +322,10 @@ const visible = computed({
   set: (value) => emit("update:visible", value),
 });
 const stepLabels: Record<ReleaseWizardStep, string> = {
-  details: "Name & description",
-  source: "Source & project path",
-  destinations: "Destinations",
-  recap: "Review",
+  details: t("release-wizard.step-details"),
+  source: t("release-wizard.step-source"),
+  destinations: t("release-wizard.step-destinations"),
+  recap: t("release-wizard.step-review"),
 };
 const activeSteps = RELEASE_WIZARD_STEPS;
 const steps = activeSteps.map((value, index) => ({
@@ -366,8 +370,7 @@ const canCreate = computed(() =>
 const recap = computed(() => releaseWizardRecap(draft.value, catalog.value));
 const sourceIcon = (source?: (typeof catalog.value.sources)[number]) =>
   resolveSourceIcon(appStore.providerDefinitions, source);
-const destinationIcon = (id: string, icon?: IconType) =>
-  resolveDestinationIcon(appStore.providerDefinitions, id, icon);
+const destinationIcon = useDestinationIcon();
 const hasDestination = (id: string) =>
   draft.value.destinations.some((item) => item.provider === id);
 const chooseSource = (provider: string) => {
@@ -415,8 +418,7 @@ const create = async () => {
     visible.value = false;
   } catch (error) {
     if (!isCurrent() || !visible.value || !isReady.value) return;
-    createError.value =
-      error instanceof Error ? error.message : "Unable to prepare workflow defaults.";
+    createError.value = error instanceof Error ? error.message : t("release-wizard.unable-prepare");
   } finally {
     if (isCurrent()) createPending.value = false;
   }
@@ -433,8 +435,7 @@ const loadCatalog = async () => {
     if (requestId !== catalogRequest || !props.visible || !isReady.value) return;
   } catch (error) {
     if (requestId === catalogRequest)
-      catalogError.value =
-        error instanceof Error ? error.message : "Unable to load workflow options.";
+      catalogError.value = error instanceof Error ? error.message : t("release-wizard.unable-load");
   } finally {
     if (requestId === catalogRequest) catalogLoading.value = false;
   }

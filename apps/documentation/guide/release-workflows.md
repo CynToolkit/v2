@@ -36,6 +36,11 @@ Compatibility depends on the artifact type, destination, selected target, and
 host. The [provider catalog](/guide/integrations/) links to the exact inputs,
 credentials, tools, and target limitations for each provider.
 
+### Renaming a workflow
+
+On the Workflows page, open a workflow's **⋯** menu and choose **Rename workflow**.
+Only the name changes; its configuration, run history and artifacts stay as they are.
+
 ### Connections and values
 
 Connection fields use workflow aliases such as `itch-studio` or

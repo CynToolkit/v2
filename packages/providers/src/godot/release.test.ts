@@ -96,6 +96,9 @@ describe("Godot release preset validation", () => {
         context(path),
       );
       expect(unknown.map((issue) => issue.code)).toContain("godot.preset.unknown");
+      expect(unknown).toContainEqual(
+        expect.objectContaining({ code: "godot.preset.unknown", params: { preset: "Missing" } }),
+      );
       const missing = godotExporter.validate(
         {
           id: "godot",
@@ -107,7 +110,28 @@ describe("Godot release preset validation", () => {
         context(path),
       );
       expect(missing.map((issue) => issue.code)).toContain("godot.preset.required");
+      expect(missing).toContainEqual(
+        expect.objectContaining({
+          code: "godot.preset.required",
+          params: { targetId: "web" },
+        }),
+      );
     }));
+
+  it("reports a missing project on the path field instead of failing", async () => {
+    const result = await godotSource.inspect!(
+      { path: join(tmpdir(), "pipelab-no-such-godot-project") },
+      context("") as never,
+    );
+    expect(result.issues).toEqual([
+      expect.objectContaining({
+        code: "godot.project.missing",
+        path: "path",
+        severity: "error",
+        params: { path: join(tmpdir(), "pipelab-no-such-godot-project") },
+      }),
+    ]);
+  });
 
   it("inspects target presets from the source project directly", () =>
     withProject(async (path) => {

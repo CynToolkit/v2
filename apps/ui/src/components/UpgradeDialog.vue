@@ -1,41 +1,39 @@
 <template>
   <p v-if="!auth.isAuthTransportReady" role="status">
     {{
-      auth.hasLoginProvider
-        ? "Reconnect the Desktop agent to load plans or upgrade."
-        : "Browser authentication is not configured for this deployment."
+      auth.hasLoginProvider ? t("upgrade.reconnect-agent") : t("upgrade.browser-auth-unavailable")
     }}
   </p>
   <div class="upgrade-dialog" :inert="!auth.isAuthTransportReady">
     <div class="dialog-header">
-      <h2>Upgrade Your Plan</h2>
-      <p>Choose the plan that works best for you</p>
+      <h2>{{ t("upgrade.title") }}</h2>
+      <p>{{ t("upgrade.subtitle") }}</p>
     </div>
 
     <p v-if="auth.subscriptionStatus !== 'ready'" role="status">
       {{
         auth.subscriptionStatus === "error"
-          ? "Unable to check your current plan."
-          : "Checking your current plan…"
+          ? t("upgrade.unable-current-plan")
+          : t("upgrade.checking-current-plan")
       }}
       <button
         v-if="auth.isAuthTransportReady && auth.subscriptionStatus === 'error'"
         @click="auth.fetchSubscription()"
       >
-        Retry plan check
+        {{ t("upgrade.retry-plan-check") }}
       </button>
     </p>
 
     <div class="plans-container">
       <!-- Loading state -->
       <div v-if="isLoading" class="loading-state">
-        <p>Loading plans...</p>
+        <p>{{ t("upgrade.loading-plans") }}</p>
       </div>
 
       <!-- Error state -->
       <div v-else-if="error" class="error-state">
         <p class="error-message">{{ error }}</p>
-        <button class="retry-button" @click="fetchPlansFromPolar">Retry</button>
+        <button class="retry-button" @click="fetchPlansFromPolar">{{ t("upgrade.retry") }}</button>
       </div>
 
       <!-- Plans display -->
@@ -49,7 +47,7 @@
           <div class="plan-header">
             <h3>{{ plan.name }}</h3>
             <div v-for="(price, pIndex) in plan.prices" :key="pIndex">
-              <span v-if="price.amountType === 'free'" class="price">Free</span>
+              <span v-if="price.amountType === 'free'" class="price">{{ t("upgrade.free") }}</span>
               <span v-else-if="price.amountType === 'fixed'" class="price">
                 {{ (price.priceAmount ?? 0) / 100 }} {{ price.priceCurrency }} /
                 {{ plan.recurringInterval }}
@@ -83,11 +81,13 @@ import { ref, watch } from "vue";
 import { useAuth } from "@renderer/store/auth";
 import type { BillingPlan } from "@renderer/types/billing";
 import { openAsyncUrl } from "@renderer/utils/open-async-url";
+import { useI18n } from "vue-i18n";
 
 type Plan = BillingPlan;
 
 const emit = defineEmits(["close"]);
 const auth = useAuth();
+const { t } = useI18n();
 
 // State for plans, loading, and error
 const plans = ref<Plan[]>([]);
@@ -104,12 +104,11 @@ const fetchPlansFromPolar = async () => {
     const { data, error: invokeError } = await auth.invokeFunction("polar-available-plans");
     if (invokeError) throw invokeError;
     if (!data || typeof data !== "object" || !("plans" in data) || !Array.isArray(data.plans)) {
-      throw new Error("Invalid plans response");
+      throw new Error(t("upgrade.invalid-plans-response"));
     }
     plans.value = data.plans;
   } catch (cause) {
-    error.value =
-      cause instanceof Error ? cause.message : "Unable to load plans. Please try again.";
+    error.value = cause instanceof Error ? cause.message : t("upgrade.unable-load-plans");
   } finally {
     isLoading.value = false;
   }
@@ -147,22 +146,24 @@ const isPlanDisabled = (plan: Plan) => {
 
 const getPlanButtonText = (plan: Plan) => {
   if (auth.subscriptionStatus !== "ready")
-    return auth.subscriptionStatus === "error" ? "Plan unavailable" : "Checking plan…";
+    return auth.subscriptionStatus === "error"
+      ? t("upgrade.plan-unavailable")
+      : t("upgrade.checking-plan");
   if (isCurrentPlan(plan)) {
-    return "Current Plan";
+    return t("upgrade.current-plan");
   }
 
   if (!auth.isLoggedIn) {
-    return auth.hasLoginProvider ? "Login to Upgrade" : "Login Unavailable";
+    return auth.hasLoginProvider ? t("upgrade.login-to-upgrade") : t("upgrade.login-unavailable");
   }
 
-  return `Upgrade to ${plan.name}`;
+  return t("upgrade.upgrade-to", { name: plan.name });
 };
 
 const handlePlanAction = (plan: Plan) => {
   if (!auth.isLoggedIn) {
     if (auth.hasLoginProvider) {
-      auth.displayAuthModal("Login Required", "Please login or register to upgrade your plan.");
+      auth.displayAuthModal(t("upgrade.login-required"), t("upgrade.login-to-upgrade-message"));
     }
     return;
   }
@@ -189,8 +190,8 @@ const upgradeToPlan = async (plan: Plan) => {
   if (result !== "opened") {
     error.value =
       result === "blocked"
-        ? "Allow pop-ups to continue to checkout, then try again."
-        : (requestError ?? "Unable to start checkout. Please try again.");
+        ? t("upgrade.allow-popups-checkout")
+        : (requestError ?? t("upgrade.unable-start-checkout"));
   }
 };
 

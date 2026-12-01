@@ -1,25 +1,22 @@
 <template>
-  <main class="dashboard-page">
-    <header class="dashboard-header">
-      <h1>{{ activeProject?.name || $t("home.choose-project") }}</h1>
-      <div class="dashboard-actions">
-        <Button
-          :label="$t('home.new-workflow')"
-          icon="mdi mdi-plus"
-          severity="secondary"
-          outlined
-          :disabled="!isBrowser && (!filesReady || !agent.isReady.value || !activeProject)"
-          @click="startWorkflowCreation"
-        />
-        <Button
-          :label="$t('home.ship')"
-          icon="mdi mdi-rocket-launch-outline"
-          :disabled="!workflowShortcuts.length"
-          aria-haspopup="menu"
-          @click="onShipClick"
-        />
-      </div>
-    </header>
+  <PageShell :title="activeProject?.name || $t('home.choose-project')">
+    <template #actions>
+      <Button
+        :label="$t('home.new-workflow')"
+        icon="mdi mdi-plus"
+        severity="secondary"
+        outlined
+        :disabled="!isBrowser && (!filesReady || !agent.isReady.value || !activeProject)"
+        @click="startWorkflowCreation"
+      />
+      <Button
+        :label="$t('home.ship')"
+        icon="mdi mdi-rocket-launch-outline"
+        :disabled="!workflowShortcuts.length"
+        aria-haspopup="menu"
+        @click="onShipClick"
+      />
+    </template>
 
     <Message
       v-if="filesReady && appStore.runtimeStatus === 'error'"
@@ -75,28 +72,6 @@
           @click="agent.reconnect().catch(notifyPersistenceError)"
         />
       </Message>
-      <template v-else-if="showWorkflowFallback">
-        <div v-if="workflowShortcuts.length" class="workflow-cards">
-          <article v-for="workflow in workflowShortcuts" :key="workflow.id" class="workflow-card">
-            <RouterLink
-              class="workflow-card-name"
-              :to="`/workflows/${workflow.id}/${workflow.projectId}`"
-              :aria-label="$t('home.open-workflow', { name: workflow.name })"
-            >
-              {{ workflow.name }}
-            </RouterLink>
-            <Button
-              :label="$t('home.ship')"
-              icon="mdi mdi-rocket-launch-outline"
-              :aria-label="$t('home.ship-workflow-named', { name: workflow.name })"
-              @click="shipWorkflow(workflow)"
-            />
-          </article>
-        </div>
-        <p v-else-if="workflowCount === 0" class="empty-copy">
-          {{ $t("home.no-workflows-in-project") }}
-        </p>
-      </template>
       <div v-else-if="historyLoading" class="activity-state" role="status" aria-busy="true">
         {{ $t("home.loading-executions") }}
       </div>
@@ -104,93 +79,237 @@
         {{ $t("home.executions-unavailable") }}
         <Button :label="$t('home.retry')" text size="small" @click="loadRecentExecutions" />
       </div>
+      <p v-else-if="!workflowCount" class="empty-copy">
+        {{ $t("home.no-workflows-in-project") }}
+      </p>
       <template v-else>
         <section
-          class="latest-card"
-          :class="`latest-${latestExecution.status}`"
-          aria-labelledby="latest-title"
+          class="overview-card attention-card"
+          :class="{ 'attention-clear': !attentionItems.length }"
+          aria-labelledby="attention-title"
         >
-          <div class="latest-main">
-            <span class="execution-status" :class="`status-${latestExecution.status}`">
-              {{ statusLabel(latestExecution.status) }}
-            </span>
-            <h2 id="latest-title">
-              {{ latestExecution.workflowName || $t("home.workflow-run") }}
-            </h2>
-            <p class="latest-meta">
-              <span v-if="latestExecution.version">v{{ latestExecution.version }}</span>
-              <time :datetime="new Date(latestExecution.startTime).toISOString()">
-                {{ formatExecutionDate(latestExecution.startTime) }}
-              </time>
-              <span v-if="latestExecution.duration">
-                {{ formatDuration(latestExecution.duration) }}
-              </span>
-            </p>
-            <p v-if="latestFailed && latestExecution.error?.message" class="latest-error">
-              {{ latestExecution.error.message }}
-            </p>
-          </div>
-          <div class="latest-actions">
-            <Button
-              v-if="latestFailed && latestExecution.workflowId"
-              :label="$t('home.retry')"
-              icon="mdi mdi-refresh"
-              @click="retryLatest"
-            />
-            <RouterLink
-              v-if="latestExecution.workflowId"
-              class="manage-workflows-link"
-              :to="executionPath(latestExecution)"
+          <h2 id="attention-title">
+            {{ $t("home.needs-attention") }}
+            <span v-if="attentionItems.length" class="count-badge">{{
+              attentionItems.length
+            }}</span>
+          </h2>
+          <p v-if="!attentionItems.length" class="all-good">
+            <i class="mdi mdi-check-circle-outline" aria-hidden="true" />
+            {{ $t("home.all-good") }}
+          </p>
+          <ul v-else class="attention-list">
+            <li
+              v-for="item in attentionItems"
+              :key="item.key"
+              class="attention-row"
+              :class="`attention-${item.kind}`"
             >
-              {{ $t("home.view-run") }}
-              <i class="mdi mdi-arrow-right" aria-hidden="true" />
-            </RouterLink>
+              <i :class="attentionIcon(item.kind)" aria-hidden="true" />
+              <div class="attention-text">
+                <span class="attention-name">{{
+                  item.kind === "broken" ? $t("home.attention-broken-name") : item.workflowName
+                }}</span>
+                <span class="attention-detail">
+                  {{ attentionLabel(item) }}
+                  <template v-if="item.detail">
+                    ·
+                    {{
+                      item.kind === "partial"
+                        ? $t("home.destinations-failed", { names: item.detail })
+                        : item.detail
+                    }}
+                  </template>
+                </span>
+              </div>
+              <div class="attention-actions">
+                <Button
+                  v-if="item.run"
+                  :label="$t('home.retry')"
+                  icon="mdi mdi-refresh"
+                  size="small"
+                  severity="secondary"
+                  outlined
+                  :aria-label="$t('home.ship-workflow-named', { name: item.workflowName })"
+                  @click="
+                    shipWorkflow({
+                      id: item.workflowId,
+                      projectId: selectedProjectId!,
+                      name: item.workflowName,
+                    })
+                  "
+                />
+                <RouterLink v-if="item.run" class="text-link" :to="executionPath(item.run)">
+                  {{ $t("home.view-run") }}
+                </RouterLink>
+                <RouterLink v-else class="text-link" to="/workflows">
+                  {{ $t("home.view-workflows") }}
+                </RouterLink>
+              </div>
+            </li>
+          </ul>
+        </section>
+
+        <section class="stat-grid" :aria-label="$t('home.stats-label', { days: stats.periodDays })">
+          <article class="stat-tile">
+            <h3>{{ $t("home.stat-success-rate") }}</h3>
+            <p class="stat-value">
+              {{ stats.successRate ? `${Math.round(stats.successRate.value)}%` : "—" }}
+            </p>
+            <p
+              v-if="stats.successRate?.delta !== undefined"
+              class="stat-delta"
+              :class="deltaClass(stats.successRate.delta)"
+            >
+              {{ deltaArrow(stats.successRate.delta) }}
+              {{ $t("home.stat-points", { value: Math.abs(Math.round(stats.successRate.delta)) }) }}
+            </p>
+            <p v-else class="stat-delta">{{ $t("home.stat-days", { days: stats.periodDays }) }}</p>
+          </article>
+          <article class="stat-tile">
+            <h3>{{ $t("home.stat-median-build") }}</h3>
+            <p class="stat-value">
+              {{ stats.medianDuration ? formatDuration(stats.medianDuration.value) : "—" }}
+            </p>
+            <p
+              v-if="stats.medianDuration?.delta !== undefined"
+              class="stat-delta"
+              :class="deltaClass(-stats.medianDuration.delta)"
+            >
+              {{ deltaArrow(stats.medianDuration.delta) }}
+              {{ formatDuration(Math.abs(stats.medianDuration.delta)) }}
+            </p>
+            <p v-else class="stat-delta">{{ $t("home.stat-days", { days: stats.periodDays }) }}</p>
+          </article>
+          <article class="stat-tile">
+            <h3>{{ $t("home.stat-runs") }}</h3>
+            <p class="stat-value">{{ stats.totalRuns }}</p>
+            <svg
+              class="sparkline"
+              viewBox="0 0 140 28"
+              role="img"
+              :aria-label="$t('home.stat-runs-per-day', { days: stats.periodDays })"
+            >
+              <rect
+                v-for="(count, index) in stats.runsPerDay"
+                :key="index"
+                :x="index * 10"
+                :y="28 - barHeight(count)"
+                width="7"
+                :height="barHeight(count)"
+                rx="1.5"
+              />
+            </svg>
+          </article>
+          <article class="stat-tile">
+            <h3>{{ $t("home.stat-deliveries") }}</h3>
+            <p class="stat-value">{{ stats.deliveries.completed }}</p>
+            <p class="stat-delta" :class="{ 'delta-bad': stats.deliveries.failed }">
+              {{ $t("home.stat-deliveries-failed", { count: stats.deliveries.failed }) }}
+            </p>
+          </article>
+        </section>
+
+        <section v-if="deployments.length" class="overview-card" aria-labelledby="live-title">
+          <h2 id="live-title">{{ $t("home.live-title") }}</h2>
+          <div class="live-groups">
+            <div v-for="group in deploymentGroups" :key="group.workflowId" class="live-group">
+              <RouterLink
+                class="live-workflow"
+                :to="`/workflows/${group.workflowId}/${selectedProjectId}`"
+              >
+                {{ group.workflowName }}
+              </RouterLink>
+              <div role="list">
+                <div
+                  v-for="row in group.rows"
+                  :key="row.destinationId"
+                  class="live-row"
+                  role="listitem"
+                >
+                  <span class="live-destination">
+                    <ServiceIcon
+                      :icon="destinationIconFor(row.destinationId)"
+                      fallback="mdi mdi-folder-upload-outline"
+                      size="sm"
+                    />
+                    {{ row.destinationName }}
+                  </span>
+                  <span class="health-meta">
+                    <template v-if="row.deployedAt">
+                      <span v-if="row.version">{{ versionLabel(row.version) }} · </span>
+                      <time :datetime="new Date(row.deployedAt).toISOString()">
+                        {{ formatRelative(row.deployedAt) }}
+                      </time>
+                    </template>
+                    <template v-else>{{ $t("home.live-never") }}</template>
+                  </span>
+                  <span v-if="row.lastAttemptFailed" class="live-warning">
+                    <i class="mdi mdi-alert-outline" aria-hidden="true" />
+                    {{ $t("home.live-failed-since") }}
+                  </span>
+                  <span v-else />
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 
-        <section
-          v-if="olderExecutions.length"
-          class="overview-card recent-executions"
-          aria-labelledby="recent-executions-title"
-        >
-          <h2 id="recent-executions-title">
-            {{ $t("home.recent-executions") }}
-          </h2>
-          <div class="execution-list" role="list" :aria-label="$t('home.recent-executions')">
-            <div v-for="entry in olderExecutions" :key="entry.id" role="listitem">
+        <section class="overview-card" aria-labelledby="health-title">
+          <h2 id="health-title">{{ $t("home.workflows") }}</h2>
+          <div class="health-list" role="list">
+            <div v-for="row in health" :key="row.workflow.id" class="health-row" role="listitem">
               <RouterLink
-                v-if="entry.workflowId"
-                class="execution-row"
-                :to="executionPath(entry)"
-                :aria-label="
-                  $t('home.open-execution', {
-                    workflow: entry.workflowName || $t('home.workflow-run'),
-                    status: statusLabel(entry.status),
-                  })
-                "
+                class="health-name"
+                :to="`/workflows/${row.workflow.id}/${selectedProjectId}`"
+                :aria-label="$t('home.open-workflow', { name: row.workflow.name })"
               >
-                <span class="execution-status" :class="`status-${entry.status}`">
-                  {{ statusLabel(entry.status) }}
-                </span>
-                <span class="execution-name">{{
-                  entry.workflowName || $t("home.workflow-run")
-                }}</span>
-                <time :datetime="new Date(entry.startTime).toISOString()">
-                  {{ formatExecutionDate(entry.startTime) }}
-                </time>
-                <i class="mdi mdi-chevron-right" aria-hidden="true" />
+                {{ row.workflow.name }}
               </RouterLink>
-              <div v-else class="execution-row execution-row-static">
-                <span class="execution-status" :class="`status-${entry.status}`">
-                  {{ statusLabel(entry.status) }}
+              <template v-if="row.lastRun">
+                <span class="execution-status" :class="`status-${row.lastRun.status}`">
+                  {{ statusLabel(row.lastRun.status) }}
                 </span>
-                <span class="execution-name">{{
-                  entry.workflowName || $t("home.workflow-run")
-                }}</span>
-                <time :datetime="new Date(entry.startTime).toISOString()">
-                  {{ formatExecutionDate(entry.startTime) }}
-                </time>
-              </div>
+                <span class="health-meta">
+                  <span v-if="row.lastRun.version">{{ versionLabel(row.lastRun.version) }} · </span>
+                  <time :datetime="new Date(row.lastRun.startTime).toISOString()">
+                    {{ formatRelative(row.lastRun.startTime) }}
+                  </time>
+                </span>
+                <span
+                  class="run-strip"
+                  role="img"
+                  :aria-label="$t('home.last-runs', { count: row.recent.length })"
+                >
+                  <span
+                    v-for="(status, index) in row.recent"
+                    :key="index"
+                    class="run-pip"
+                    :class="`status-${status}`"
+                    :title="statusLabel(status)"
+                  />
+                </span>
+                <RouterLink class="text-link" :to="executionPath(row.lastRun)">
+                  {{ $t("home.view-run") }}
+                </RouterLink>
+              </template>
+              <template v-else>
+                <span class="health-meta never-run">{{ $t("home.never-run") }}</span>
+                <Button
+                  class="first-run-button"
+                  :label="$t('home.run-first-time')"
+                  size="small"
+                  severity="secondary"
+                  outlined
+                  @click="
+                    shipWorkflow({
+                      id: row.workflow.id,
+                      projectId: selectedProjectId!,
+                      name: row.workflow.name,
+                    })
+                  "
+                />
+              </template>
             </div>
           </div>
         </section>
@@ -204,7 +323,7 @@
       :dashboard-project-id="dashboardShipWorkflow.projectId"
       @close-dashboard="dashboardShipWorkflow = undefined"
     />
-  </main>
+  </PageShell>
 </template>
 
 <script setup lang="ts">
@@ -219,6 +338,8 @@ import type { BuildHistoryEntry } from "@pipelab/shared";
 import { useAgentAvailability } from "@renderer/composables/useAgentAvailability";
 import { useAPI } from "@renderer/composables/api";
 import { uiEnvironment } from "@renderer/composables/ui-runtime";
+import ServiceIcon from "@renderer/components/ServiceIcon.vue";
+import { useDestinationIcon } from "@renderer/composables/useDestinationIcon";
 import { useAppStore } from "@renderer/store/app";
 import { useFiles } from "@renderer/store/files";
 import { partitionWorkflowLoads } from "./workflow-load-state";
@@ -226,6 +347,14 @@ import type { DashboardWorkflow } from "./index.types";
 import Button from "primevue/button";
 import Message from "primevue/message";
 import ReleaseFlow from "./release-flow.vue";
+import PageShell from "@renderer/components/PageShell.vue";
+import {
+  getAttentionItems,
+  getDeployments,
+  getOverviewStats,
+  getWorkflowHealth,
+} from "./dashboard-overview";
+import type { AttentionItem, OverviewBrokenWorkflow } from "./dashboard-overview.types";
 
 const router = useRouter();
 const api = useAPI();
@@ -252,7 +381,9 @@ const dashboardShipWorkflow = ref<DashboardWorkflow>();
 const workflowShortcutsLoading = ref(false);
 let workflowShortcutRequest = 0;
 
-const recentExecutions = ref<BuildHistoryEntry[]>([]);
+const projectRuns = ref<BuildHistoryEntry[]>([]);
+const brokenWorkflows = ref<OverviewBrokenWorkflow[]>([]);
+const statsNow = ref(Date.now());
 const historyLoading = ref(false);
 const historyError = ref("");
 let historyRequest = 0;
@@ -276,7 +407,7 @@ const notifyPersistenceError = (error: unknown) =>
 const loadRecentExecutions = async () => {
   const request = ++historyRequest;
   const projectId = selectedProjectId.value;
-  recentExecutions.value = [];
+  projectRuns.value = [];
   historyError.value = "";
   if (!projectId || !filesReady.value || !agent.isReady.value) {
     historyLoading.value = false;
@@ -290,10 +421,10 @@ const loadRecentExecutions = async () => {
     });
     if (request !== historyRequest) return;
     if (result.type === "error") throw new Error(result.ipcError);
-    recentExecutions.value = result.result.entries
+    statsNow.value = Date.now();
+    projectRuns.value = result.result.entries
       .filter((entry) => entry.projectId === projectId)
-      .toSorted((a, b) => b.startTime - a.startTime)
-      .slice(0, 6);
+      .toSorted((a, b) => b.startTime - a.startTime);
   } catch (error) {
     if (request === historyRequest) historyError.value = String(error);
   } finally {
@@ -305,31 +436,50 @@ watch([selectedProjectId, filesReady, agent.isReady], () => void loadRecentExecu
   immediate: true,
 });
 
-const showWorkflowFallback = computed(
-  () => !historyLoading.value && !historyError.value && !latestExecution.value,
+const deployments = computed(() => getDeployments(projectRuns.value, workflowShortcuts.value));
+const deploymentGroups = computed(() => {
+  const groups = new Map<
+    string,
+    { workflowId: string; workflowName: string; rows: typeof deployments.value }
+  >();
+  for (const row of deployments.value) {
+    const group = groups.get(row.workflowId) ?? {
+      workflowId: row.workflowId,
+      workflowName: row.workflowName,
+      rows: [],
+    };
+    group.rows.push(row);
+    groups.set(row.workflowId, group);
+  }
+  return [...groups.values()];
+});
+const destinationIconFor = useDestinationIcon();
+const attentionItems = computed(() =>
+  getAttentionItems(projectRuns.value, workflowShortcuts.value, brokenWorkflows.value),
 );
-const latestExecution = computed(() => recentExecutions.value[0]);
-const olderExecutions = computed(() => recentExecutions.value.slice(1));
-const latestFailed = computed(
-  () =>
-    latestExecution.value?.status === "failed" ||
-    latestExecution.value?.status === "completed-with-errors",
-);
+const stats = computed(() => getOverviewStats(projectRuns.value, statsNow.value));
+const health = computed(() => getWorkflowHealth(projectRuns.value, workflowShortcuts.value));
+const attentionIcon = (kind: AttentionItem["kind"]) =>
+  kind === "failed"
+    ? "mdi mdi-close-circle-outline"
+    : kind === "partial"
+      ? "mdi mdi-alert-circle-outline"
+      : "mdi mdi-file-alert-outline";
+const attentionLabel = (item: AttentionItem) =>
+  item.kind === "broken" ? t("home.attention-broken-hint") : t(`home.attention-${item.kind}`);
+const versionLabel = (version: string) => (/^\d/.test(version) ? `v${version}` : version);
+const deltaArrow = (delta: number) => (delta > 0 ? "▲" : delta < 0 ? "▼" : "•");
+/** Positive means better, so callers pass a negated delta for "lower is better" metrics. */
+const deltaClass = (better: number) => ({ "delta-good": better > 0, "delta-bad": better < 0 });
+const barHeight = (count: number) => {
+  const max = Math.max(1, ...stats.value.runsPerDay);
+  return count ? Math.max(4, Math.round((count / max) * 28)) : 2;
+};
 const formatDuration = (ms: number) => {
   const total = Math.round(ms / 1000);
   const minutes = Math.floor(total / 60);
   return minutes ? `${minutes}m ${total % 60}s` : `${total}s`;
 };
-const retryLatest = () => {
-  const entry = latestExecution.value;
-  if (!entry?.workflowId) return;
-  shipWorkflow({
-    id: entry.workflowId,
-    projectId: entry.projectId,
-    name: entry.workflowName ?? "",
-  });
-};
-
 const shipMenu = ref<InstanceType<typeof Menu>>();
 const shipMenuItems = computed(() =>
   workflowShortcuts.value.map((workflow) => ({
@@ -360,17 +510,25 @@ watch(selectedProjectId, () => (dashboardShipWorkflow.value = undefined));
 const executionPath = (entry: BuildHistoryEntry) =>
   `/workflows/${entry.workflowId}/${entry.projectId}/runs/${entry.id}`;
 const statusLabel = (status: BuildHistoryEntry["status"]) => t(`home.run-status-${status}`);
-const formatExecutionDate = (timestamp: number) =>
-  new Intl.DateTimeFormat(locale.value, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(timestamp);
+const formatRelative = (timestamp: number) => {
+  const seconds = Math.round((timestamp - Date.now()) / 1000);
+  const formatter = new Intl.RelativeTimeFormat(locale.value, { numeric: "auto" });
+  const units: Array<[Intl.RelativeTimeFormatUnit, number]> = [
+    ["day", 86400],
+    ["hour", 3600],
+    ["minute", 60],
+  ];
+  for (const [unit, size] of units)
+    if (Math.abs(seconds) >= size) return formatter.format(Math.round(seconds / size), unit);
+  return formatter.format(seconds, "second");
+};
 
 const loadWorkflowShortcuts = async () => {
   const request = ++workflowShortcutRequest;
   const projectId = selectedProjectId.value;
   if (!projectId) {
     workflowShortcuts.value = [];
+    brokenWorkflows.value = [];
     workflowShortcutsLoading.value = false;
     return;
   }
@@ -381,9 +539,10 @@ const loadWorkflowShortcuts = async () => {
     return;
   }
 
-  const entries = projectWorkflows.value.slice(0, 12);
+  const entries = projectWorkflows.value;
   if (!entries.length) {
     workflowShortcuts.value = [];
+    brokenWorkflows.value = [];
     workflowShortcutsLoading.value = false;
     return;
   }
@@ -413,7 +572,8 @@ const loadWorkflowShortcuts = async () => {
     )
       return;
 
-    const { loaded } = partitionWorkflowLoads(entries, results);
+    const { loaded, broken } = partitionWorkflowLoads(entries, results);
+    brokenWorkflows.value = broken;
     workflowShortcuts.value = loaded.map((workflow) => ({
       id: workflow.id,
       name: workflow.content.name,
@@ -432,82 +592,15 @@ watch(
 </script>
 
 <style lang="scss" scoped>
-.dashboard-page {
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 28px;
-  width: min(100%, 1080px);
-  min-height: 100%;
-  margin: 0 auto;
-  padding: 36px clamp(16px, 3vw, 40px) 64px;
-}
-
-.dashboard-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  padding-bottom: 4px;
-}
-
-.dashboard-header {
-  h1 {
-    margin: 0;
-    min-width: 0;
-    color: var(--p-text-color);
-    font-size: 1.6rem;
-    font-weight: 650;
-    line-height: 1.2;
-    letter-spacing: -0.03em;
-    overflow-wrap: anywhere;
-  }
-}
-
-.project-context {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 8px;
-  color: var(--p-text-muted-color);
-  font-size: 0.75rem;
-  font-weight: 600;
-
-  span {
-    color: var(--pl-accent);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-  }
-}
-
-.dashboard-description,
-.card-description {
-  margin: 8px 0 0;
-  color: var(--p-text-muted-color);
-  font-size: 0.875rem;
-  line-height: 1.5;
-}
-
-.dashboard-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 10px;
-  flex: 0 0 auto;
-}
-
-.manage-workflows-link,
 .text-link {
-  min-height: 32px;
-  align-self: flex-start;
-  padding-inline: 0;
-  border: 0;
+  align-self: center;
   color: var(--pl-accent);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
 
   &:hover {
-    background: transparent;
-    border-color: transparent;
     text-decoration: underline;
   }
 }
@@ -519,23 +612,31 @@ watch(
 .overview-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 24px;
+  gap: 20px;
 }
 
 .overview-card {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   min-width: 0;
-  padding: 22px;
+  padding: 20px 22px;
   border: 1px solid var(--pl-border);
   border-radius: var(--pl-radius);
   background: var(--pl-card);
   box-shadow: var(--pl-shadow-xs);
+
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 650;
+  }
 }
 
 .empty-copy,
-.inline-state,
 .activity-state {
   margin: 0;
   color: var(--p-text-muted-color);
@@ -551,121 +652,280 @@ watch(
   padding: 18px 0 4px;
 }
 
-.workflow-cards {
+.activity-error {
+  color: var(--pl-danger);
+}
+
+/* ─── Needs attention ───────────────────────────────────── */
+.attention-card:not(.attention-clear) {
+  border-color: color-mix(in srgb, var(--pl-danger) 35%, var(--pl-border));
+}
+
+.count-badge {
+  min-width: 20px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--pl-danger);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.all-good {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--pl-ok);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.attention-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attention-row {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--pl-border);
+
+  &:first-child {
+    border-top: 0;
+    padding-top: 4px;
+  }
+
+  > i {
+    font-size: 18px;
+  }
+}
+
+.attention-failed > i {
+  color: var(--pl-danger);
+}
+.attention-partial > i {
+  color: var(--pl-warn);
+}
+.attention-broken > i {
+  color: var(--pl-muted);
+}
+
+.attention-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.attention-name {
+  font-size: 0.875rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.attention-detail {
+  color: var(--p-text-muted-color);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.attention-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ─── Stat tiles ────────────────────────────────────────── */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
 }
 
-.workflow-card {
+.stat-tile {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px 16px 16px 20px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 16px 18px;
   border: 1px solid var(--pl-border);
   border-radius: var(--pl-radius);
   background: var(--pl-card);
   box-shadow: var(--pl-shadow-xs);
+
+  h3 {
+    margin: 0;
+    color: var(--p-text-muted-color);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
 }
 
-.workflow-card-name {
+.stat-value {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.stat-delta {
+  margin: 0;
+  color: var(--p-text-muted-color);
+  font-size: 0.75rem;
+}
+
+.delta-good {
+  color: var(--pl-ok);
+}
+.delta-bad {
+  color: var(--pl-danger);
+}
+
+.sparkline {
+  width: 100%;
+  height: 28px;
+  margin-top: 2px;
+  fill: var(--pl-accent);
+  opacity: 0.85;
+}
+
+/* ─── Workflow health ───────────────────────────────────── */
+.health-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.health-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px 170px 96px 76px;
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+  border-top: 1px solid var(--pl-border);
+}
+
+.health-name {
   min-width: 0;
+  overflow: hidden;
   color: var(--p-text-color);
+  font-size: 0.875rem;
   font-weight: 600;
-  overflow-wrap: anywhere;
   text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 
   &:hover {
     color: var(--pl-accent);
   }
-}
-
-.latest-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 28px;
-  border: 1px solid var(--pl-border);
-  border-radius: var(--pl-radius);
-  background: var(--pl-card);
-  box-shadow: var(--pl-shadow-xs);
-
-  h2 {
-    margin: 12px 0 6px;
-    font-size: 1.4rem;
-    letter-spacing: -0.02em;
-  }
-}
-
-.latest-failed,
-.latest-completed-with-errors {
-  border-color: color-mix(in srgb, var(--p-red-500, #ef4444) 40%, transparent);
-}
-
-.latest-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin: 0;
-  color: var(--p-text-muted-color);
-  font-size: 0.85rem;
-}
-
-.latest-error {
-  margin: 12px 0 0;
-  color: var(--p-red-600, #dc2626);
-  font-size: 0.85rem;
-  overflow-wrap: anywhere;
-}
-
-.latest-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 0 0 auto;
-}
-
-.activity-error {
-  color: var(--p-red-600, #dc2626);
-}
-
-.execution-list {
-  display: flex;
-  flex-direction: column;
-  margin-top: 2px;
-}
-
-.execution-row {
-  display: grid;
-  grid-template-columns: minmax(104px, auto) minmax(0, 1fr) auto 16px;
-  align-items: center;
-  gap: 12px;
-  min-height: 54px;
-  border-top: 1px solid var(--pl-border);
-  color: inherit;
-  text-decoration: none;
-
-  &:hover .execution-name {
-    color: var(--pl-accent);
-  }
 
   &:focus-visible {
-    position: relative;
     outline: 2px solid var(--pl-focus);
     outline-offset: 2px;
   }
+}
 
-  time {
-    color: var(--p-text-muted-color);
-    font-size: 0.75rem;
-    white-space: nowrap;
+.health-meta {
+  color: var(--p-text-muted-color);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.never-run {
+  grid-column: 2 / 4;
+}
+
+.live-groups {
+  display: grid;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.live-group {
+  padding: 4px 16px 0;
+  border: 1px solid var(--pl-border);
+  border-radius: var(--pl-radius);
+  background: var(--pl-card);
+}
+
+.live-group .live-row:first-child {
+  border-top: 0;
+}
+
+.live-group .live-row:last-child {
+  min-height: 44px;
+}
+
+.live-workflow {
+  padding-top: 8px;
+  display: inline-block;
+  margin-bottom: 4px;
+  color: var(--p-text-color);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.live-workflow:hover {
+  text-decoration: underline;
+}
+
+.live-row {
+  display: grid;
+  grid-template-columns: 200px 200px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  min-height: 48px;
+  border-top: 1px solid var(--pl-border);
+}
+
+.live-destination {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.live-warning {
+  color: var(--p-red-500);
+  font-size: 0.8125rem;
+}
+
+@media (max-width: 1000px) {
+  .live-row {
+    grid-template-columns: 1fr 1fr;
+    padding: 8px 0;
   }
 }
 
-.execution-row-static {
-  grid-template-columns: minmax(104px, auto) minmax(0, 1fr) auto;
+.health-row > :last-child {
+  justify-self: end;
+}
+
+.first-run-button {
+  grid-column: 4 / 6;
+  white-space: nowrap;
+}
+
+.run-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.run-pip {
+  width: 8px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--pl-status-color, var(--pl-muted));
 }
 
 .execution-status {
@@ -680,79 +940,38 @@ watch(
   white-space: nowrap;
 }
 
-.execution-name {
-  min-width: 0;
-  overflow: hidden;
-  font-size: 0.875rem;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transition: color 120ms ease;
-}
-
-.dashboard-page :deep(.p-button:focus-visible) {
+.page-shell :deep(.p-button:focus-visible) {
   outline: 2px solid var(--pl-focus);
   outline-offset: 2px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .manage-workflows-link,
-  .text-link,
-  .execution-name {
-    transition: none;
-  }
-}
-
 @media (max-width: 1000px) {
-  .dashboard-page {
-    padding-inline: 28px;
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .overview-grid {
-    grid-template-columns: minmax(0, 1fr);
+  .health-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    row-gap: 6px;
+    padding: 10px 0;
+  }
+  .health-meta,
+  .run-strip {
+    grid-column: 1;
+  }
+  .never-run {
+    grid-column: 1;
   }
 }
 
 @media (max-width: 640px) {
-  .dashboard-page {
-    gap: 20px;
-    padding: 24px 16px 32px;
-  }
-  .dashboard-header {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 18px;
-    padding-bottom: 20px;
-  }
-  .dashboard-actions {
-    width: 100%;
-    justify-content: flex-start;
-  }
   .overview-card {
-    padding: 18px;
+    padding: 16px;
   }
-  .execution-row {
-    grid-template-columns: auto minmax(0, 1fr) 16px;
-    gap: 8px;
-    padding: 9px 0;
+  .attention-row {
+    grid-template-columns: 20px minmax(0, 1fr);
   }
-  .execution-status {
-    grid-column: 1;
-    grid-row: 1;
-  }
-  .execution-name {
+  .attention-actions {
     grid-column: 2;
-    grid-row: 1;
-  }
-  .execution-row time {
-    grid-column: 2;
-    grid-row: 2;
-  }
-  .execution-row > i {
-    grid-column: 3;
-    grid-row: 1 / 3;
-  }
-  .execution-row-static {
-    grid-template-columns: auto minmax(0, 1fr);
   }
 }
 </style>

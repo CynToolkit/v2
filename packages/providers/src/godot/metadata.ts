@@ -62,6 +62,8 @@ export const godotExporterDescriptor: ReleaseProducerDescriptor = {
         key: "preset",
         type: "select" as const,
         label: "Godot export preset",
+        description:
+          "Export setups saved in your project. Create them in Godot under **Project > Export**; Pipelab reads `export_presets.cfg`.",
         required: true,
       },
     ],

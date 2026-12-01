@@ -157,6 +157,34 @@ describe("release descriptors", () => {
     ).toEqual([]);
   });
 
+  it("returns translation codes and params for release configuration issues", () => {
+    const required = validateReleaseConfigShape({ version: "3.1.0" }).find(
+      (issue) => issue.code === "release.config.required" && issue.path === "id",
+    );
+    expect(required).toMatchObject({
+      message: "id is required.",
+      params: { field: "id" },
+    });
+
+    const settings = validateReleaseConfigShape({
+      version: "3.1.0",
+      id: "r",
+      project: "p",
+      name: "n",
+      source: { provider: "source", config: {} },
+      builds: [],
+      destinations: [],
+      settings: { notifications: { onSuccess: "yes" } },
+    });
+    expect(settings).toContainEqual(
+      expect.objectContaining({
+        code: "release.config.settings.boolean",
+        message: "onSuccess must be a boolean.",
+        params: { field: "onSuccess" },
+      }),
+    );
+  });
+
   it("rejects empty Build Profile hook commands and malformed hook IDs", () => {
     const config = {
       version: "3.1.0",
@@ -185,7 +213,7 @@ describe("release descriptors", () => {
 
     expect(validateReleaseConfigShape(config)).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ code: "release.build.before-build.invalid" }),
+        expect.objectContaining({ code: "release.build.before-build.hook" }),
       ]),
     );
     const invalidId = {
@@ -205,7 +233,7 @@ describe("release descriptors", () => {
     };
     expect(validateReleaseConfigShape(invalidId)).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ code: "release.build.before-build.invalid" }),
+        expect.objectContaining({ code: "release.build.before-build.hook" }),
       ]),
     );
   });

@@ -1,5 +1,6 @@
 import type { ArtifactDescriptor, WorkflowStep } from "@pipelab/workflow-runtime";
 import type { IconType, RendererProviderMetadata } from "../plugins/definitions";
+import type { AvailabilityCode, ValidationCode } from "./validation-codes";
 
 export type { ArtifactDescriptor, ArtifactKind } from "@pipelab/workflow-runtime";
 
@@ -26,7 +27,11 @@ export interface ArtifactConstraint {
 }
 
 export interface ValidationIssue {
-  code: string;
+  /** Stable identifier; hosts translate it through the `validation.<code>` message (dots become dashes). */
+  code: ValidationCode;
+  /** Interpolation values for the translated message, such as `{ preset: "Web" }`. */
+  params?: Record<string, string | number>;
+  /** English fallback, also what the CLI prints. */
   message: string;
   severity: "error" | "warning";
   path?: string;
@@ -218,7 +223,11 @@ export interface ReleaseValidationContext extends ReleaseProviderContext {
 
 export interface Availability {
   available: boolean;
+  /** English explanation, also what the CLI prints. */
   reason?: string;
+  /** Stable identifier hosts translate as `availability.<code>`, with `params` interpolated. */
+  code?: AvailabilityCode;
+  params?: Record<string, string | number>;
 }
 
 export interface ReleaseFieldDefinition {

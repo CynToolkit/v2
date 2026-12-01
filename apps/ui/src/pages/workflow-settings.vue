@@ -11,11 +11,17 @@
                 : 'pi pi-check-circle'
           "
         />
-        {{ saveState === "saving" ? "Saving…" : saveState === "error" ? "Save failed" : "Saved" }}
+        {{
+          saveState === "saving"
+            ? $t("workflow-settings.saving")
+            : saveState === "error"
+              ? $t("workflow-settings.save-failed")
+              : $t("workflow-settings.saved")
+        }}
       </span>
       <Button
         v-if="saveState === 'error'"
-        label="Retry save"
+        :label="$t('workflow-settings.retry-save')"
         text
         size="small"
         @click="workflowDoc.save().catch(() => {})"
@@ -25,15 +31,17 @@
     <main class="settings-page" :aria-busy="!flow && !loadError && agent.isReady.value">
       <Message v-if="loadError" severity="error" role="alert">
         <div class="state-copy">
-          <strong>Couldn’t load workflow settings</strong>
+          <strong>{{ $t("workflow-settings.load-title") }}</strong>
           <span>{{ loadError }}</span>
-          <Button label="Retry" text size="small" @click="workflowDoc.load()" />
+          <Button :label="$t('home.retry')" text size="small" @click="workflowDoc.load()" />
         </div>
       </Message>
       <p v-else-if="!agent.isReady.value" class="inline-state" role="status">
-        Waiting for the engine…
+        {{ $t("workflow-settings.waiting-engine") }}
       </p>
-      <p v-else-if="!flow" class="inline-state" role="status">Loading settings…</p>
+      <p v-else-if="!flow" class="inline-state" role="status">
+        {{ $t("workflow-settings.loading") }}
+      </p>
       <Message v-if="saveError" severity="error" role="alert">{{ saveError }}</Message>
 
       <div v-if="flow" class="settings-layout">
@@ -62,7 +70,7 @@
           :aria-labelledby="`settings-tab-${activeTab}`"
         >
           <template v-if="activeTab === 'general'">
-            <h2>General</h2>
+            <h2>{{ $t("settings.tabs.general") }}</h2>
             <label class="check-row">
               <Checkbox
                 binary
@@ -70,7 +78,7 @@
                 input-id="stop-on-first-failure"
                 @update:model-value="flow.continueOnError = !$event"
               />
-              <span>Stop on first failure</span>
+              <span>{{ $t("workflow-settings.stop-on-first-failure") }}</span>
             </label>
             <label class="check-row">
               <Checkbox
@@ -79,7 +87,7 @@
                 input-id="check-destinations"
                 @update:model-value="setSetting('checkDestinations', $event)"
               />
-              <span>Check destinations before running</span>
+              <span>{{ $t("workflow-settings.check-destinations") }}</span>
             </label>
             <label class="check-row">
               <Checkbox
@@ -88,7 +96,7 @@
                 input-id="keep-failed-artifacts"
                 @update:model-value="setSetting('keepFailedArtifacts', $event)"
               />
-              <span>Keep artifacts of failed runs</span>
+              <span>{{ $t("workflow-settings.keep-failed-artifacts") }}</span>
             </label>
             <label class="check-row">
               <Checkbox
@@ -102,7 +110,7 @@
           </template>
 
           <template v-else-if="activeTab === 'retention'">
-            <h2>Retention</h2>
+            <h2>{{ $t("workflow-settings.retention") }}</h2>
             <fieldset v-for="group in retentionGroups" :key="group.title" class="rule-group">
               <legend>{{ group.title }}</legend>
               <div v-for="rule in group.rules" :key="rule.id" class="rule-row">
@@ -121,14 +129,16 @@
                   :use-grouping="false"
                   show-buttons
                   button-layout="horizontal"
-                  :aria-label="`${rule.before} ${rule.unit}`"
+                  :aria-label="
+                    $t('workflow-settings.rule-input', { rule: `${rule.before} ${rule.unit}` })
+                  "
                   @update:model-value="rule.set($event ?? undefined)"
                 />
                 <span class="rule-unit">{{ rule.unit }}</span>
               </div>
             </fieldset>
             <fieldset class="rule-group">
-              <legend>Protection</legend>
+              <legend>{{ $t("workflow-settings.protection") }}</legend>
               <label class="check-row">
                 <Checkbox
                   binary
@@ -136,14 +146,18 @@
                   input-id="retention-keep-latest"
                   @update:model-value="setKeepLatestSuccessful($event)"
                 />
-                <span>Always keep the latest successful run</span>
+                <span>{{ $t("workflow-settings.always-keep-latest") }}</span>
               </label>
             </fieldset>
-            <section class="retention-preview" aria-live="polite" aria-label="Retention preview">
+            <section
+              class="retention-preview"
+              aria-live="polite"
+              :aria-label="$t('workflow-settings.retention-preview')"
+            >
               <div class="preview-heading">
-                <h3>Preview</h3>
+                <h3>{{ $t("workflow-settings.preview") }}</h3>
                 <Button
-                  label="Apply now"
+                  :label="$t('workflow-settings.apply-now')"
                   icon="pi pi-trash"
                   size="small"
                   severity="danger"
@@ -157,7 +171,9 @@
                 applyResult
               }}</Message>
               <Message v-if="applyError" severity="error" role="alert">{{ applyError }}</Message>
-              <p v-if="!historyLoaded" class="preview-summary">Loading runs…</p>
+              <p v-if="!historyLoaded" class="preview-summary">
+                {{ $t("workflow-settings.loading-runs") }}
+              </p>
               <template v-else>
                 <p class="preview-summary">{{ previewSummary }}</p>
                 <ul v-if="preview.rows.length" class="preview-list">
@@ -170,7 +186,7 @@
                     }}</span>
                   </li>
                   <li v-if="hiddenPreviewRows" class="preview-more">
-                    and {{ hiddenPreviewRows }} more
+                    {{ $t("workflow-settings.more", { count: hiddenPreviewRows }) }}
                   </li>
                 </ul>
               </template>
@@ -178,7 +194,7 @@
           </template>
 
           <template v-else>
-            <h2>Notifications</h2>
+            <h2>{{ $t("workflow-settings.notifications") }}</h2>
             <label class="check-row">
               <Checkbox
                 binary
@@ -186,7 +202,7 @@
                 input-id="notify-success"
                 @update:model-value="setNotification('onSuccess', $event)"
               />
-              <span>When a run succeeds</span>
+              <span>{{ $t("workflow-settings.notification-success") }}</span>
             </label>
             <label class="check-row">
               <Checkbox
@@ -195,10 +211,10 @@
                 input-id="notify-failure"
                 @update:model-value="setNotification('onFailure', $event)"
               />
-              <span>When a run fails</span>
+              <span>{{ $t("workflow-settings.notification-failure") }}</span>
             </label>
             <Message v-if="notificationsBlocked" severity="warn" role="status">
-              Notifications are blocked for Pipelab. Allow them in your system or browser settings.
+              {{ $t("workflow-settings.notifications-blocked") }}
             </Message>
           </template>
         </section>
@@ -210,6 +226,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
 import { useConfirm } from "primevue/useconfirm";
 import type { BuildHistoryEntry, ReleaseWorkflowSettings } from "@pipelab/shared";
@@ -229,6 +246,7 @@ import Message from "primevue/message";
 import type { ReleaseRetentionLimits } from "@pipelab/shared";
 
 const route = useRoute();
+const { t, locale } = useI18n();
 const actionsTarget = useWorkflowTab(() => {
   void workflowDoc.sync();
   void loadHistory();
@@ -239,19 +257,30 @@ const confirm = useConfirm();
 const flowId = computed(() => String(route.params.flowId));
 const projectId = computed(() => String(route.params.projectId));
 
-const tabs = [
-  { id: "general", label: "General", icon: "mdi mdi-tune" },
-  { id: "retention", label: "Retention", icon: "mdi mdi-database-clock-outline" },
-  { id: "notifications", label: "Notifications", icon: "mdi mdi-bell-outline" },
-] as const;
-type TabId = (typeof tabs)[number]["id"];
+const tabs = computed(
+  () =>
+    [
+      { id: "general", label: t("settings.tabs.general"), icon: "mdi mdi-tune" },
+      {
+        id: "retention",
+        label: t("workflow-settings.retention"),
+        icon: "mdi mdi-database-clock-outline",
+      },
+      {
+        id: "notifications",
+        label: t("workflow-settings.notifications"),
+        icon: "mdi mdi-bell-outline",
+      },
+    ] as const,
+);
+type TabId = (typeof tabs.value)[number]["id"];
 const activeTab = ref<TabId>("general");
 const onTabKeydown = (event: KeyboardEvent) => {
   const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
   if (!step) return;
   event.preventDefault();
-  const index = tabs.findIndex((tab) => tab.id === activeTab.value);
-  activeTab.value = tabs[(index + step + tabs.length) % tabs.length]!.id;
+  const index = tabs.value.findIndex((tab) => tab.id === activeTab.value);
+  activeTab.value = tabs.value[(index + step + tabs.value.length) % tabs.value.length]!.id;
   void nextTick(() => document.getElementById(`settings-tab-${activeTab.value}`)?.focus());
 };
 
@@ -297,22 +326,22 @@ const commitRetention = (policy: NonNullable<ReleaseWorkflowSettings["retention"
   if (Object.keys(policy).length) settings().retention = policy;
   else delete settings().retention;
 };
-const retentionGroups: RetentionGroup[] = [
+const retentionGroups = computed<RetentionGroup[]>(() => [
   {
-    title: "Run history",
+    title: t("workflow-settings.run-history"),
     rules: [
       {
         id: "history-runs",
-        before: "Keep only the last",
-        unit: "runs",
+        before: t("workflow-settings.history-runs-before"),
+        unit: t("workflow-settings.runs"),
         default: 20,
         get: () => retention()?.history?.maxRuns,
         set: (value) => setGroupRule("history", "maxRuns", value),
       },
       {
         id: "history-age",
-        before: "Delete runs older than",
-        unit: "days",
+        before: t("workflow-settings.history-age-before"),
+        unit: t("workflow-settings.days"),
         default: 90,
         get: () => retention()?.history?.maxAgeDays,
         set: (value) => setGroupRule("history", "maxAgeDays", value),
@@ -320,20 +349,20 @@ const retentionGroups: RetentionGroup[] = [
     ],
   },
   {
-    title: "Artifact files",
+    title: t("workflow-settings.artifact-files"),
     rules: [
       {
         id: "artifacts-runs",
-        before: "Keep files for only the last",
-        unit: "runs",
+        before: t("workflow-settings.artifacts-runs-before"),
+        unit: t("workflow-settings.runs"),
         default: 3,
         get: () => retention()?.artifacts?.maxRuns,
         set: (value) => setGroupRule("artifacts", "maxRuns", value),
       },
       {
         id: "artifacts-age",
-        before: "Delete files older than",
-        unit: "days",
+        before: t("workflow-settings.artifacts-age-before"),
+        unit: t("workflow-settings.days"),
         default: 30,
         get: () => retention()?.artifacts?.maxAgeDays,
         set: (value) => setGroupRule("artifacts", "maxAgeDays", value),
@@ -341,19 +370,19 @@ const retentionGroups: RetentionGroup[] = [
     ],
   },
   {
-    title: "Failed runs",
+    title: t("workflow-settings.failed-runs"),
     rules: [
       {
         id: "failed-age",
-        before: "Delete failed runs older than",
-        unit: "days",
+        before: t("workflow-settings.failed-age-before"),
+        unit: t("workflow-settings.days"),
         default: 7,
         get: () => retention()?.failedMaxAgeDays,
         set: setFailedMaxAgeDays,
       },
     ],
   },
-];
+]);
 const setNotification = async (key: "onSuccess" | "onFailure", value: boolean) => {
   // Ask while the user is looking at the switch, not in the middle of a run.
   notificationsBlocked.value = value ? !(await requestNotificationPermission()) : false;
@@ -389,27 +418,37 @@ const formatBytes = (bytes: number) => {
   }
   return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unit]}`;
 };
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const previewSummary = computed(() => {
   const { runCount, fileCount, bytes, total } = preview.value;
-  if (!total) return "This workflow has no finished runs yet.";
-  if (!runCount && !fileCount) return `Nothing would be removed from ${plural(total, "run")}.`;
-  const parts = [
-    ...(runCount ? [`${plural(runCount, "run")} deleted`] : []),
-    ...(fileCount ? [`files removed from ${plural(fileCount, "run")}`] : []),
-  ];
-  return `${parts.join(", ")} · ${formatBytes(bytes)} freed · ${plural(total - runCount, "run")} kept`;
+  if (!total) return t("workflow-settings.preview-no-finished-runs");
+  if (!runCount && !fileCount) return t("workflow-settings.preview-nothing-removed", { total });
+  const key =
+    runCount && fileCount
+      ? "workflow-settings.preview-runs-and-files"
+      : runCount
+        ? "workflow-settings.preview-runs-only"
+        : "workflow-settings.preview-files-only";
+  return t(key, {
+    runs: runCount,
+    files: fileCount,
+    kept: total - runCount,
+    bytes: formatBytes(bytes),
+  });
 });
 const runLabel = (entry: BuildHistoryEntry) =>
-  entry.version ? `v${entry.version}` : `Run ${entry.id.slice(0, 8)}`;
+  entry.version ? `v${entry.version}` : t("workflow-settings.run-id", { id: entry.id.slice(0, 8) });
 const runDate = (entry: BuildHistoryEntry) =>
-  new Date(entry.createdAt).toLocaleDateString(undefined, {
+  new Date(entry.createdAt).toLocaleDateString(locale.value, {
     month: "short",
     day: "numeric",
     year: "numeric",
   });
 const previewAction = (action: RetentionPreviewRow["action"]) =>
-  action === "delete-run" ? "Delete run" : action === "delete-files" ? "Remove files" : "Protected";
+  action === "delete-run"
+    ? t("workflow-settings.delete-run")
+    : action === "delete-files"
+      ? t("workflow-settings.remove-files")
+      : t("workflow-settings.protected");
 const previewIcon = (action: RetentionPreviewRow["action"]) =>
   action === "delete-run"
     ? "mdi mdi-delete-outline"
@@ -435,7 +474,10 @@ const applyRetentionNow = async () => {
       projectId: projectId.value,
     });
     if (result.type === "error") throw new Error(result.ipcError);
-    applyResult.value = `Deleted ${plural(result.result.runs, "run")} and removed files from ${plural(result.result.files, "run")}.`;
+    applyResult.value = t("workflow-settings.apply-result", {
+      runs: result.result.runs,
+      files: result.result.files,
+    });
     await loadHistory();
   } catch (cause) {
     applyError.value = cause instanceof Error ? cause.message : String(cause);
@@ -446,11 +488,11 @@ const applyRetentionNow = async () => {
 const confirmApplyRetention = () =>
   confirm.require({
     group: "retention-apply",
-    header: "Apply retention now",
-    message: `${previewSummary.value}. This cannot be undone.`,
+    header: t("workflow-settings.confirm-header"),
+    message: t("workflow-settings.confirm-message", { summary: previewSummary.value }),
     icon: "pi pi-exclamation-triangle",
-    rejectProps: { label: "Cancel", severity: "secondary", outlined: true },
-    acceptProps: { label: "Apply now", severity: "danger" },
+    rejectProps: { label: t("base.cancel"), severity: "secondary", outlined: true },
+    acceptProps: { label: t("workflow-settings.apply-now"), severity: "danger" },
     defaultFocus: "reject",
     accept: () => void applyRetentionNow(),
   });

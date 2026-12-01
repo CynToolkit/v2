@@ -12,38 +12,42 @@
           <div class="run-title">
             <div class="title-line">
               <Tag :value="statusLabel(entry.status)" :severity="statusSeverity(entry.status)" />
-              <span v-if="entry.status === 'running'" class="live-indicator"><i />Live</span>
+              <span v-if="entry.status === 'running'" class="live-indicator"
+                ><i />{{ $t("run-detail.live") }}</span
+              >
             </div>
             <div class="run-meta">
-              <span>{{ formatDate(entry.startTime) }}</span
-              ><span>{{ duration }}</span
+              <span>{{ formatDate(entry.startTime) }}</span><span>{{ duration }}</span
               ><button
                 type="button"
                 class="run-id-copy"
-                :title="runIdCopied ? 'Copied' : `Copy run ID ${fullRunId}`"
-                :aria-label="`Copy run ID ${fullRunId}`"
+                :title="
+                  runIdCopied
+                    ? $t('run-detail.copied')
+                    : $t('run-detail.copy-run-id', { id: fullRunId })
+                "
+                :aria-label="$t('run-detail.copy-run-id', { id: fullRunId })"
                 @click="copyRunId"
               >
-                <code>#{{ shortId }}</code
-                ><i :class="runIdCopied ? 'pi pi-check' : 'pi pi-copy'" />
+                <code>#{{ shortId }}</code><i :class="runIdCopied ? 'pi pi-check' : 'pi pi-copy'" />
               </button>
             </div>
           </div>
         </div>
-        <nav class="detail-tabs" aria-label="Run detail sections">
+        <nav class="detail-tabs" :aria-label="$t('run-detail.sections')">
           <button
             :class="{ active: activePanel === 'logs' }"
             :aria-current="activePanel === 'logs' ? 'page' : undefined"
             @click="activePanel = 'logs'"
           >
-            <i class="mdi mdi-console-line" />Logs
+            <i class="mdi mdi-console-line" />{{ $t("base.logs") }}
           </button>
           <button
             :class="{ active: activePanel === 'artifacts' }"
             :aria-current="activePanel === 'artifacts' ? 'page' : undefined"
             @click="activePanel = 'artifacts'"
           >
-            <i class="mdi mdi-package-variant-closed" />Artifacts
+            <i class="mdi mdi-package-variant-closed" />{{ $t("cloud.artifacts") }}
             <span>{{ entry.artifacts?.length || 0 }}</span>
           </button>
           <button
@@ -51,13 +55,13 @@
             :aria-current="activePanel === 'deliveries' ? 'page' : undefined"
             @click="activePanel = 'deliveries'"
           >
-            <i class="mdi mdi-cloud-upload-outline" />Deliveries
+            <i class="mdi mdi-cloud-upload-outline" />{{ $t("run-detail.deliveries") }}
             <span>{{ entry.deliveries?.length || 0 }}</span>
           </button>
         </nav>
         <Button
           v-if="playwrightVideoPath"
-          :label="videoCopied ? 'Copied' : 'Copy video path'"
+          :label="videoCopied ? $t('run-detail.copied') : $t('run-detail.copy-video-path')"
           :icon="videoCopied ? 'pi pi-check' : 'mdi mdi-video-outline'"
           text
           size="small"
@@ -66,7 +70,7 @@
         />
         <Button
           v-if="entry.status === 'running'"
-          label="Cancel run"
+          :label="$t('run-detail.cancel-run')"
           icon="pi pi-stop-circle"
           severity="danger"
           outlined
@@ -78,7 +82,7 @@
         v-for="diagnostic in failureDiagnostics"
         :key="diagnostic.id"
         class="failure-diagnostic"
-        aria-label="Failure diagnosis"
+        :aria-label="$t('run-detail.failure-diagnosis')"
       >
         <i class="mdi mdi-alert-circle-outline failure-icon" aria-hidden="true" />
         <div class="failure-body">
@@ -91,7 +95,7 @@
             }}<template v-if="diagnostic.slotId"> · {{ diagnostic.slotId }}</template>
           </p>
           <details v-if="diagnostic.rawMessage" class="failure-raw">
-            <summary>Technical details</summary>
+            <summary>{{ $t("run-detail.technical-details") }}</summary>
             <code v-if="diagnostic.errorCode">{{ diagnostic.errorCode }}</code>
             <pre>{{ diagnostic.rawMessage }}</pre>
             <pre v-if="diagnostic.rawStack">{{ diagnostic.rawStack }}</pre>
@@ -106,7 +110,7 @@
             @click="applyFailureFix(diagnostic.fix)"
           />
           <Button
-            :label="diagnostic.stepId ? 'View logs' : 'View run logs'"
+            :label="$t(diagnostic.stepId ? 'run-detail.view-logs' : 'run-detail.view-run-logs')"
             icon="mdi mdi-console-line"
             text
             size="small"
@@ -115,18 +119,26 @@
         </div>
       </section>
 
-      <section v-if="activePanel === 'logs'" class="execution-layout" aria-label="Execution logs">
-        <aside class="step-sidebar" aria-label="Execution steps">
-          <div class="sidebar-heading">Steps</div>
+      <section
+        v-if="activePanel === 'logs'"
+        class="execution-layout"
+        :aria-label="$t('run-detail.execution-logs')"
+      >
+        <aside class="step-sidebar" :aria-label="$t('run-detail.execution-steps')">
+          <div class="sidebar-heading">{{ $t("run-detail.steps") }}</div>
           <button
             class="step-item all-logs"
             :class="{ selected: selectedStep === null }"
             :aria-pressed="selectedStep === null"
             @click="selectStep(null)"
           >
-            <i class="mdi mdi-text-box-multiple-outline" aria-hidden="true" /><span>All logs</span>
+            <i class="mdi mdi-text-box-multiple-outline" aria-hidden="true" /><span>{{
+              $t("run-detail.all-logs")
+            }}</span>
           </button>
-          <div v-if="!entry.steps.length" class="step-empty">Waiting for steps…</div>
+          <div v-if="!entry.steps.length" class="step-empty">
+            {{ $t("run-detail.waiting-for-steps") }}
+          </div>
           <div v-for="(step, index) in entry.steps" :key="step.id" class="step-group">
             <button
               class="step-item"
@@ -159,12 +171,14 @@
                 :class="phasesOpen(step) ? 'mdi-chevron-up' : 'mdi-chevron-down'"
                 aria-hidden="true"
               />
-              <span class="sr-only">Step {{ index + 1 }}, {{ statusLabel(step.status) }}</span>
+              <span class="sr-only">{{
+                $t("run-detail.step-status", { index: index + 1, status: statusLabel(step.status) })
+              }}</span>
             </button>
             <ol
               v-if="step.phases?.length && phasesOpen(step)"
               class="phase-checklist"
-              :aria-label="`${stepTitle(step)} phases`"
+              :aria-label="$t('run-detail.phases', { name: stepTitle(step) })"
             >
               <li v-for="phase in step.phases" :key="phase.id" :class="`phase-${phase.status}`">
                 <span class="phase-status" :aria-label="phaseStatusLabel(phase.status)">
@@ -201,9 +215,13 @@
         <div class="log-panel">
           <header class="log-heading">
             <div>
-              <h3>{{ selectedStepEntry ? stepTitle(selectedStepEntry) : "All logs" }}</h3>
+              <h3>
+                {{ selectedStepEntry ? stepTitle(selectedStepEntry) : $t("run-detail.all-logs") }}
+              </h3>
             </div>
-            <span v-if="entry.status === 'running'" class="streaming"><i />Streaming</span>
+            <span v-if="entry.status === 'running'" class="streaming"
+              ><i />{{ $t("run-detail.streaming") }}</span
+            >
           </header>
           <div v-if="selectedStepEntry?.error && !failureDiagnostics.length" class="step-error">
             <i class="mdi mdi-alert-circle-outline" />{{ selectedStepEntry.error.message }}
@@ -215,14 +233,17 @@
             role="log"
             aria-live="polite"
             aria-relevant="additions text"
-            :aria-label="`${selectedStepEntry ? stepTitle(selectedStepEntry) : 'All'} execution logs`"
+            :aria-label="
+              $t('run-detail.execution-logs-for', {
+                name: selectedStepEntry ? stepTitle(selectedStepEntry) : $t('run-detail.all'),
+              })
+            "
           >
             <div v-if="!visibleLogs.length" class="terminal-empty">
               {{
                 entry.status === "running"
-                  ? "Waiting for log output…"
-                  : (selectedStepEntry && skipReason(selectedStepEntry)) ||
-                    "No logs recorded for this selection."
+                  ? $t("run-detail.waiting-for-log-output")
+                  : (selectedStepEntry && skipReason(selectedStepEntry)) || $t("run-detail.no-logs")
               }}
             </div>
             <div
@@ -245,7 +266,7 @@
           <Button
             v-if="!followTail && visibleLogs.length"
             class="jump-latest"
-            label="Latest"
+            :label="$t('run-detail.latest')"
             icon="mdi mdi-arrow-down"
             size="small"
             rounded
@@ -257,11 +278,13 @@
       <section
         v-else-if="activePanel === 'artifacts'"
         class="output-panel"
-        aria-label="Run artifacts"
+        :aria-label="$t('run-detail.run-artifacts')"
       >
         <div v-if="!entry.artifacts?.length" class="output-empty">
-          <i class="mdi mdi-package-variant-closed" /><strong>No artifacts produced</strong
-          ><span>Artifacts created by this run will appear here.</span>
+          <i class="mdi mdi-package-variant-closed" /><strong>{{
+            $t("run-detail.no-artifacts")
+          }}</strong
+          ><span>{{ $t("run-detail.artifacts-description") }}</span>
         </div>
         <div v-else class="artifact-list">
           <article v-for="artifact in entry.artifacts" :key="artifact.id" class="artifact-row">
@@ -275,27 +298,31 @@
               {{ formatSize(artifact.size) }}
             </span>
             <span class="artifact-locations">
-              <Tag v-if="'path' in artifact && artifact.path" value="Local" severity="secondary" />
-              <Tag v-if="artifactCloud(artifact)" value="Cloud" severity="info" />
+              <Tag
+                v-if="'path' in artifact && artifact.path"
+                :value="$t('home.local')"
+                severity="secondary"
+              />
+              <Tag v-if="artifactCloud(artifact)" :value="$t('home.cloud')" severity="info" />
             </span>
             <div class="artifact-actions">
               <Button
                 v-if="'path' in artifact && artifact.path"
-                label="Open"
+                :label="$t('home.open')"
                 icon="mdi mdi-folder-open-outline"
                 text
                 size="small"
-                :aria-label="`Open ${artifactTitle(artifact)}`"
+                :aria-label="$t('run-detail.open-artifact', { name: artifactTitle(artifact) })"
                 :data-artifact-path="artifact.path"
                 @click="openArtifact(artifact.path)"
               />
               <Button
                 v-if="artifactCloud(artifact)"
-                label="Download"
+                :label="$t('cloud.download')"
                 icon="mdi mdi-download"
                 text
                 size="small"
-                :aria-label="`Download ${artifactTitle(artifact)}`"
+                :aria-label="$t('run-detail.download-artifact', { name: artifactTitle(artifact) })"
                 @click="downloadArtifact(artifactCloud(artifact)!.hostedArtifactId)"
               />
             </div>
@@ -303,20 +330,33 @@
         </div>
       </section>
 
-      <section v-else class="output-panel" aria-label="Run deliveries">
+      <section v-else class="output-panel" :aria-label="$t('run-detail.run-deliveries')">
         <div v-if="!entry.deliveries?.length" class="output-empty">
-          <i class="mdi mdi-cloud-upload-outline" /><strong>No deliveries recorded</strong
-          ><span>Publishing results for this run will appear here.</span>
+          <i class="mdi mdi-cloud-upload-outline" /><strong>{{
+            $t("run-detail.no-deliveries")
+          }}</strong
+          ><span>{{ $t("run-detail.deliveries-description") }}</span>
         </div>
         <div v-else class="delivery-list">
           <article v-for="group in deliveryGroups" :key="group.id" class="delivery-group">
             <header>
-              <div class="destination-icon"><i :class="destinationIcon(group.serviceId)" /></div>
+              <div class="destination-icon">
+                <ServiceIcon
+                  :icon="destinationIconFor(group.items[0]!.destinationId)"
+                  fallback="mdi mdi-folder-upload-outline"
+                />
+              </div>
               <div>
                 <strong>{{ group.name }}</strong
                 ><small
                   >{{ group.items.length }}
-                  {{ group.items.length === 1 ? "delivery" : "deliveries" }}</small
+                  {{
+                    $t(
+                      group.items.length === 1
+                        ? "run-detail.delivery"
+                        : "run-detail.deliveries-count",
+                    )
+                  }}</small
                 >
               </div>
             </header>
@@ -328,7 +368,9 @@
                       ? 'mdi mdi-check-circle'
                       : 'mdi mdi-close-circle'
                   "
-                />{{ delivery.status === "completed" ? "Succeeded" : "Failed" }}</span
+                />{{
+                  $t(delivery.status === "completed" ? "run-detail.succeeded" : "run-detail.failed")
+                }}</span
               >
               <span>{{ delivery.slotId }}</span
               ><span>{{ formatDurationMs(delivery.duration) }}</span>
@@ -340,13 +382,13 @@
     </main>
     <main v-else class="load-state">
       <Message v-if="error" severity="error" :closable="false" role="alert"
-        >{{ error }} <Button label="Back to runs" text @click="backToRuns"
+        >{{ error }} <Button :label="$t('run-detail.back-to-runs')" text @click="backToRuns"
       /></Message>
       <div v-else class="loading-state" aria-busy="true">
-        <template v-if="agent.isReady.value"><i class="mdi mdi-loading" />Loading run…</template>
-        <span v-else role="status"
-          >Run details are unavailable while the engine is disconnected.</span
+        <template v-if="agent.isReady.value"
+          ><i class="mdi mdi-loading" />{{ $t("run-detail.loading-run") }}</template
         >
+        <span v-else role="status">{{ $t("run-detail.disconnected") }}</span>
       </div>
     </main>
   </div>
@@ -355,6 +397,7 @@
 <script setup lang="ts">
 import { useRouteReadiness } from "@renderer/composables/useRouteReadiness";
 import { computed, nextTick, onUnmounted, reactive, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import Button from "primevue/button";
 import Tag from "primevue/tag";
@@ -382,12 +425,13 @@ import {
 } from "./run-detail-state";
 import { subscribeToRunEvents } from "./run-events";
 import { runStepLabel } from "../utils/run-step-label";
+import ServiceIcon from "../components/ServiceIcon.vue";
+import { useDestinationIcon } from "../composables/useDestinationIcon";
 import { useAppStore } from "../store/app";
 import { useConnectionsStore } from "../store/connections";
 import { useWorkflowDocument } from "../composables/useWorkflowDocument";
 import { releaseDestinationConnectionPreviews } from "../utils/release-connection-bindings";
 import {
-  destinationIcon as providerDestinationIcon,
   providerIconClass,
   providerIconImage,
   providerMetadataIcon,
@@ -402,6 +446,7 @@ import type {
 type Panel = "logs" | "artifacts" | "deliveries";
 const route = useRoute();
 const router = useRouter();
+const { t } = useI18n();
 const api = useAPI();
 const agent = useAgentAvailability();
 const appStore = useAppStore();
@@ -425,8 +470,7 @@ const stepTitle = (step: ExecutionStep): string => {
 };
 const stepIcon = (step: ExecutionStep) => {
   const definition = stepDestination(step);
-  if (definition)
-    return providerDestinationIcon(appStore.providerDefinitions, definition.id, definition.icon);
+  if (definition) return destinationIconFor(definition.id, definition.icon);
   return step.uses ? providerMetadataIcon(appStore.providerDefinitions, step.uses) : undefined;
 };
 const entry = ref<BuildHistoryEntry>();
@@ -440,19 +484,22 @@ const selectedStep = computed({
 });
 const activePanel = ref<Panel>("logs");
 const failureDiagnostics = computed(() =>
-  entry.value ? buildRunFailureDiagnostics(entry.value) : [],
+  entry.value ? buildRunFailureDiagnostics(entry.value, t) : [],
 );
 const diagnosticTitle = (diagnostic: FailureDiagnosticRef) => {
   const step = entry.value?.steps.find((candidate) => candidate.id === diagnostic.stepId);
-  return step ? `${stepTitle(step)} failed` : diagnostic.title;
+  return step ? t("run-detail.failed-step", { name: stepTitle(step) }) : diagnostic.title;
 };
 // Why a step did not run: the step whose failure (or skip) it was waiting on.
 const skipReason = (step: SkippableStep) => {
   if (step.status !== "skipped" || !step.blockedBy?.length) return "";
   const blocker = entry.value?.steps.find((candidate) => candidate.id === step.blockedBy![0]);
   return blocker
-    ? `Skipped: ${stepTitle(blocker)} ${blocker.status === "skipped" ? "was skipped" : "failed"}`
-    : "Skipped";
+    ? t("run-detail.skipped-step", {
+        name: stepTitle(blocker),
+        reason: t(blocker.status === "skipped" ? "run-detail.was-skipped" : "run-detail.failed"),
+      })
+    : t("run-detail.skipped");
 };
 const expandedSteps = reactive(new Set<string>());
 const phasesOpen = (step: PhaseToggleStep) =>
@@ -580,7 +627,7 @@ const artifactTitle = (artifact: NonNullable<BuildHistoryEntry["artifacts"]>[num
 const artifactCloud = (artifact: NonNullable<BuildHistoryEntry["artifacts"]>[number]) =>
   artifact.cloud;
 const artifactDescription = (artifact: NonNullable<BuildHistoryEntry["artifacts"]>[number]) =>
-  artifactDisplayDescription(artifact, entry.value?.steps || []);
+  artifactDisplayDescription(artifact, entry.value?.steps || [], t);
 const artifactKind = (artifact: NonNullable<BuildHistoryEntry["artifacts"]>[number]) =>
   artifact.descriptor.format || artifact.descriptor.kind;
 const openArtifact = async (path: string) => {
@@ -609,17 +656,17 @@ const stepDuration = (step: ExecutionStep) =>
       ? formatDurationMs(step.duration)
       : ""
     : step.status === "running"
-      ? "Running"
+      ? t("home.run-status-running")
       : "";
 const phaseStatusLabel = (status: string) =>
   ({
-    pending: "Pending",
-    running: "Running",
-    completed: "Completed",
-    skipped: "Skipped",
-    failed: "Failed",
-    "not-reached": "Not reached",
-    "not-reported": "Not reported",
+    pending: t("run-detail.pending"),
+    running: t("home.run-status-running"),
+    completed: t("home.run-status-completed"),
+    skipped: t("run-detail.skipped"),
+    failed: t("home.run-status-failed"),
+    "not-reached": t("run-detail.not-reached"),
+    "not-reported": t("run-detail.not-reported"),
   })[status] || status;
 const statusIcon = (status: string) =>
   ({
@@ -633,7 +680,18 @@ const statusIcon = (status: string) =>
     "not-reached": "mdi mdi-arrow-down-circle-outline",
     "not-reported": "mdi mdi-help-circle-outline",
   })[status] || "mdi mdi-circle-outline";
-const statusLabel = (status: string) => status.replaceAll("-", " ");
+const statusLabel = (status: string) =>
+  ({
+    pending: t("run-detail.pending"),
+    running: t("home.run-status-running"),
+    completed: t("home.run-status-completed"),
+    "completed-with-errors": t("home.run-status-completed-with-errors"),
+    failed: t("home.run-status-failed"),
+    cancelled: t("home.run-status-cancelled"),
+    skipped: t("run-detail.skipped"),
+    "not-reached": t("run-detail.not-reached"),
+    "not-reported": t("run-detail.not-reported"),
+  })[status] || status.replaceAll("-", " ");
 const statusSeverity = (status: string) =>
   status === "completed"
     ? "success"
@@ -644,12 +702,7 @@ const statusSeverity = (status: string) =>
         : status === "running"
           ? "info"
           : "secondary";
-const destinationIcon = (serviceId: string) =>
-  serviceId === "steam"
-    ? "mdi mdi-steam"
-    : serviceId === "itch"
-      ? "mdi mdi-controller-classic"
-      : "mdi mdi-folder-upload-outline";
+const destinationIconFor = useDestinationIcon();
 const backToRuns = () => router.push(`/workflows/${flowId.value}/${projectId.value}/runs`);
 const writeClipboard = async (text: string) => {
   if (navigator.clipboard?.writeText) {
@@ -671,11 +724,11 @@ const copyVideoPath = async () => {
   try {
     await writeClipboard(playwrightVideoPath.value);
     videoCopied.value = true;
-    copyVideoFeedback.value = "Video path copied to clipboard.";
+    copyVideoFeedback.value = t("run-detail.video-path-copied");
     window.setTimeout(() => (videoCopied.value = false), 2000);
   } catch {
     videoCopied.value = false;
-    copyVideoFeedback.value = "Could not copy automatically. Select the path above to copy it.";
+    copyVideoFeedback.value = t("run-detail.video-copy-failed");
   }
 };
 const runIdCopied = ref(false);
@@ -697,7 +750,7 @@ const cancel = async () => {
       runId: entry.value?.id || String(route.params.runId),
     });
     if (result.type === "error") error.value = result.ipcError;
-    else cancelFeedback.value = workflowCancellationFeedback(result);
+    else cancelFeedback.value = workflowCancellationFeedback(result, t);
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause);
   } finally {
@@ -811,7 +864,7 @@ const load = async () => {
       if (activePanel.value === "logs") autoSelectInitialRunStep(stepSelection, entry.value.steps);
       await nextTick();
       if (followTail.value) scrollToLatest();
-    } else error.value = "This run could not be found.";
+    } else error.value = t("run-detail.not-found");
   } catch (cause) {
     if (!isCurrentRun()) return;
     error.value = cause instanceof Error ? cause.message : String(cause);

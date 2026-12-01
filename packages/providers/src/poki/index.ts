@@ -7,7 +7,7 @@ import {
 } from "./export";
 
 import { createProviderDefinition } from "@pipelab/shared";
-import type { ReleaseDestinationDefinition } from "@pipelab/shared";
+import type { ReleaseDestinationDefinition, ValidationIssue } from "@pipelab/shared";
 import { pokiDestinationDescriptor, pokiMetadata } from "./metadata";
 
 export { createPokiUploadTask, WORKFLOW_TASK_ID };
@@ -15,9 +15,9 @@ export { createPokiUploadTask, WORKFLOW_TASK_ID };
 const pokiDestination: ReleaseDestinationDefinition = {
   ...pokiDestinationDescriptor,
   validate: (config) =>
-    ["project"]
+    (["project"] as const)
       .filter((key) => !String(config.config[key] || "").trim())
-      .map((key) => ({
+      .map<ValidationIssue>((key) => ({
         code: `poki.${key}.required`,
         message: `Poki ${key} is required.`,
         severity: "error" as const,

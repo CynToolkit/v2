@@ -484,7 +484,10 @@ describe("Construct desktop targets (webview2, wkwebview, cef)", () => {
       );
       const { plan } = resolveAndPlan(config);
       expect(errorsOf(plan).map((issue) => ({ code: issue.code, path: issue.path }))).toEqual([
-        { code: "release.build.target.unavailable", path: "builds.0.targets.0" },
+        {
+          code: "release.build.target.unavailable.construct-desktop-unavailable",
+          path: "builds.0.targets.0",
+        },
       ]);
     },
   );

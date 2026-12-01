@@ -6,7 +6,7 @@
         <component :is="Component" v-if="Component" />
         <div v-else class="route-loading" role="status">
           <i class="mdi mdi-loading mdi-spin" aria-hidden="true" />
-          <span>Loading Pipelab…</span>
+          <span>{{ $t("app.loading") }} Pipelab…</span>
         </div>
       </RouterView>
     </Layout>

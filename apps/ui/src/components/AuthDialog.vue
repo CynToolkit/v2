@@ -29,10 +29,10 @@
             authModalTitle
               ? authModalTitle
               : activeTab === "login"
-                ? "Welcome Back"
+                ? t("auth.welcome-back")
                 : activeTab === "register"
-                  ? "Create Account"
-                  : "Reset Password"
+                  ? t("auth.create-account")
+                  : t("auth.reset-password")
           }}
         </h2>
 
@@ -42,10 +42,10 @@
             authModalSubTitle
               ? authModalSubTitle
               : activeTab === "login"
-                ? "Sign in to access your Release workflows"
+                ? t("auth.login-subtitle")
                 : activeTab === "register"
-                  ? "Join Pipelab and streamline your desktop workflows"
-                  : "Enter your email address to receive a recovery link"
+                  ? t("auth.register-subtitle")
+                  : t("auth.reset-subtitle")
           }}
         </p>
       </div>
@@ -68,7 +68,7 @@
           :class="{ 'active-tab': activeTab === 'login' }"
           @click="activeTab = 'login'"
         >
-          Sign In
+          {{ t("auth.sign-in") }}
         </button>
         <button
           type="button"
@@ -76,7 +76,7 @@
           :class="{ 'active-tab': activeTab === 'register' }"
           @click="activeTab = 'register'"
         >
-          Register
+          {{ t("auth.register") }}
         </button>
       </div>
 
@@ -84,8 +84,8 @@
       <p v-if="!auth.isAuthTransportReady" role="status">
         {{
           auth.hasLoginProvider
-            ? "Connect the Desktop agent to sign in or manage your account."
-            : "Browser authentication is not configured for this deployment."
+            ? t("auth.desktop-agent-required")
+            : t("auth.browser-auth-unavailable")
         }}
       </p>
       <form :inert="!auth.isAuthTransportReady" @submit.prevent="onSubmit">
@@ -103,7 +103,7 @@
               <div v-if="activeTab === 'login'" class="flex flex-column gap-2">
                 <!-- EMAIL FIELD -->
                 <div class="auth-input-group flex flex-column gap-1.5">
-                  <label for="email">Email Address</label>
+                  <label for="email">{{ t("auth.email-address") }}</label>
                   <div class="relative w-full">
                     <i class="mdi mdi-email-outline"></i>
                     <InputText
@@ -128,13 +128,13 @@
                 <!-- PASSWORD FIELD -->
                 <div class="auth-input-group flex flex-column gap-1.5">
                   <div class="flex justify-content-between align-items-center">
-                    <label for="password">Password</label>
+                    <label for="password">{{ t("auth.password") }}</label>
                     <button
                       type="button"
                       class="forgot-password-link"
                       @click="activeTab = 'forgot-password'"
                     >
-                      Forgot password?
+                      {{ t("auth.forgot-password") }}
                     </button>
                   </div>
                   <div class="relative w-full password-container">
@@ -146,7 +146,7 @@
                       class="w-full"
                       input-class="w-full py-2 bg-surface-50 dark:bg-surface-900 border border-surface-200 dark:border-surface-800 rounded-lg focus:border-primary transition-all text-sm input-with-icon"
                       :invalid="!!errors.password"
-                      placeholder="Enter password"
+                      :placeholder="t('auth.enter-password')"
                       :toggle-mask="true"
                       :feedback="false"
                       :disabled="isAuthenticating"
@@ -165,7 +165,7 @@
               <div v-else-if="activeTab === 'register'" class="flex flex-column gap-2">
                 <!-- EMAIL FIELD -->
                 <div class="auth-input-group flex flex-column gap-1.5">
-                  <label for="email-reg">Email Address</label>
+                  <label for="email-reg">{{ t("auth.email-address") }}</label>
                   <div class="relative w-full">
                     <i class="mdi mdi-email-outline"></i>
                     <InputText
@@ -189,7 +189,7 @@
 
                 <!-- PASSWORD FIELD -->
                 <div class="auth-input-group flex flex-column gap-1.5">
-                  <label for="password-reg">Password</label>
+                  <label for="password-reg">{{ t("auth.password") }}</label>
                   <div class="relative w-full password-container">
                     <i class="mdi mdi-lock-outline"></i>
                     <Password
@@ -199,7 +199,7 @@
                       class="w-full"
                       input-class="w-full py-2 bg-surface-50 dark:bg-surface-900 border border-surface-200 dark:border-surface-800 rounded-lg focus:border-primary transition-all text-sm input-with-icon"
                       :invalid="!!errors.password"
-                      placeholder="Enter password"
+                      :placeholder="t('auth.enter-password')"
                       :toggle-mask="true"
                       :feedback="true"
                       :disabled="isAuthenticating"
@@ -208,7 +208,7 @@
                         <div
                           class="text-xs font-bold mb-2 text-muted-color uppercase tracking-wide"
                         >
-                          Password Rules
+                          {{ t("auth.password-rules") }}
                         </div>
                       </template>
                       <template #footer>
@@ -243,7 +243,7 @@
 
                 <!-- CONFIRM PASSWORD FIELD -->
                 <div class="auth-input-group flex flex-column gap-1.5">
-                  <label for="confirmPassword">Confirm Password</label>
+                  <label for="confirmPassword">{{ t("auth.confirm-password") }}</label>
                   <div class="relative w-full password-container">
                     <i class="mdi mdi-lock-check-outline"></i>
                     <Password
@@ -253,7 +253,7 @@
                       class="w-full"
                       input-class="w-full py-2 bg-surface-50 dark:bg-surface-900 border border-surface-200 dark:border-surface-800 rounded-lg focus:border-primary transition-all text-sm input-with-icon"
                       :invalid="!!errors.confirmPassword"
-                      placeholder="Repeat password"
+                      :placeholder="t('auth.repeat-password')"
                       :toggle-mask="true"
                       :feedback="false"
                       :disabled="isAuthenticating"
@@ -272,7 +272,7 @@
               <div v-else-if="activeTab === 'forgot-password'" class="flex flex-column gap-2">
                 <!-- EMAIL FIELD -->
                 <div class="auth-input-group flex flex-column gap-1.5">
-                  <label for="email-reset">Email Address</label>
+                  <label for="email-reset">{{ t("auth.email-address") }}</label>
                   <div class="relative w-full">
                     <i class="mdi mdi-email-outline"></i>
                     <InputText
@@ -311,7 +311,7 @@
           <Button
             v-if="activeTab === 'forgot-password'"
             text
-            label="Back to Sign In"
+            :label="t('auth.back-to-sign-in')"
             class="w-full text-sm font-semibold p-2"
             @click="activeTab = 'login'"
             :disabled="isAuthenticating"
@@ -335,6 +335,7 @@ import InputText from "primevue/inputtext";
 import Password from "primevue/password";
 import Button from "primevue/button";
 import Dialog from "primevue/dialog";
+import { useI18n } from "vue-i18n";
 
 interface AuthFormValues {
   email?: string;
@@ -343,6 +344,7 @@ interface AuthFormValues {
 }
 
 const auth = useAuth();
+const { t } = useI18n();
 const { isAuthModalVisible, authModalTitle, authModalSubTitle, isAuthenticating, authState } =
   storeToRefs(auth);
 
@@ -366,9 +368,9 @@ const validationSchema = computed<TypedSchema<AuthFormValues>>(() => {
     return toTypedSchema(
       object({
         email: pipe(
-          string("An email address is required"),
-          nonEmpty("Email is required"),
-          email("Invalid email"),
+          string(t("auth.email-address-required")),
+          nonEmpty(t("auth.email-required")),
+          email(t("auth.invalid-email")),
         ),
       }),
     );
@@ -378,21 +380,21 @@ const validationSchema = computed<TypedSchema<AuthFormValues>>(() => {
     return toTypedSchema(
       object({
         email: pipe(
-          string("An email address is required"),
-          nonEmpty("Email is required"),
-          email("Invalid email"),
+          string(t("auth.email-address-required")),
+          nonEmpty(t("auth.email-required")),
+          email(t("auth.invalid-email")),
         ),
         password: pipe(
-          string("A password is required"),
-          minLength(10, "Password must be at least 10 characters long"),
-          regex(/[a-z]/, "Password must contain at least one lowercase letter"),
-          regex(/[A-Z]/, "Password must contain at least one uppercase letter"),
-          regex(/[0-9]/, "Password must contain at least one number"),
-          regex(/[!@#$%^&*()_+-=[\]{};':"|<>?,./`~.]/, "Password must contain at least one symbol"),
+          string(t("auth.password-required")),
+          minLength(10, t("auth.password-min-length")),
+          regex(/[a-z]/, t("auth.password-lowercase")),
+          regex(/[A-Z]/, t("auth.password-uppercase")),
+          regex(/[0-9]/, t("auth.password-number")),
+          regex(/[!@#$%^&*()_+-=[\]{};':"|<>?,./`~.]/, t("auth.password-symbol")),
         ),
         confirmPassword: pipe(
-          string("Confirm password is required"),
-          nonEmpty("Please confirm your password"),
+          string(t("auth.confirm-password-required")),
+          nonEmpty(t("auth.confirm-password-please")),
         ),
       }),
     );
@@ -402,11 +404,11 @@ const validationSchema = computed<TypedSchema<AuthFormValues>>(() => {
   return toTypedSchema(
     object({
       email: pipe(
-        string("An email address is required"),
-        nonEmpty("Email is required"),
-        email("Invalid email"),
+        string(t("auth.email-address-required")),
+        nonEmpty(t("auth.email-required")),
+        email(t("auth.invalid-email")),
       ),
-      password: pipe(string("A password is required"), nonEmpty("Password is required")),
+      password: pipe(string(t("auth.password-required")), nonEmpty(t("auth.password-required"))),
     }),
   );
 });
@@ -429,26 +431,26 @@ watch(activeTab, () => {
 const passwordRequirements = computed(() => {
   const pwd = passwordModel.value || "";
   return [
-    { label: "10+ Characters", isValid: pwd.length >= 10 },
-    { label: "Lowercase letter", isValid: /[a-z]/.test(pwd) },
-    { label: "Uppercase letter", isValid: /[A-Z]/.test(pwd) },
-    { label: "Numeric digit", isValid: /[0-9]/.test(pwd) },
-    { label: "Special symbol", isValid: /[!@#$%^&*()_+-=[\]{};':"|<>?,./`~.]/.test(pwd) },
+    { label: t("auth.ten-plus-characters"), isValid: pwd.length >= 10 },
+    { label: t("auth.lowercase-letter"), isValid: /[a-z]/.test(pwd) },
+    { label: t("auth.uppercase-letter"), isValid: /[A-Z]/.test(pwd) },
+    { label: t("auth.numeric-digit"), isValid: /[0-9]/.test(pwd) },
+    { label: t("auth.special-symbol"), isValid: /[!@#$%^&*()_+-=[\]{};':"|<>?,./`~.]/.test(pwd) },
   ];
 });
 
 // Dynamic submit label
 const submitButtonLabel = computed(() => {
-  if (isAuthenticating.value) return "Authenticating...";
+  if (isAuthenticating.value) return t("auth.authenticating");
   switch (activeTab.value) {
     case "login":
-      return "Sign In";
+      return t("auth.sign-in");
     case "register":
-      return "Create Account";
+      return t("auth.create-account");
     case "forgot-password":
-      return "Send Reset Link";
+      return t("auth.send-reset-link");
     default:
-      return "Submit";
+      return t("base.ok", "OK");
   }
 });
 
@@ -465,12 +467,11 @@ const submitPasswordAuth = async (
   );
   if (requiresPlaintextConsent) {
     confirm.require({
-      header: "Save session tokens without encryption?",
-      message:
-        "The operating system credential store is unavailable. Anyone who can read your Pipelab files or backups could use the saved session tokens to access your account.",
+      header: t("auth.save-session-header"),
+      message: t("auth.save-session-message"),
       icon: "pi pi-exclamation-triangle",
-      rejectLabel: "Cancel",
-      acceptLabel: "Save unencrypted",
+      rejectLabel: t("base.cancel", "Cancel"),
+      acceptLabel: t("auth.save-unstyled-session"),
       acceptClass: "p-button-danger",
       defaultFocus: "reject",
       accept: () =>
@@ -481,7 +482,7 @@ const submitPasswordAuth = async (
   if (error) {
     toast.add({
       severity: "error",
-      summary: isRegistering ? "Failed to register" : "Failed to sign in",
+      summary: isRegistering ? t("auth.failed-register") : t("auth.failed-sign-in"),
       detail: error.message,
       life: 4000,
     });
@@ -491,8 +492,8 @@ const submitPasswordAuth = async (
   isAuthModalVisible.value = false;
   toast.add({
     severity: "success",
-    summary: isRegistering ? "Successfully registered" : "Successfully signed in",
-    detail: isRegistering ? "A confirmation e-mail has been sent" : "Welcome back!",
+    summary: isRegistering ? t("auth.successfully-registered") : t("auth.successfully-signed-in"),
+    detail: isRegistering ? t("auth.confirmation-email-sent") : t("auth.welcome-back-toast"),
     life: 4000,
   });
 };
@@ -502,7 +503,7 @@ const onSuccess = async (values: AuthFormValues) => {
   try {
     if (activeTab.value === "register") {
       if (values.password !== values.confirmPassword) {
-        setFieldError("confirmPassword", "Passwords do not match");
+        setFieldError("confirmPassword", t("auth.passwords-do-not-match"));
         return;
       }
 
@@ -512,7 +513,7 @@ const onSuccess = async (values: AuthFormValues) => {
       if (error) {
         toast.add({
           severity: "error",
-          summary: "Failed to send reset email",
+          summary: t("auth.failed-reset-email"),
           detail: error.message,
           life: 4000,
         });
@@ -520,8 +521,8 @@ const onSuccess = async (values: AuthFormValues) => {
         activeTab.value = "login";
         toast.add({
           severity: "success",
-          summary: "Reset email sent",
-          detail: "If an account with that email exists, we've sent you a password reset link.",
+          summary: t("auth.reset-email-sent"),
+          detail: t("auth.reset-email-detail"),
           life: 6000,
         });
       }
@@ -531,8 +532,8 @@ const onSuccess = async (values: AuthFormValues) => {
   } catch {
     toast.add({
       severity: "info",
-      summary: "Notice",
-      detail: "The authentication request failed. Check your connection and try again.",
+      summary: t("auth.notice"),
+      detail: t("auth.request-failed"),
       life: 4000,
     });
   }

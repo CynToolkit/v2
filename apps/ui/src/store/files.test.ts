@@ -83,6 +83,19 @@ describe("useFiles persistence boundaries", () => {
     expect(store.selectedProjectId).toBe("project-2");
   });
 
+  it("restores the selected project after a reload", () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => void storage.set(key, value),
+    });
+    useFiles().selectProject("project-2");
+    setActivePinia(createPinia());
+
+    expect(useFiles().selectedProjectId).toBe("project-2");
+    vi.unstubAllGlobals();
+  });
+
   it("removes a project only when it has no workflows", async () => {
     files.value.workflows = [partialDouble({ id: "release-1", project: "project-1" })];
     const store = useFiles();

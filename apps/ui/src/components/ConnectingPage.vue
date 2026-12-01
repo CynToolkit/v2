@@ -45,6 +45,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed } from "vue";
+import { useI18n } from "vue-i18n";
 import { isRecord, type Events } from "@pipelab/shared";
 import { useWebSocketAPI } from "../composables/websocket-client";
 import { useAPI } from "../composables/api";
@@ -55,6 +56,7 @@ import { uiEnvironment } from "../composables/ui-runtime";
 const { on } = useWebSocketAPI();
 const api = useAPI();
 const settingsStore = useAppSettings();
+const { t } = useI18n();
 
 interface Step {
   id: number;
@@ -62,7 +64,10 @@ interface Step {
 }
 
 let stepCounter = 0;
-const currentStep = ref<Step>({ id: stepCounter++, message: "Initialising environment…" });
+const currentStep = ref<Step>({
+  id: stepCounter++,
+  message: t("app.initialising-environment"),
+});
 const version = ref<string | null>(null);
 
 const theme = computed(() =>

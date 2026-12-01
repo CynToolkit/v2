@@ -56,6 +56,7 @@ import type {
   ReleaseConfig,
   ReleaseDestinationSlot,
   ReleasePlan,
+  ValidationIssue,
 } from "@pipelab/shared";
 import type { SlotDestinationDefinition } from "./release-flow-model";
 import { partialDouble } from "@pipelab/shared/test-doubles";
@@ -1125,7 +1126,7 @@ describe("release flow model", () => {
   });
 
   it("maps planner diagnostics to the relevant field", () => {
-    const issues = [
+    const issues: ValidationIssue[] = [
       {
         code: "release.destination.input.invalid",
         message: "Invalid output",
@@ -1136,7 +1137,7 @@ describe("release flow model", () => {
     expect(issuesForPath(issues, "destinations.0")).toEqual(issues);
     expect(issuesForPath(issues, "builds.0")).toEqual([]);
 
-    const inputIssue = {
+    const inputIssue: ValidationIssue = {
       code: "release.build.input.missing",
       message: "Choose a compatible input",
       severity: "error" as const,
@@ -1159,7 +1160,7 @@ describe("release flow model", () => {
       fieldOptions: { preset: [{ label: "Release", value: "release" }] },
       issues: [
         {
-          code: "preset.required",
+          code: "godot.preset.required",
           message: "Choose a preset",
           severity: "error",
           path: "targets.windows.config.preset",
@@ -1243,7 +1244,7 @@ describe("release flow model", () => {
       releaseCanRun(
         flow,
         plan,
-        [{ code: "invalid", message: "Fix it", severity: "error" }],
+        [{ code: "release.config.invalid", message: "Fix it", severity: "error" }],
         false,
         false,
       ),
@@ -1252,7 +1253,7 @@ describe("release flow model", () => {
       releaseCanRun(
         flow,
         plan,
-        [{ code: "warn", message: "Review it", severity: "warning" }],
+        [{ code: "godot.templates.missing", message: "Review it", severity: "warning" }],
         false,
         false,
       ),
@@ -1293,7 +1294,7 @@ describe("release flow model", () => {
   });
 
   it("deduplicates summary issues without collapsing different actionable paths", () => {
-    const duplicate = {
+    const duplicate: ValidationIssue = {
       code: "release.build.input.invalid",
       message: "Choose a compatible input.",
       severity: "error" as const,
@@ -1307,8 +1308,12 @@ describe("release flow model", () => {
   });
 
   it("keeps readiness attention visible while checks continue and never reports ready early", () => {
-    const warning = { code: "notice", message: "Optional", severity: "warning" as const };
-    const blocker = {
+    const warning: ValidationIssue = {
+      code: "godot.templates.missing",
+      message: "Optional",
+      severity: "warning",
+    };
+    const blocker: ValidationIssue = {
       code: "release.connection.missing",
       message: "Choose a connection.",
       severity: "error" as const,
@@ -1429,6 +1434,7 @@ describe("release flow model", () => {
       {
         code: "release.field.required",
         message: "Project path is required.",
+        params: { label: "Project path" },
         severity: "error",
         path: "source.config.path",
       },
@@ -1472,24 +1478,24 @@ describe("release flow model", () => {
   });
 
   it("clamps blocker navigation when the current issue list changes", () => {
-    const original = [
-      { code: "first", message: "First issue", severity: "error" as const },
-      { code: "second", message: "Second issue", severity: "error" as const },
+    const original: ValidationIssue[] = [
+      { code: "release.config.invalid", message: "First issue", severity: "error" },
+      { code: "release.config.version", message: "Second issue", severity: "error" },
     ];
-    expect(blockerAtIndex(original, 0)?.code).toBe("first");
-    expect(blockerAtIndex(original, 1)?.code).toBe("second");
+    expect(blockerAtIndex(original, 0)).toBe(original[0]);
+    expect(blockerAtIndex(original, 1)).toBe(original[1]);
     expect(clampBlockerIndex(-1, original.length)).toBe(0);
     expect(clampBlockerIndex(2, original.length)).toBe(1);
     expect(clampBlockerIndex(1, 0)).toBe(0);
 
     const current = [original[0]!];
     const clampedSelection = blockerAtIndex(current, clampBlockerIndex(1, current.length));
-    expect(clampedSelection?.code).toBe("first");
+    expect(clampedSelection).toBe(original[0]);
     expect(releaseBlockerPresentation(clampedSelection!).actionLabel).toBe("Review issues");
   });
 
   it("uses the known integration for a contextual connection repair CTA", () => {
-    const issue = {
+    const issue: ValidationIssue = {
       code: "steam.account.required",
       message: "A Steam account connection is required.",
       severity: "error" as const,
@@ -1519,7 +1525,7 @@ describe("release flow model", () => {
   });
 
   it("identifies the destination in a same-provider blocker repair action", () => {
-    const issue = {
+    const issue: ValidationIssue = {
       code: "itch.project.required",
       message: "An Itch project is required.",
       severity: "error" as const,
@@ -1588,7 +1594,7 @@ describe("release flow model", () => {
     ).toBe("configuration");
     expect(
       releaseRepairRoute({
-        code: "release.invalid",
+        code: "release.config.invalid",
         message: "Resolve this issue.",
         severity: "error",
       }),

@@ -5,6 +5,7 @@ import type {
   PreflightResult,
   ReleaseNotificationDefinition,
   ReleaseNotificationConfig,
+  ValidationCode,
   ValidationIssue,
 } from "@pipelab/shared";
 import { unknownNotificationTemplateVariables } from "@pipelab/shared";
@@ -60,8 +61,9 @@ const validateTarget = (config: ReleaseNotificationConfig): ValidationIssue[] =>
   const unknown = unknownNotificationTemplateVariables(template);
   if (unknown.length)
     issues.push({
-      code: "notifications.template.unknown-variable",
+      code: `notifications.template.unknown-variable${unknown.length > 1 ? ".plural" : ".singular"}`,
       message: `Unknown template variable${unknown.length > 1 ? "s" : ""}: ${unknown.map((name) => `{{${name}}}`).join(", ")}.`,
+      params: { names: unknown.map((name) => `{{${name}}}`).join(", ") },
       severity: "error",
       path: "config.template",
     });
@@ -85,27 +87,51 @@ export const slackNotification: ReleaseNotificationDefinition = {
 
 const validateEmail = (config: ReleaseNotificationConfig): ValidationIssue[] => {
   const issues: ValidationIssue[] = [];
-  const add = (code: string, message: string, path: string) =>
-    issues.push({ code: `notifications.${code}`, message, severity: "error", path });
+  const add = (
+    code: ValidationCode,
+    message: string,
+    path: string,
+    params?: Record<string, string | number>,
+  ) => issues.push({ code, message, severity: "error", path, params });
   if (!String(config.config.account ?? "").trim())
-    add("account.required", "An email account connection is required.", "config.account");
+    add(
+      "notifications.account.required",
+      "An email account connection is required.",
+      "config.account",
+    );
   try {
     parseRecipients(String(config.config.to ?? ""));
   } catch (error) {
-    add("to.invalid", error instanceof Error ? error.message : String(error), "config.to");
+    const message = error instanceof Error ? error.message : String(error);
+    if (message === "At least one recipient is required.")
+      add("notifications.recipients.required", message, "config.to");
+    else if (message.startsWith("At most ")) {
+      const limit = Number(message.match(/^At most (\d+) recipients/)?.[1]);
+      add("notifications.recipients.too-many", message, "config.to", { limit });
+    } else {
+      const recipient = message.match(/^'(.*)' is not a valid email address\.$/)?.[1];
+      add(
+        "notifications.recipients.invalid",
+        message,
+        "config.to",
+        recipient ? { recipient } : undefined,
+      );
+    }
   }
   for (const [key, label] of [
     ["subject", "A subject"],
     ["template", "A message template"],
   ] as const) {
     const text = String(config.config[key] ?? "");
-    if (!text.trim()) add(`${key}.required`, `${label} is required.`, `config.${key}`);
+    if (!text.trim())
+      add(`notifications.${key}.required`, `${label} is required.`, `config.${key}`);
     const unknown = unknownNotificationTemplateVariables(text);
     if (unknown.length)
       add(
-        `${key}.unknown-variable`,
+        `notifications.${key}.unknown-variable.${unknown.length > 1 ? "plural" : "singular"}`,
         `Unknown template variable${unknown.length > 1 ? "s" : ""}: ${unknown.map((name) => `{{${name}}}`).join(", ")}.`,
         `config.${key}`,
+        { names: unknown.map((name) => `{{${name}}}`).join(", ") },
       );
   }
   return issues;

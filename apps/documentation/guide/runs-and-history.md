@@ -2,8 +2,27 @@
 
 Release workflow history is available from the workflow's **Runs** tab. Open a
 run to inspect its summary, task steps, logs, produced artifacts, and delivery
-results. The dashboard's **Recent executions** and each workflow's Runs tab
-read the same Build History records; they do not keep separate run histories.
+results. The project dashboard and each workflow's Runs tab read the same
+Build History records; they do not keep separate run histories.
+
+## Project dashboard
+
+The dashboard summarizes the selected project from its run history:
+
+- **Needs attention** lists workflows whose latest run failed or completed
+  with errors (naming the failed destinations), and workflows that could
+  not be loaded. Failed runs offer **Retry** and **View run**. When nothing
+  needs attention it says so.
+- **Statistics** cover the last 14 days: success rate and median build time,
+  each compared with the previous 14 days, the number of runs per day, and
+  delivered and failed destination uploads. A running run counts toward the run
+  total but not toward the success rate.
+- **Live now** lists, for each workflow and destination, the version from the
+  latest completed delivery and when it happened. A destination whose newest
+  delivery failed is flagged, since what is live is older than the last attempt.
+- **Workflows** shows every workflow's latest run status, version and age, plus
+  its last eight runs as colored marks, oldest first. A workflow that has never
+  run offers **Run for the first time**.
 
 The workflow's **Artifacts** tab collects artifact records across its runs for
 discovery. It links each artifact to the originating run; the run detail page

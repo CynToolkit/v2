@@ -4,6 +4,7 @@ import PrimeVue from "primevue/config";
 import Tooltip from "primevue/tooltip";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RELEASE_CONFIG_VERSION, type ReleaseCatalog, type ReleaseConfig } from "@pipelab/shared";
+import { i18n } from "../i18n";
 import NotificationTargets from "./NotificationTargets.vue";
 
 vi.mock("../composables/api", () => ({ useAPI: () => ({ execute: vi.fn() }) }));
@@ -54,6 +55,7 @@ describe("NotificationTargets", () => {
     );
     app.config.errorHandler = (error) => errors.push(error);
     app.use(PrimeVue);
+    app.use(i18n);
     app.directive("tooltip", Tooltip);
     app.mount(root);
     mountedApps.push(app);

@@ -245,6 +245,8 @@ svg {
   .p-input-icon {
     position: absolute;
     top: 50%;
+    /* PrimeVue sets a negative margin-top too; centering with the transform alone avoids a double offset. */
+    margin-top: 0 !important;
     transform: translateY(-50%);
     pointer-events: none;
     z-index: 1;
@@ -281,4 +283,21 @@ svg {
   .p-inputtext {
     width: 100%;
   }
+}
+
+// The dialog close button is a round icon button, so it must be square: PrimeVue's rounded
+// icon-only rule set its height to a different token than the width, giving a 36x44 ellipse.
+.p-dialog .p-dialog-header-actions > .p-dialog-close-button {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+// Tooltips carry real information (such as the first error behind a status dot): larger, readable.
+.p-tooltip.p-component {
+  max-width: min(40rem, 90vw);
+}
+.p-tooltip .p-tooltip-text {
+  padding: 0.6rem 0.8rem;
+  font-size: 0.875rem;
+  line-height: 1.4;
 }

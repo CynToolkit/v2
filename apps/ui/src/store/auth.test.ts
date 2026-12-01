@@ -59,13 +59,17 @@ vi.mock("@renderer/composables/useAgentAvailability", async () => {
     },
   };
 });
-vi.mock("@pipelab/shared", () => ({
-  useLogger: () => ({
-    logger: () => ({ info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() }),
-  }),
-  isSupabaseAvailable: supabaseAvailable,
-  supabase: createBrowserClient,
-}));
+vi.mock("@pipelab/shared", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@pipelab/shared")>();
+  return {
+    ...actual,
+    useLogger: () => ({
+      logger: () => ({ info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() }),
+    }),
+    isSupabaseAvailable: supabaseAvailable,
+    supabase: createBrowserClient,
+  };
+});
 vi.mock("@renderer/composables/ui-runtime", () => ({
   get uiEnvironment() {
     return runtimeEnvironment.value;

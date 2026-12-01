@@ -49,6 +49,12 @@ const graph: ReleasePlan["graph"] = {
   ],
 };
 
+const copy = {
+  source: "Source",
+  automaticStep: "Automatic step",
+  addedByPlanner: "Added by the planner",
+};
+
 const overlaps = (a: { x: number; y: number }, b: { x: number; y: number }) =>
   a.x < b.x + PLAN_NODE_WIDTH &&
   b.x < a.x + PLAN_NODE_WIDTH &&
@@ -57,7 +63,7 @@ const overlaps = (a: { x: number; y: number }, b: { x: number; y: number }) =>
 
 describe("layoutPlanGraph", () => {
   it("labels nodes from the config", async () => {
-    const { nodes } = await layoutPlanGraph(graph, config);
+    const { nodes } = await layoutPlanGraph(graph, config, undefined, [], undefined, copy);
     expect(nodes.find((n) => n.id === "b1")).toMatchObject({
       label: "Desktop",
       detail: "windows-x64",
@@ -66,7 +72,7 @@ describe("layoutPlanGraph", () => {
   });
 
   it("orders source, builds and destinations left to right, destinations sharing a column", async () => {
-    const { nodes } = await layoutPlanGraph(graph, config);
+    const { nodes } = await layoutPlanGraph(graph, config, undefined, [], undefined, copy);
     const x = (id: string) => nodes.find((n) => n.id === id)!.x;
     expect(x("source")).toBeLessThan(x("b1"));
     expect(x("b1")).toBeLessThan(x("d1:s1"));
@@ -74,13 +80,13 @@ describe("layoutPlanGraph", () => {
   });
 
   it("never overlaps two cards", async () => {
-    const { nodes } = await layoutPlanGraph(graph, config);
+    const { nodes } = await layoutPlanGraph(graph, config, undefined, [], undefined, copy);
     for (const [i, a] of nodes.entries())
       for (const b of nodes.slice(i + 1)) expect(overlaps(a, b)).toBe(false);
   });
 
   it("routes every edge with right angles only", async () => {
-    const { edges } = await layoutPlanGraph(graph, config);
+    const { edges } = await layoutPlanGraph(graph, config, undefined, [], undefined, copy);
     expect(edges).toHaveLength(4);
     for (const edge of edges) {
       expect(edge.points.length).toBeGreaterThanOrEqual(2);
@@ -95,6 +101,10 @@ describe("layoutPlanGraph", () => {
     const { edges } = await layoutPlanGraph(
       { nodes: graph.nodes, edges: [...graph.edges, { from: "ghost", to: "b1" }] },
       config,
+      undefined,
+      [],
+      undefined,
+      copy,
     );
     expect(edges).toHaveLength(4);
   });

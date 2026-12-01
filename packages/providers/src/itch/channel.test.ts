@@ -23,6 +23,7 @@ describe("itch channel validation", () => {
     "rejects %j, which would corrupt the push target",
     (channel) => {
       expect(issuesFor(channel).map((issue) => issue.code)).toEqual(["itch.channel.invalid"]);
+      expect(issuesFor(channel)[0]).toMatchObject({ params: { slotId: "s" } });
     },
   );
 });

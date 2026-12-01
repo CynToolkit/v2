@@ -3,17 +3,17 @@
     v-model:visible="visible"
     class="pl-dialog"
     modal
-    header="New build"
+    :header="$t('new-build.title')"
     :style="{ width: '520px', maxWidth: '94vw' }"
   >
     <Message v-if="error" severity="error" role="alert">
       <div class="state-row">
         <span>{{ error }}</span>
-        <Button label="Retry" text size="small" @click="probe" />
+        <Button :label="$t('home.retry')" text size="small" @click="probe" />
       </div>
     </Message>
     <p v-else-if="checking" class="state" role="status" aria-busy="true">
-      <i class="pi pi-spin pi-spinner" aria-hidden="true" /> Checking compatible builds…
+      <i class="pi pi-spin pi-spinner" aria-hidden="true" /> {{ $t("new-build.checking") }}
     </p>
     <template v-else-if="candidates.length">
       <div class="filters">
@@ -22,13 +22,18 @@
           <InputText
             ref="searchInput"
             v-model="filters.query"
-            placeholder="Search builds"
-            aria-label="Search builds"
+            :placeholder="$t('new-build.search')"
+            :aria-label="$t('new-build.search')"
             autocomplete="off"
             @keydown.enter.prevent="selectOnlyResult"
           />
         </div>
-        <div v-if="engineOptions.length > 1" class="chips" role="group" aria-label="Engine">
+        <div
+          v-if="engineOptions.length > 1"
+          class="chips"
+          role="group"
+          :aria-label="$t('new-build.engine')"
+        >
           <button
             type="button"
             class="chip"
@@ -36,7 +41,7 @@
             :aria-pressed="!filters.engine"
             @click="filters.engine = ''"
           >
-            All engines
+            {{ $t("new-build.all-engines") }}
           </button>
           <button
             v-for="engine in engineOptions"
@@ -50,7 +55,12 @@
             {{ engine.label }}
           </button>
         </div>
-        <div v-if="platformOptions.length > 1" class="chips" role="group" aria-label="Platform">
+        <div
+          v-if="platformOptions.length > 1"
+          class="chips"
+          role="group"
+          :aria-label="$t('new-build.platform')"
+        >
           <button
             type="button"
             class="chip"
@@ -58,7 +68,7 @@
             :aria-pressed="!filters.platform"
             @click="filters.platform = ''"
           >
-            All platforms
+            {{ $t("new-build.all-platforms") }}
           </button>
           <button
             v-for="platform in platformOptions"
@@ -92,18 +102,20 @@
                 <strong>{{ choice.targetLabel }}</strong>
                 <small>{{ choice.typeLabel }}</small>
               </span>
-              <span v-if="buildChoiceAlreadyAdded(flow, choice)" class="added">Already added</span>
+              <span v-if="buildChoiceAlreadyAdded(flow, choice)" class="added">{{
+                $t("new-build.already-added")
+              }}</span>
               <i class="pi pi-plus add-icon" aria-hidden="true" />
             </button>
           </div>
         </section>
       </div>
       <p v-else class="state" role="status">
-        No builds match.
-        <Button label="Clear filters" text size="small" @click="clearFilters" />
+        {{ $t("new-build.no-match") }}
+        <Button :label="$t('new-build.clear-filters')" text size="small" @click="clearFilters" />
       </p>
     </template>
-    <p v-else class="state" role="status">No compatible build is available for this deployment.</p>
+    <p v-else class="state" role="status">{{ $t("new-build.no-compatible") }}</p>
   </Dialog>
 </template>
 

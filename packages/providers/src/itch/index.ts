@@ -7,7 +7,7 @@ import {
 } from "./export";
 
 import { createProviderDefinition } from "@pipelab/shared";
-import type { ReleaseDestinationDefinition } from "@pipelab/shared";
+import type { ReleaseDestinationDefinition, ValidationIssue } from "@pipelab/shared";
 import { itchDestinationDescriptor, itchMetadata } from "./metadata";
 
 export { createItchUploadTask, WORKFLOW_TASK_ID };
@@ -18,7 +18,7 @@ export const itchDestination: ReleaseDestinationDefinition = {
     ...(!String(config.config.accountConnectionId || "").trim()
       ? [
           {
-            code: "itch.account.required",
+            code: "itch.account.required" as const,
             message: "An Itch account connection is required.",
             severity: "error" as const,
             path: "config.accountConnectionId",
@@ -28,7 +28,7 @@ export const itchDestination: ReleaseDestinationDefinition = {
     ...(!String(config.config.project || "").trim()
       ? [
           {
-            code: "itch.project.required",
+            code: "itch.project.required" as const,
             message: "An Itch project is required.",
             severity: "error" as const,
             path: "config.project",
@@ -37,9 +37,10 @@ export const itchDestination: ReleaseDestinationDefinition = {
       : []),
     ...config.slots
       .filter((slot) => slot.enabled && !String(slot.config.channel || "").trim())
-      .map((slot) => ({
+      .map<ValidationIssue>((slot) => ({
         code: "itch.channel.required",
         message: `A channel is required for slot ${slot.id}.`,
+        params: { slotId: slot.id },
         severity: "error" as const,
         path: `slots.${slot.id}.config.channel`,
       })),
@@ -50,9 +51,10 @@ export const itchDestination: ReleaseDestinationDefinition = {
         // A ${{ ... }} binding is resolved at run time, so only a literal name can be judged here.
         return slot.enabled && !channel.includes("${{") && /[\s:/]/.test(channel);
       })
-      .map((slot) => ({
+      .map<ValidationIssue>((slot) => ({
         code: "itch.channel.invalid",
         message: `The channel of slot ${slot.id} cannot contain spaces, ':' or '/'.`,
+        params: { slotId: slot.id },
         severity: "error" as const,
         path: `slots.${slot.id}.config.channel`,
       })),

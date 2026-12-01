@@ -27,6 +27,11 @@ export const requiresHostOfSamePlatform = (
     ? { available: true }
     : {
         available: false,
+        code: "host-platform",
+        params: {
+          platform: PLATFORM_LABEL[platform] ?? platform,
+          host: HOST_LABEL[host.platform] ?? host.platform,
+        },
         reason: `${PLATFORM_LABEL[platform] ?? platform} builds need a ${PLATFORM_LABEL[platform] ?? platform} host; this one is ${HOST_LABEL[host.platform] ?? host.platform}.`,
       };
 

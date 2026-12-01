@@ -1,11 +1,13 @@
 <template>
-  <nav class="runs-switch" aria-label="Runs and artifacts">
-    <RouterLink :to="base" :aria-current="active === 'runs' ? 'page' : undefined">Runs</RouterLink>
+  <nav class="runs-switch" :aria-label="$t('workflow-layout.runs-and-artifacts')">
+    <RouterLink :to="base" :aria-current="active === 'runs' ? 'page' : undefined">{{
+      $t("workflow-layout.runs")
+    }}</RouterLink>
     <RouterLink
       :to="`/workflows/${flowId}/${projectId}/artifacts`"
       :aria-current="active === 'artifacts' ? 'page' : undefined"
     >
-      Artifacts
+      {{ $t("workflow-layout.artifacts") }}
     </RouterLink>
   </nav>
 </template>
@@ -14,8 +16,10 @@
 import { computed } from "vue";
 import type { WorkflowRunsSwitchProps } from "./WorkflowRunsSwitch.types";
 import { RouterLink } from "vue-router";
+import { useI18n } from "vue-i18n";
 
 const props = defineProps<WorkflowRunsSwitchProps>();
+const { t: $t } = useI18n();
 const base = computed(() => `/workflows/${props.flowId}/${props.projectId}/runs`);
 </script>
 

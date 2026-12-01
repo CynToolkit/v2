@@ -4,6 +4,7 @@ import type {
   LoadedWorkflow,
   BrokenWorkflow,
 } from "./workflow-load-state.types";
+import { i18n } from "../i18n";
 
 export interface WorkflowIndexEntry {
   id: string;
@@ -23,13 +24,16 @@ export const partitionWorkflowLoads = (
   entries.forEach((entry, index) => {
     const result = results[index];
     if (result?.type !== "success") {
-      broken.push({ id: entry.id, error: result?.ipcError || "Unable to load workflow." });
+      broken.push({
+        id: entry.id,
+        error: result?.ipcError || i18n.global.t("workflow-plan.unable-load-workflow"),
+      });
       return;
     }
     if (result.result.id !== entry.id || result.result.project !== entry.project) {
       broken.push({
         id: entry.id,
-        error: "Persisted workflow identity does not match its project index entry.",
+        error: i18n.global.t("workflow-plan.identity-mismatch"),
       });
       return;
     }

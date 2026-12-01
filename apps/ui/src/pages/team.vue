@@ -2,14 +2,14 @@
   <main class="team-page">
     <header class="team-header">
       <p class="eyebrow">{{ $t("home.project") }}</p>
-      <h1>Team</h1>
-      <p class="description">Invite teammates and share workflows, connections, and releases.</p>
+      <h1>{{ $t("app.team") }}</h1>
+      <p class="description">{{ $t("app.team-description") }}</p>
     </header>
     <div class="coming-soon" role="status">
       <i class="mdi mdi-account-group-outline" aria-hidden="true" />
-      <h2>Team collaboration is coming soon</h2>
-      <p>For now, workflows and connections belong to your own account.</p>
-      <RouterLink class="back-link" to="/dashboard">Back to dashboard</RouterLink>
+      <h2>{{ $t("app.team-coming-soon") }}</h2>
+      <p>{{ $t("app.team-coming-soon-description") }}</p>
+      <RouterLink class="back-link" to="/dashboard">{{ $t("app.back-dashboard") }}</RouterLink>
     </div>
   </main>
 </template>

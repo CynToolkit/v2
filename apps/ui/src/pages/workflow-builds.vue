@@ -15,76 +15,101 @@
       </span>
       <Button
         v-if="saveState === 'error'"
-        label="Retry save"
+        :label="$t('workflow-builds.retry-save')"
         text
         size="small"
         @click="save().catch(() => {})"
       />
-      <Button label="Add build" icon="pi pi-plus" @click="openAddBuild" />
+      <Button :label="$t('workflow-builds.add-build')" icon="pi pi-plus" @click="openAddBuild" />
     </Teleport>
 
     <main class="builds-page" :aria-busy="!flow && !loadError && agent.isReady.value">
       <Message v-if="loadError" severity="error" role="alert">
         <div class="state-copy">
-          <strong>Couldn’t load workflow builds</strong>
+          <strong>{{ $t("workflow-builds.load-failed-title") }}</strong>
           <span>{{ loadError }}</span>
-          <Button label="Retry" text size="small" @click="loadWorkflow" />
+          <Button :label="$t('home.retry')" text size="small" @click="loadWorkflow" />
         </div>
       </Message>
       <p v-else-if="!flow" class="inline-state" role="status" :aria-busy="agent.isReady.value">
         {{
-          agent.isReady.value
-            ? "Loading workflow configuration and build options…"
-            : "Build configuration is unavailable while the engine is disconnected."
+          agent.isReady.value ? $t("workflow-builds.loading") : $t("workflow-builds.disconnected")
         }}
       </p>
       <template v-else-if="flow">
         <Message v-if="plannerError" severity="error" role="alert">
           <div class="state-copy">
-            <strong>Build readiness is unavailable</strong>
+            <strong>{{ $t("workflow-builds.readiness-unavailable") }}</strong>
             <span>{{ plannerError }}</span>
-            <Button label="Retry planning" text size="small" @click="refreshPlan" />
+            <Button
+              :label="$t('workflow-builds.retry-planning')"
+              text
+              size="small"
+              @click="refreshPlan"
+            />
           </div>
         </Message>
         <Message v-if="saveError" severity="error" role="alert">
           <div class="state-copy">
-            <strong>Couldn’t save workflow changes</strong>
+            <strong>{{ $t("workflow-builds.save-failed-title") }}</strong>
             <span>{{ saveError }}</span>
-            <Button label="Retry save" text size="small" @click="save().catch(() => {})" />
+            <Button
+              :label="$t('workflow-builds.retry-save')"
+              text
+              size="small"
+              @click="save().catch(() => {})"
+            />
           </div>
         </Message>
         <Message v-if="requestedBuildUnavailable" severity="warn" role="status">
           <div class="state-copy">
             <span>
-              The requested build “{{ requestedBuildId }}” no longer exists. Choose another build or
-              return to Configuration.
+              {{ $t("workflow-builds.requested-build-unavailable", { id: requestedBuildId }) }}
             </span>
-            <Button label="Dismiss" text size="small" @click="dismissBuildIssueRequest" />
+            <Button
+              :label="$t('workflow-builds.dismiss')"
+              text
+              size="small"
+              @click="dismissBuildIssueRequest"
+            />
           </div>
         </Message>
 
         <section v-if="compatibleRouteRequested" class="compatible-section">
           <div class="section-heading">
             <div>
-              <span class="eyebrow">Configuration shortcut</span>
-              <h2>Create a compatible build</h2>
+              <span class="eyebrow">{{ $t("workflow-builds.configuration-shortcut") }}</span>
+              <h2>{{ $t("workflow-builds.create-compatible") }}</h2>
               <p v-if="compatibleSlot">
-                Choices below were checked against
-                {{ compatibleDestinationLabel }} ·
-                {{ deploymentSlotLabel(compatibleSlot, compatibleSlotIndex) }}.
+                {{
+                  $t("workflow-builds.choices-checked-against", {
+                    destination: compatibleDestinationLabel,
+                    slot: deploymentSlotLabel(compatibleSlot, compatibleSlotIndex),
+                  })
+                }}
               </p>
-              <p v-else>The requested destination slot is no longer available.</p>
+              <p v-else>{{ $t("workflow-builds.slot-unavailable") }}</p>
             </div>
-            <Button label="Clear" text size="small" @click="clearCompatibleRoute" />
+            <Button
+              :label="$t('workflow-builds.clear')"
+              text
+              size="small"
+              @click="clearCompatibleRoute"
+            />
           </div>
           <Message v-if="compatibleError" severity="error" role="alert">
             <div class="state-copy">
               <span>{{ compatibleError }}</span>
-              <Button label="Retry choices" text size="small" @click="refreshCompatibleBuilds" />
+              <Button
+                :label="$t('workflow-builds.retry-choices')"
+                text
+                size="small"
+                @click="refreshCompatibleBuilds"
+              />
             </div>
           </Message>
           <p v-else-if="compatibleChecking" class="inline-state" aria-live="polite">
-            Checking build choices with the planner…
+            {{ $t("workflow-builds.checking-choices") }}
           </p>
           <div v-else-if="compatibleSlot && compatibleCandidates.length" class="choice-list">
             <article
@@ -97,7 +122,7 @@
                 <span>{{ choice.targetLabel }}</span>
               </div>
               <Button
-                label="Create build"
+                :label="$t('workflow-builds.create-build')"
                 icon="pi pi-plus"
                 text
                 size="small"
@@ -106,29 +131,38 @@
             </article>
           </div>
           <p v-else-if="compatibleSlot" class="inline-state" role="status">
-            No available build choice passed planner validation for this slot.
+            {{ $t("workflow-builds.no-compatible-choice") }}
           </p>
         </section>
 
         <section class="build-section">
           <header class="section-heading">
             <div>
-              <h2>Build profiles</h2>
+              <h2>{{ $t("workflow-builds.build-profiles") }}</h2>
             </div>
             <span v-if="!planning && plan" class="build-count">
-              {{ flow.builds.length }}
-              {{ flow.builds.length === 1 ? "build" : "builds" }}
+              {{ $t("workflow-builds.build-count", { count: flow.builds.length }) }}
             </span>
           </header>
 
           <div v-if="!flow.builds.length" class="empty-state" role="status">
             <i class="mdi mdi-hammer-wrench" aria-hidden="true" />
-            <strong>No build profiles</strong>
-            <span>Add a build when a destination needs an artifact the Source cannot provide.</span>
-            <Button label="Add build" icon="pi pi-plus" text @click="openAddBuild" />
+            <strong>{{ $t("workflow-builds.no-build-profiles") }}</strong>
+            <span>{{ $t("workflow-builds.no-build-profiles-hint") }}</span>
+            <Button
+              :label="$t('workflow-builds.add-build')"
+              icon="pi pi-plus"
+              text
+              @click="openAddBuild"
+            />
           </div>
 
-          <div v-else class="build-list" role="list" aria-label="Build profiles">
+          <div
+            v-else
+            class="build-list"
+            role="list"
+            :aria-label="$t('workflow-builds.build-profiles')"
+          >
             <article
               v-for="(build, index) in flow.builds"
               :key="build.id"
@@ -146,21 +180,25 @@
                   <strong>{{ buildLabel(build) }}</strong>
                   <span
                     >{{ buildTypeLabel(build.type) }} · {{ engineLabel(build.engine) }} ·
-                    {{ usedTargetLabels(build).join(", ") || "Not used" }}</span
+                    {{ usedTargetLabels(build).join(", ") || $t("workflow-builds.not-used") }}</span
                   >
                   <small>
-                    {{ isManyInputEngine(catalog, build.engine) ? "Inputs:" : "Input:" }}
+                    {{
+                      isManyInputEngine(catalog, build.engine)
+                        ? $t("workflow-builds.inputs-label")
+                        : $t("workflow-builds.input-label")
+                    }}
                     {{
                       plannedBuildInputLabel(flow, plan, catalog, build.id) ||
                       (isManyInputEngine(catalog, build.engine)
-                        ? "None selected"
-                        : "No compatible input")
+                        ? $t("workflow-builds.none-selected")
+                        : $t("workflow-builds.no-compatible-input"))
                     }}
                     {{
                       buildUsesExplicitInput(build) ||
                       !plannedBuildInputLabel(flow, plan, catalog, build.id)
                         ? ""
-                        : "(automatic)"
+                        : $t("workflow-builds.automatic-parenthetical")
                     }}
                   </small>
                 </div>
@@ -171,8 +209,8 @@
                   severity="secondary"
                   size="small"
                   icon="pi pi-copy"
-                  v-tooltip.top="'Duplicate build'"
-                  :aria-label="`Duplicate ${buildLabel(build)}`"
+                  v-tooltip.top="$t('workflow-builds.duplicate-build')"
+                  :aria-label="$t('workflow-builds.duplicate-named', { name: buildLabel(build) })"
                   @click="duplicateBuild(build)"
                 />
                 <Button
@@ -181,8 +219,8 @@
                   severity="secondary"
                   size="small"
                   icon="pi pi-pencil"
-                  v-tooltip.top="'Edit build settings'"
-                  :aria-label="`Configure ${buildLabel(build)}`"
+                  v-tooltip.top="$t('workflow-builds.edit-build-settings')"
+                  :aria-label="$t('workflow-builds.configure-named', { name: buildLabel(build) })"
                   @click="openBuildSettings(build)"
                 />
               </div>
@@ -191,7 +229,7 @@
                   v-for="issue in buildIssues(build, index)"
                   :key="`${issue.code}:${issue.path}:${issue.severity}:${issue.message}`"
                 >
-                  {{ issue.message }}
+                  {{ issueText(issue) }}
                 </li>
               </ul>
             </article>
@@ -205,31 +243,31 @@
     class="pl-dialog"
     v-model:visible="addVisible"
     modal
-    header="Add build"
+    :header="$t('workflow-builds.add-build')"
     :style="dialogStyle"
   >
     <div class="settings-grid">
       <div class="release-field">
-        <label for="new-build-type">Type</label>
+        <label for="new-build-type">{{ $t("workflow-builds.type") }}</label>
         <Select
           id="new-build-type"
           v-model="newBuildType"
           :options="catalog.buildTypes"
           optionLabel="label"
           optionValue="id"
-          placeholder="Choose a build type"
+          :placeholder="$t('workflow-builds.choose-build-type')"
           @update:model-value="onNewBuildTypeChange"
         />
       </div>
       <div class="release-field">
-        <label for="new-build-engine">Engine</label>
+        <label for="new-build-engine">{{ $t("workflow-builds.engine") }}</label>
         <Select
           id="new-build-engine"
           v-model="newBuildEngine"
           :options="newBuildEngines"
           optionLabel="label"
           optionValue="id"
-          placeholder="Choose an engine"
+          :placeholder="$t('workflow-builds.choose-engine')"
           :disabled="!newBuildType"
         />
       </div>
@@ -237,12 +275,17 @@
         v-if="newBuildEngine && !newBuildTargets.some(buildTargetIsAvailable)"
         class="field-note"
       >
-        This engine has no available target for the selected build type.
+        {{ $t("workflow-builds.no-target-for-type") }}
       </small>
     </div>
     <template #footer>
-      <Button label="Cancel" text @click="addVisible = false" />
-      <Button label="Add build" icon="pi pi-plus" :disabled="!canCreateBuild" @click="addBuild" />
+      <Button :label="$t('base.cancel')" text @click="addVisible = false" />
+      <Button
+        :label="$t('workflow-builds.add-build')"
+        icon="pi pi-plus"
+        :disabled="!canCreateBuild"
+        @click="addBuild"
+      />
     </template>
   </Dialog>
 
@@ -252,27 +295,27 @@
     modal
     :closable="!hasUnappliedBuildChanges"
     :close-on-escape="!hasUnappliedBuildChanges"
-    header="Build settings"
+    :header="$t('workflow-builds.build-settings')"
     :style="wideDialogStyle"
     @show="focusSettingsIssue"
     @hide="discardBuildSettings"
   >
     <div v-if="draftBuild" class="settings-grid">
       <div v-if="settingsIssuePath" class="build-issue-context" role="status">
-        <strong>Configuration needs this build setting</strong>
+        <strong>{{ $t("workflow-builds.configuration-needs-setting") }}</strong>
         <span>{{ settingsIssueMessage }}</span>
         <code>{{ settingsIssuePath }}</code>
       </div>
       <p v-if="producerInspectionChecking" class="inline-state" role="status">
-        Checking provider settings…
+        {{ $t("workflow-builds.checking-provider-settings") }}
       </p>
-      <div class="release-field wide">
-        <span class="field-label">Engine</span>
-        <span>{{ engineLabel(draftBuild.engine) }}</span>
+      <div class="release-field wide build-engine">
+        <span class="field-label">{{ $t("workflow-builds.engine") }}</span>
+        <strong>{{ engineLabel(draftBuild.engine) }}</strong>
       </div>
 
       <div v-if="isManyInputDraft" class="release-field wide">
-        <label :for="`settings-inputs-${draftBuild.id}`">Inputs</label>
+        <label :for="`settings-inputs-${draftBuild.id}`">{{ $t("workflow-builds.inputs") }}</label>
         <MultiSelect
           :id="`settings-inputs-${draftBuild.id}`"
           :class="{
@@ -282,7 +325,11 @@
           :options="draftBundleInputOptions"
           optionLabel="label"
           optionValue="value"
-          :placeholder="draftBundleInputOptions.length ? 'Select inputs' : 'No compatible outputs'"
+          :placeholder="
+            draftBundleInputOptions.length
+              ? $t('workflow-builds.select-inputs')
+              : $t('workflow-builds.no-compatible-outputs')
+          "
           :disabled="!draftBundleInputOptions.length"
           @update:model-value="setDraftBuildInputs"
         />
@@ -290,7 +337,7 @@
           v-for="issue in draftBundleInputIssues"
           :key="`${issue.code}:${issue.path}`"
           class="field-issue field-issue-error"
-          >{{ issue.message }}</small
+          >{{ issueText(issue) }}</small
         >
       </div>
       <div v-if="!isManyInputDraft" class="release-field wide">
@@ -300,7 +347,7 @@
             buildInputControlVisible(draftBuildInputOptions, [], draftBuild.input)
           "
         >
-          <label :for="`settings-input-${draftBuild.id}`">Input</label>
+          <label :for="`settings-input-${draftBuild.id}`">{{ $t("workflow-builds.input") }}</label>
           <Select
             :id="`settings-input-${draftBuild.id}`"
             :class="{
@@ -310,7 +357,7 @@
             :options="draftBuildInputOptions"
             optionLabel="label"
             optionValue="value"
-            placeholder="Select a compatible input"
+            :placeholder="$t('workflow-builds.select-compatible-input')"
             :loading="buildInputChecking"
             :disabled="!draftBuildInputOptions.length || buildInputChecking"
             @update:model-value="setDraftBuildInput"
@@ -318,19 +365,27 @@
           <small v-if="buildInputError" class="field-issue field-issue-error">{{
             buildInputError
           }}</small>
-          <small v-else-if="buildInputChecking" class="field-note"
-            >Checking planner-compatible inputs…</small
-          >
+          <small v-else-if="buildInputChecking" class="field-note">{{
+            $t("workflow-builds.checking-compatible-inputs")
+          }}</small>
           <small v-else-if="!draftBuildInputOptions.length" class="field-note">
-            No compatible Source or build output is available.
+            {{ $t("workflow-builds.no-compatible-output") }}
           </small>
         </template>
         <small v-else class="field-note">
-          {{ draftBuild.input ? "Input:" : "Automatically connected to" }}
           {{
-            compatibleBuildInputLabel(draftBuildInputOptions, draftBuild.input) ||
-            "the compatible input"
-          }}.
+            draftBuild.input
+              ? $t("workflow-builds.input-selected", {
+                  input:
+                    compatibleBuildInputLabel(draftBuildInputOptions, draftBuild.input) ||
+                    $t("workflow-builds.compatible-input"),
+                })
+              : $t("workflow-builds.input-automatic", {
+                  input:
+                    compatibleBuildInputLabel(draftBuildInputOptions, draftBuild.input) ||
+                    $t("workflow-builds.compatible-input"),
+                })
+          }}
         </small>
       </div>
 
@@ -408,7 +463,7 @@
       <div class="settings-footer">
         <Button
           v-if="draftBuild"
-          label="Remove build"
+          :label="$t('workflow-builds.remove-build')"
           icon="pi pi-trash"
           text
           severity="danger"
@@ -416,12 +471,14 @@
         />
         <span class="settings-footer-spacer" />
         <Button
-          :label="hasUnappliedBuildChanges ? 'Discard changes' : 'Cancel'"
+          :label="
+            hasUnappliedBuildChanges ? $t('workflow-builds.discard-changes') : $t('base.cancel')
+          "
           text
           @click="requestDiscardBuildSettings"
         />
         <Button
-          label="Apply changes"
+          :label="$t('workflow-builds.apply-changes')"
           :disabled="!canApplyBuildSettings"
           @click="applyBuildSettings"
         />
@@ -433,16 +490,16 @@
     class="pl-dialog"
     v-model:visible="connectionVisible"
     modal
-    header="Add connection"
+    :header="$t('workflow-builds.add-connection-title')"
     :style="dialogStyle"
   >
     <div class="settings-grid">
       <div class="release-field">
-        <label for="build-connection-name">Name</label>
+        <label for="build-connection-name">{{ $t("workflow-builds.name") }}</label>
         <InputText
           id="build-connection-name"
           v-model="connectionDraft.name"
-          placeholder="My account"
+          :placeholder="$t('workflow-builds.my-account')"
         />
       </div>
       <div v-for="field in connectionFields" :key="field.key" class="release-field">
@@ -451,14 +508,14 @@
           :id="`build-connection-${field.key}`"
           v-model="connectionDraft.values[field.key]"
           :type="field.type === 'password' ? 'password' : 'text'"
-          :placeholder="field.placeholder || 'Stored securely'"
+          :placeholder="field.placeholder || $t('workflow-builds.stored-securely')"
         />
       </div>
     </div>
     <template #footer>
-      <Button label="Cancel" text @click="connectionVisible = false" />
+      <Button :label="$t('base.cancel')" text @click="connectionVisible = false" />
       <Button
-        label="Add connection"
+        :label="$t('workflow-builds.add-connection')"
         :loading="connectionSaving"
         :disabled="!connectionDraft.name.trim() || !connectionHasValue"
         @click="createConnection"
@@ -471,6 +528,8 @@
 <script setup lang="ts">
 import { useRouteReadiness } from "@renderer/composables/useRouteReadiness";
 import { computed, nextTick, onScopeDispose, onUnmounted, ref, toRaw, watch } from "vue";
+import { useI18n } from "vue-i18n";
+import { useValidationIssueText } from "../composables/useValidationIssueText";
 import { nanoid } from "nanoid";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
 import { useConfirm } from "primevue/useconfirm";
@@ -561,6 +620,8 @@ import type { ConnectionDraft } from "../utils/release-connection-bindings.types
 import type { PendingFieldConnection } from "../utils/release-connection-bindings.types";
 
 const route = useRoute();
+const { t } = useI18n();
+const issueText = useValidationIssueText();
 const actionsTarget = useWorkflowTab(() => void workflowDoc.sync().then(loadWorkflow));
 const router = useRouter();
 const api = useAPI();
@@ -636,10 +697,14 @@ const settingsIssueMessage = computed(
   () =>
     [...(plan.value?.issues || []), ...producerInspectionIssues.value].find(
       (issue) => issue.path === settingsIssuePath.value,
-    )?.message || "Review the highlighted control and update the build configuration.",
+    )?.message || t("workflow-builds.review-configuration"),
 );
 const saveStateLabel = computed(() =>
-  saveState.value === "saving" ? "Saving…" : saveState.value === "error" ? "Save failed" : "Saved",
+  saveState.value === "saving"
+    ? t("workflow-builds.saving")
+    : saveState.value === "error"
+      ? t("workflow-builds.save-failed")
+      : t("workflow-builds.saved"),
 );
 const connections = computed(() => connectionsStore.connections?.connections || []);
 const localConnectionsConfig = computed(
@@ -678,7 +743,7 @@ const setConnectionBinding = async (alias: string, connectionId: string) => {
     });
   } catch (cause) {
     buildInputError.value =
-      cause instanceof Error ? cause.message : "Unable to remember this Connection.";
+      cause instanceof Error ? cause.message : t("workflow-builds.unable-remember-connection");
   }
 };
 const bindConnectionField = async (
@@ -756,7 +821,7 @@ const setConnectionFieldAlias = async (
     });
   } catch (cause) {
     buildInputError.value =
-      cause instanceof Error ? cause.message : "Unable to rename this Connection alias.";
+      cause instanceof Error ? cause.message : t("workflow-builds.unable-rename-connection");
   }
 };
 const connectionHasValue = computed(
@@ -799,7 +864,7 @@ const compatibleDestinationLabel = computed(
       (destination) => destination.id === compatibleDestination.value?.provider,
     )?.label ||
     compatibleDestination.value?.provider ||
-    "Destination",
+    t("workflow-builds.destination"),
 );
 const newBuildEngines = computed(() =>
   newBuildType.value ? buildEnginesFor(catalog.value, newBuildType.value) : [],
@@ -883,11 +948,11 @@ const buildIssues = (build: ReleaseBuildProfileConfig, index: number) =>
     ),
   ]);
 const buildReadiness = (build: ReleaseBuildProfileConfig, index: number) => {
-  if (!plan.value || planning.value) return "Checking";
+  if (!plan.value || planning.value) return t("workflow-builds.status-checking");
   if (buildIssues(build, index).some((issue) => issue.severity === "error"))
-    return "Needs attention";
-  if (!usedTargetLabels(build).length) return "Not used";
-  return "Ready";
+    return t("workflow-builds.status-needs-attention");
+  if (!usedTargetLabels(build).length) return t("workflow-builds.status-not-used");
+  return t("workflow-builds.status-ready");
 };
 const sourceFieldOptions = (field: ReleaseFieldDefinition) =>
   field.type === "connection"
@@ -983,17 +1048,17 @@ const confirmDiscardStagedBuild = (leavingBuilds = false) =>
       resolve(discard);
     };
     confirm.require({
-      header: "Unapplied Build settings",
+      header: t("workflow-builds.unapplied-build-settings"),
       message: leavingBuilds
-        ? "Build settings have not been applied. Discard these changes to leave Builds?"
-        : "Build settings have not been applied. Discard these changes?",
+        ? t("workflow-builds.discard-to-leave")
+        : t("workflow-builds.discard-changes-question"),
       icon: "pi pi-exclamation-triangle",
       rejectProps: {
-        label: "Keep editing",
+        label: t("workflow-builds.keep-editing"),
         severity: "secondary",
         outlined: true,
       },
-      acceptProps: { label: "Discard changes", severity: "danger" },
+      acceptProps: { label: t("workflow-builds.discard-changes"), severity: "danger" },
       defaultFocus: "reject",
       accept: () => settle(true),
       reject: () => settle(false),
@@ -1027,11 +1092,12 @@ const loadWorkflow = async () => {
       workflowDoc.ensure(),
     ]);
     if (generation !== loadGeneration) return;
-    if (!loaded) throw new Error(workflowDoc.loadError.value || "Unable to load this workflow.");
+    if (!loaded)
+      throw new Error(workflowDoc.loadError.value || t("workflow-builds.unable-load-workflow"));
     if (connectionsStore.status === "error")
-      throw new Error(connectionsStore.error || "Unable to load connections.");
+      throw new Error(connectionsStore.error || t("workflow-builds.unable-load-connections"));
     if (appStore.providerStatus === "error")
-      throw new Error(appStore.providerError || "Unable to load provider definitions.");
+      throw new Error(appStore.providerError || t("workflow-builds.unable-load-providers"));
     if (!plan.value && !planning.value) await refreshPlan();
     if (generation === loadGeneration) await openRequestedBuildIssue();
     if (generation === loadGeneration && compatibleRouteRequested.value)
@@ -1071,7 +1137,7 @@ const refreshCompatibleBuilds = async () => {
   }
   if (!compatibleSlot.value) {
     compatibleCandidates.value = [];
-    compatibleError.value = "This destination or deployment slot no longer exists.";
+    compatibleError.value = t("workflow-builds.destination-slot-gone");
     return;
   }
   const snapshot = structuredClone(toRaw(flow.value));
@@ -1201,11 +1267,13 @@ const inspectDraftBuild = async () => {
     producerInspectionIssues.value = applied.issues;
   } catch (cause) {
     if (!isCurrent()) return;
+    const message = cause instanceof Error ? cause.message : String(cause);
     producerInspectionOptions.value = {};
     producerInspectionIssues.value = [
       {
         code: "release.producer.inspect",
-        message: cause instanceof Error ? cause.message : String(cause),
+        message,
+        params: { message },
         severity: "error",
         path: `builds.${buildIndex}`,
       },
@@ -1405,12 +1473,13 @@ const removeBuild = (build: ReleaseBuildProfileConfig) => {
     buildConsumerList(build),
   );
   confirm.require({
-    header: `Remove ${buildLabel(build)}`,
+    header: t("workflow-builds.remove-build-confirm-header", { name: buildLabel(build) }),
     message:
-      impact.message || `Removing “${buildLabel(build)}” will delete its build configuration.`,
+      impact.message ||
+      t("workflow-builds.remove-build-confirm-message", { name: buildLabel(build) }),
     icon: "pi pi-exclamation-triangle",
-    rejectProps: { label: "Keep build", severity: "secondary", outlined: true },
-    acceptProps: { label: "Remove build", severity: "danger" },
+    rejectProps: { label: t("workflow-builds.keep-build"), severity: "secondary", outlined: true },
+    acceptProps: { label: t("workflow-builds.remove-build"), severity: "danger" },
     accept: () => {
       if (settingsVisible.value && draftBuild.value?.id === build.id) discardBuildSettings();
       if (flow.value) removeBuildProfile(flow.value, build.id);
@@ -1443,7 +1512,7 @@ const openConnection = (
   } catch (cause) {
     connectionVisible.value = false;
     buildInputError.value =
-      cause instanceof Error ? cause.message : "Provider Connection schema is unavailable.";
+      cause instanceof Error ? cause.message : t("workflow-builds.provider-schema-unavailable");
   }
 };
 const createConnection = async () => {
@@ -1507,7 +1576,8 @@ const createConnection = async () => {
     if (fieldAtStart === pendingFieldConnection) pendingFieldConnection = undefined;
     connectionVisible.value = false;
   } catch (cause) {
-    buildInputError.value = cause instanceof Error ? cause.message : "Unable to save connection.";
+    buildInputError.value =
+      cause instanceof Error ? cause.message : t("workflow-builds.unable-save-connection");
   } finally {
     connectionSaving.value = false;
   }
@@ -1821,6 +1891,18 @@ onUnmounted(() => {
   color: var(--pl-muted);
   font-size: 0.68rem;
   text-align: right;
+}
+.build-engine {
+  padding: 12px 14px;
+  background: var(--pl-sunken);
+  border: 1px solid var(--pl-border);
+  border-radius: 10px;
+}
+.build-engine .field-label {
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--pl-muted);
 }
 .field-note,
 .inline-state {

@@ -28,7 +28,7 @@
         >
         <SplitButton
           class="ship-button"
-          label="Ship"
+          :label="t('release-flow.ship')"
           icon="mdi mdi-rocket-launch-outline"
           :loading="running"
           :disabled="!canShip"
@@ -36,24 +36,12 @@
           @click="ship()"
         />
       </Teleport>
-      <div
-        v-if="flow && (workflowLoading || sourceInspectionPending)"
-        class="readiness-progress"
-        role="status"
-        aria-live="polite"
-        aria-busy="true"
-      >
-        <span v-if="workflowLoading"><i class="pi pi-spin pi-spinner" /> Loading workflow…</span>
-        <span v-if="sourceInspectionPending"
-          ><i class="pi pi-spin pi-spinner" /> Inspecting source…</span
-        >
-      </div>
       <main v-if="flow" class="release-page pl-workflow">
         <Message v-if="loadError" severity="error" role="alert">
           <div class="planner-error">
             <span>{{ loadError }}</span>
             <Button
-              label="Retry loading workflow"
+              :label="t('release-flow.retry-load')"
               text
               size="small"
               :disabled="!agent.isReady.value"
@@ -64,24 +52,28 @@
         <Message v-if="error" severity="error" role="alert">{{ error }}</Message>
         <Message v-if="plannerError" severity="error" role="alert">
           <div class="planner-error">
-            <span>Workflow readiness is unavailable: {{ plannerError }}</span>
-            <Button label="Retry planning" text size="small" @click="refreshPlan" />
+            <span>{{ t("release-flow.readiness-unavailable", { error: plannerError }) }}</span>
+            <Button :label="t('release-flow.retry-plan')" text size="small" @click="refreshPlan" />
           </div>
         </Message>
         <Message v-if="knownFieldIssues.length" severity="warn" role="status">
-          Required-field checks are static hints. Agent inspection, default resolution, and planning
-          determine workflow readiness.
+          {{ t("release-flow.static-hints") }}
         </Message>
         <Message v-if="saveError" severity="error" role="alert">
           <div class="planner-error">
             <span>{{ saveError }}</span>
-            <Button label="Retry save" text size="small" @click="save().catch(() => {})" />
+            <Button
+              :label="t('release-flow.retry-save')"
+              text
+              size="small"
+              @click="save().catch(() => {})"
+            />
           </div>
         </Message>
         <section class="release-section">
           <div class="section-heading">
             <div>
-              <h2>Source</h2>
+              <h2>{{ t("release-flow.source") }}</h2>
             </div>
           </div>
           <article class="source-card" :class="{ invalid: cardIssues('source').length }">
@@ -99,16 +91,17 @@
             </div>
             <div class="source-copy">
               <strong>{{ sourceDefinition?.label || flow.source.provider }}</strong>
-              <span>{{ sourcePath || "No source selected" }}</span>
+              <span>{{ sourcePath || t("release-flow.no-source") }}</span>
             </div>
             <ReleaseStatus
               :label="
                 cardIssues('source').length
-                  ? 'Needs attention'
+                  ? t('release-flow.needs-attention')
                   : sourcePath
-                    ? 'Ready'
-                    : 'Not configured'
+                    ? t('release-flow.ready')
+                    : t('release-flow.not-configured')
               "
+              :detail="firstIssueDetail(cardIssues('source'))"
             />
             <Button
               text
@@ -116,8 +109,8 @@
               size="small"
               severity="secondary"
               icon="pi pi-pencil"
-              v-tooltip.top="'Edit source'"
-              aria-label="Edit source"
+              v-tooltip.top="t('release-flow.edit-source')"
+              :aria-label="t('release-flow.edit-source')"
               @click="sourceSettingsVisible = true"
             />
           </article>
@@ -133,7 +126,7 @@
             </div>
             <div class="section-actions">
               <Button
-                label="Add destination"
+                :label="t('release-flow.add-destination')"
                 icon="pi pi-plus"
                 outlined
                 size="small"
@@ -143,8 +136,10 @@
             </div>
           </div>
           <div v-if="!flow.destinations.length" class="empty-card">
-            <i class="mdi mdi-cloud-upload-outline" /><strong>No destinations yet</strong>
-            <span>Add a destination when you are ready to ship this release.</span>
+            <i class="mdi mdi-cloud-upload-outline" /><strong>{{
+              t("release-flow.no-destinations")
+            }}</strong>
+            <span>{{ t("release-flow.add-destination-hint") }}</span>
           </div>
           <article
             v-for="(destination, index) in flow.destinations"
@@ -161,17 +156,18 @@
             <div class="job-header">
               <ToggleSwitch
                 class="row-switch"
-                :model-value="destination.enabled && !isDestinationUnavailable(destination)"
-                :disabled="isDestinationUnavailable(destination)"
+                :model-value="destination.enabled"
                 v-tooltip.top="
-                  isDestinationUnavailable(destination)
-                    ? 'Pipelab Cloud is not available in this installation'
-                    : destination.enabled
-                      ? 'Skip this destination'
-                      : 'Include this destination'
+                  destination.enabled
+                    ? t('release-flow.skip-destination')
+                    : t('release-flow.include-destination')
                 "
                 @update:model-value="destination.enabled = $event"
-                :aria-label="`Include ${destinationDisplayLabel(destination)} in release`"
+                :aria-label="
+                  t('release-flow.include-in-release', {
+                    label: destinationDisplayLabel(destination),
+                  })
+                "
               />
               <div class="provider-icon">
                 <img
@@ -213,26 +209,33 @@
               <ReleaseStatus
                 :label="
                   isDestinationUnavailable(destination)
-                    ? 'Unavailable'
+                    ? t('release-flow.cloud-unavailable')
                     : destinationReadiness(destination, index)
                 "
+                :detail="firstIssueDetail(cardIssues(`destinations.${index}`))"
               />
               <Button
-                :disabled="!destination.enabled || isDestinationUnavailable(destination)"
+                :disabled="isDestinationUnavailable(destination)"
                 text
                 rounded
                 size="small"
                 severity="secondary"
                 icon="pi pi-pencil"
-                v-tooltip.top="'Edit destination settings'"
-                :aria-label="`Edit ${destinationDisplayLabel(destination)}`"
+                v-tooltip.top="t('release-flow.edit-destination-settings')"
+                :aria-label="
+                  t('release-flow.edit-destination', {
+                    label: destinationDisplayLabel(destination),
+                  })
+                "
                 @click="openDestinationSettings(destination)"
               />
               <Button
-                :disabled="!destination.enabled || isDestinationUnavailable(destination)"
+                :disabled="isDestinationUnavailable(destination)"
                 class="destination-toggle"
                 v-tooltip.top="
-                  isDestinationExpanded(destination.id) ? 'Hide deployments' : 'Show deployments'
+                  isDestinationExpanded(destination.id)
+                    ? t('release-flow.hide-deployments')
+                    : t('release-flow.show-deployments')
                 "
                 text
                 rounded
@@ -243,16 +246,19 @@
                 "
                 :aria-expanded="isDestinationExpanded(destination.id)"
                 :aria-controls="`destination-slots-${destination.id}`"
-                :aria-label="`${isDestinationExpanded(destination.id) ? 'Hide' : 'Show'} deployments for ${destinationDisplayLabel(destination)}`"
+                :aria-label="
+                  t('release-flow.deployments-for', {
+                    action: isDestinationExpanded(destination.id)
+                      ? t('release-flow.hide')
+                      : t('release-flow.show'),
+                    label: destinationDisplayLabel(destination),
+                  })
+                "
                 @click="toggleDestinationExpanded(destination.id)"
               />
             </div>
             <div
-              v-if="
-                destination.enabled &&
-                !isDestinationUnavailable(destination) &&
-                isDestinationExpanded(destination.id)
-              "
+              v-if="!isDestinationUnavailable(destination) && isDestinationExpanded(destination.id)"
               :id="`destination-slots-${destination.id}`"
               class="slot-list"
             >
@@ -260,18 +266,25 @@
                 v-for="(slot, slotIndex) in destination.slots"
                 :key="slot.id"
                 class="slot-row"
-                :class="{ unavailable: slotUnavailableReason(slot) }"
+                :class="{
+                  unavailable: slotUnavailableReason(slot),
+                  disabled: !destination.enabled || !slot.enabled,
+                }"
               >
                 <ToggleSwitch
                   class="row-switch"
-                  :model-value="slot.enabled && !slotUnavailableReason(slot)"
-                  :disabled="Boolean(slotUnavailableReason(slot))"
+                  :model-value="slot.enabled"
                   v-tooltip.top="
-                    slotUnavailableReason(slot) ||
-                    (slot.enabled ? 'Skip this deployment' : 'Include this deployment')
+                    slot.enabled
+                      ? t('release-flow.skip-deployment')
+                      : t('release-flow.include-deployment')
                   "
                   @update:model-value="slot.enabled = $event"
-                  :aria-label="`Include ${deploymentSlotLabel(slot, slotIndex)} in release`"
+                  :aria-label="
+                    t('release-flow.include-deployment-release', {
+                      label: deploymentSlotLabel(slot, slotIndex),
+                    })
+                  "
                 />
                 <div class="deployment-main">
                   <i class="mdi mdi-package-variant-closed" /><span
@@ -292,13 +305,16 @@
                 <ReleaseStatus
                   :label="
                     slotUnavailableReason(slot)
-                      ? 'Unavailable'
-                      : slotCardIssues(slot).length
-                        ? 'Needs attention'
-                        : slot.input
-                          ? 'Ready'
-                          : 'Output required'
+                      ? slotUnavailableReason(slot)!
+                      : !slot.enabled
+                        ? t('release-flow.disabled')
+                        : slotCardIssues(slot).length
+                          ? t('release-flow.needs-attention')
+                          : slot.input
+                            ? t('release-flow.ready')
+                            : t('release-flow.output-required')
                   "
+                  :detail="firstIssueDetail(slotCardIssues(slot))"
                 />
                 <Select
                   v-if="!slot.input || slotIssues(slot).length"
@@ -309,24 +325,29 @@
                   :options="slotOutputChoices(destination)"
                   optionLabel="label"
                   optionValue="value"
-                  placeholder="Choose output"
-                  :aria-label="`Output for ${deploymentSlotLabel(slot, slotIndex)}`"
+                  :placeholder="t('release-flow.choose-output')"
+                  :aria-label="
+                    t('release-flow.output-for', { label: deploymentSlotLabel(slot, slotIndex) })
+                  "
                   @update:model-value="chooseSlotOutput(destination, slot, $event)"
                 />
                 <Button
-                  :disabled="!slot.enabled"
                   text
                   rounded
                   severity="secondary"
                   size="small"
                   icon="pi pi-pencil"
-                  v-tooltip.top="'Edit deployment settings'"
-                  :aria-label="`Edit ${deploymentSlotLabel(slot, slotIndex)}`"
+                  v-tooltip.top="t('release-flow.edit-deployment-settings')"
+                  :aria-label="
+                    t('release-flow.edit-deployment', {
+                      label: deploymentSlotLabel(slot, slotIndex),
+                    })
+                  "
                   @click="openSlotSettings(destination, slot)"
                 />
               </div>
               <Button
-                label="Add deployment"
+                :label="t('release-flow.add-deployment')"
                 icon="pi pi-plus"
                 text
                 severity="secondary"
@@ -346,7 +367,12 @@
       <main v-else class="release-page">
         <Message v-if="loadError" severity="error" role="alert">
           {{ loadError }}
-          <Button label="Retry" text @click="loadWorkflow" :disabled="!agent.isReady.value" />
+          <Button
+            :label="t('release-flow.retry')"
+            text
+            @click="loadWorkflow"
+            :disabled="!agent.isReady.value"
+          />
           <Button :label="t('home.back-to-workflows')" text @click="router.push('/workflows')" />
         </Message>
         <div
@@ -354,7 +380,7 @@
           class="config-skeleton"
           role="status"
           aria-busy="true"
-          aria-label="Loading workflow"
+          :aria-label="t('release-flow.loading-workflow-label')"
         >
           <span class="sk sk-heading" />
           <span class="sk sk-card" />
@@ -362,7 +388,7 @@
           <span v-for="n in 3" :key="n" class="sk sk-card" />
         </div>
         <p v-else role="status">
-          Workflow configuration is unavailable while the engine is disconnected.
+          {{ t("release-flow.engine-disconnected") }}
         </p>
       </main>
     </div>
@@ -415,7 +441,7 @@
         <p v-if="selectedBlocker">{{ t("home.dashboard-ship-resolve-blockers") }}</p>
         <ul v-if="blockingIssues.length" class="issue-summary">
           <li v-for="issue in blockingIssues" :key="`${issue.code}:${issue.path}:${issue.message}`">
-            {{ issue.message }}
+            {{ issueText(issue) }}
           </li>
         </ul>
         <p v-else>{{ dashboardRecoveryMessage }}</p>
@@ -463,7 +489,7 @@
       class="pl-dialog"
       v-model:visible="addDestinationVisible"
       modal
-      header="Add destination"
+      :header="t('release-flow.add-destination-title')"
       :style="{ width: '500px', maxWidth: '94vw' }"
     >
       <div v-if="availableDestinations.length" class="destination-picker">
@@ -490,43 +516,43 @@
           <i class="pi pi-plus" aria-hidden="true" />
         </button>
       </div>
-      <p v-else class="empty-card">All available destinations are already in this workflow.</p>
+      <p v-else class="empty-card">{{ t("release-flow.all-destinations-added") }}</p>
       <template #footer>
-        <Button label="Cancel" text @click="addDestinationVisible = false" />
+        <Button :label="t('release-flow.cancel')" text @click="addDestinationVisible = false" />
       </template>
     </Dialog>
     <Dialog
       class="pl-dialog"
       v-model:visible="attentionVisible"
       modal
-      header="Needs attention"
+      :header="t('release-flow.needs-attention')"
       :style="dialogStyle"
     >
-      <p class="attention-copy">The planner is authoritative. Fix these issues before shipping.</p>
+      <p class="attention-copy">{{ t("release-flow.planner-authoritative") }}</p>
       <ul class="issue-summary">
         <li
           v-for="issue in attentionIssues"
           :key="`${issue.code}:${issue.path}:${issue.severity}:${issue.message}`"
         >
           <Tag :value="issue.severity" :severity="issue.severity === 'error' ? 'danger' : 'warn'" />
-          <span>{{ issue.message }}</span>
+          <span>{{ issueText(issue) }}</span>
           <Button
             v-if="isBuildIssue(issue)"
-            label="Configure build"
+            :label="t('release-flow.configure-build')"
             text
             size="small"
             @click="openBuildIssue(issue)"
           />
           <Button
             v-else-if="issue.path?.startsWith('source')"
-            label="Edit source"
+            :label="t('release-flow.edit-source')"
             text
             size="small"
             @click="openIssueEditor(issue)"
           />
           <Button
             v-else-if="issue.path?.startsWith('destinations')"
-            label="Edit destination"
+            :label="t('release-flow.edit-destination-short')"
             text
             size="small"
             @click="openIssueEditor(issue)"
@@ -546,7 +572,7 @@
       class="pl-dialog"
       v-model:visible="sourceSettingsVisible"
       modal
-      header="Edit source"
+      :header="t('release-flow.edit-source')"
       :style="dialogStyle"
       ><div v-if="flow && sourceDefinition" class="settings-grid">
         <template v-for="field in sourceDefinition.fields || []" :key="field.key">
@@ -570,29 +596,34 @@
           />
         </template>
       </div>
-      <template #footer><Button label="Done" @click="sourceSettingsVisible = false" /></template
+      <template #footer
+        ><Button :label="t('release-flow.done')" @click="sourceSettingsVisible = false" /></template
     ></Dialog>
     <Dialog
       class="pl-dialog"
       v-model:visible="destinationSettingsVisible"
       modal
-      header="Edit destination"
       :style="dialogStyle"
-      ><div v-if="settingsDestination" class="settings-grid">
-        <div class="release-field wide destination-toggle">
-          <label :for="`destination-enabled-${settingsDestination.id}`">Include in release</label>
-          <ToggleSwitch
-            v-model="settingsDestination.enabled"
-            :inputId="`destination-enabled-${settingsDestination.id}`"
-            aria-label="Destination enabled"
+    >
+      <template #header>
+        <div class="dialog-title-row">
+          <span class="p-dialog-title">{{ t("release-flow.edit-destination-short") }}</span
+          ><Tag
+            v-if="settingsDestination && !settingsDestination.enabled"
+            severity="secondary"
+            :value="t('release-flow.state-disabled')"
           />
         </div>
+      </template>
+      <div v-if="settingsDestination" class="settings-grid">
         <div class="release-field wide">
-          <label :for="`destination-name-${settingsDestination.id}`">Destination name</label>
+          <label :for="`destination-name-${settingsDestination.id}`">{{
+            t("release-flow.destination-name")
+          }}</label>
           <InputText
             :id="`destination-name-${settingsDestination.id}`"
             v-model="settingsDestination.name"
-            :placeholder="'Optional, for example Studio'"
+            :placeholder="t('release-flow.optional-studio')"
             autocomplete="off"
           />
         </div>
@@ -632,49 +663,42 @@
       <template #footer>
         <div class="settings-footer">
           <Button
-            label="Remove destination"
+            :label="t('release-flow.remove-destination')"
             icon="pi pi-trash"
             text
             severity="danger"
             @click="settingsDestination && removeDestination(settingsDestination.id)"
           />
           <span class="settings-footer-spacer" />
-          <Button
-            label="Add deployment"
-            icon="pi pi-plus"
-            text
-            @click="settingsDestination && addSlot(settingsDestination)"
-          />
-          <Button label="Done" @click="destinationSettingsVisible = false" />
+          <Button :label="t('release-flow.done')" @click="destinationSettingsVisible = false" />
         </div>
       </template>
     </Dialog>
-    <Dialog
-      class="pl-dialog"
-      v-model:visible="slotSettingsVisible"
-      modal
-      header="Deployment settings"
-      :style="dialogStyle"
-      ><div v-if="settingsDestination && settingsSlot" class="settings-grid">
+    <Dialog class="pl-dialog" v-model:visible="slotSettingsVisible" modal :style="dialogStyle">
+      <template #header>
+        <div class="dialog-title-row">
+          <span class="p-dialog-title">{{ t("release-flow.deployment-settings") }}</span
+          ><Tag
+            v-if="settingsSlot && !settingsSlot.enabled"
+            severity="secondary"
+            :value="t('release-flow.state-disabled')"
+          />
+        </div>
+      </template>
+      <div v-if="settingsDestination && settingsSlot" class="settings-grid">
         <div class="release-field wide">
-          <label :for="`slot-${settingsSlot.id}-name`">Deployment name</label>
+          <label :for="`slot-${settingsSlot.id}-name`">{{
+            t("release-flow.deployment-name")
+          }}</label>
           <InputText
             :id="`slot-${settingsSlot.id}-name`"
             :model-value="settingsSlot.name ?? ''"
-            placeholder="Deployment name"
+            :placeholder="t('release-flow.deployment-name')"
             @update:model-value="settingsSlot.name = $event?.trim() ? $event : undefined"
           />
         </div>
-        <div class="release-field wide destination-toggle">
-          <label :for="`slot-enabled-${settingsSlot.id}`">Include in release</label>
-          <ToggleSwitch
-            v-model="settingsSlot.enabled"
-            :inputId="`slot-enabled-${settingsSlot.id}`"
-            aria-label="Deployment enabled"
-          />
-        </div>
         <div class="release-field wide">
-          <label>Output</label
+          <label>{{ t("release-flow.output") }}</label
           ><Select
             :model-value="releaseOutputRefValue(settingsSlot.input)"
             :options="
@@ -692,7 +716,7 @@
             :key="`${issue.code}:${issue.path}:${issue.severity}:${issue.message}`"
             class="field-issue"
             :class="issue.severity === 'error' ? 'field-issue-error' : 'field-issue-warning'"
-            >{{ issue.message }}</small
+            >{{ issueText(issue) }}</small
           >
         </div>
         <template
@@ -724,7 +748,7 @@
       <template #footer>
         <div class="settings-footer">
           <Button
-            label="Remove deployment"
+            :label="t('release-flow.remove-deployment')"
             icon="pi pi-trash"
             text
             severity="danger"
@@ -735,7 +759,7 @@
             "
           />
           <span class="settings-footer-spacer" />
-          <Button label="Done" @click="slotSettingsVisible = false" />
+          <Button :label="t('release-flow.done')" @click="slotSettingsVisible = false" />
         </div>
       </template>
     </Dialog>
@@ -743,15 +767,15 @@
       class="pl-dialog"
       v-model:visible="connectionVisible"
       modal
-      header="Add connection"
+      :header="t('release-flow.add-connection')"
       :style="dialogStyle"
       ><div class="settings-grid">
         <div class="release-field">
-          <label for="connection-name">Name</label
+          <label for="connection-name">{{ t("release-flow.connection-name") }}</label
           ><InputText
             id="connection-name"
             v-model="connectionDraft.name"
-            placeholder="My account"
+            :placeholder="t('release-flow.my-account')"
           />
         </div>
         <div v-for="field in connectionFields" :key="field.key" class="release-field">
@@ -760,13 +784,13 @@
             :id="`connection-${field.key}`"
             v-model="connectionDraft.values[field.key]"
             :type="field.type === 'password' ? 'password' : 'text'"
-            :placeholder="field.placeholder || 'Stored securely'"
+            :placeholder="field.placeholder || t('release-flow.stored-securely')"
           />
         </div>
       </div>
       <template #footer
-        ><Button label="Cancel" text @click="cancelConnection" /><Button
-          label="Add connection"
+        ><Button :label="t('release-flow.cancel')" text @click="cancelConnection" /><Button
+          :label="t('release-flow.add-connection')"
           :loading="connectionSaving"
           :disabled="!connectionDraft.name.trim() || !connectionHasValue"
           @click="createConnection" /></template
@@ -779,27 +803,27 @@
       :header="
         dashboardMode
           ? t('home.dashboard-ship-confirmation-title', { name: flow?.name || '' })
-          : 'Release details'
+          : t('release-flow.release-details')
       "
       :style="dialogStyle"
       @update:visible="(visible) => !visible && cancelReleaseDetails()"
       ><div class="settings-grid">
         <ReleaseDestinationAccountPreview :previews="shippingConnectionPreviews" />
         <div class="release-field">
-          <label for="release-version">Version</label
+          <label for="release-version">{{ t("release-flow.version") }}</label
           ><InputText id="release-version" v-model="releaseVersion" placeholder="1.0.0" />
         </div>
         <div class="release-field wide">
-          <label for="release-description">Description</label
+          <label for="release-description">{{ t("release-flow.description") }}</label
           ><Textarea id="release-description" v-model="releaseDescription" rows="3" />
         </div>
       </div>
       <template #footer
         ><Button
-          :label="dashboardMode ? t('home.dashboard-ship-back') : 'Cancel'"
+          :label="dashboardMode ? t('home.dashboard-ship-back') : t('release-flow.cancel')"
           text
           @click="cancelReleaseDetails" /><Button
-          label="Ship release"
+          :label="t('release-flow.ship-release')"
           icon="mdi mdi-rocket-launch-outline"
           :loading="running"
           :disabled="!releaseVersion.trim() || !canShip"
@@ -814,9 +838,10 @@ import { computed, onUnmounted, ref, toRaw, watch } from "vue";
 import { nanoid } from "nanoid";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
+import { availabilityText } from "../utils/validation-issue-text";
+import { useValidationIssueText } from "../composables/useValidationIssueText";
 import { useConfirm } from "primevue/useconfirm";
 import type {
-  IconType,
   ReleaseConfig,
   ReleaseDestinationConfig,
   ReleaseDestinationSlot,
@@ -836,6 +861,7 @@ import {
   runOutcome,
   shouldNotify,
 } from "../utils/run-notifications";
+import { useDestinationIcon } from "../composables/useDestinationIcon";
 import { useAppStore } from "../store/app";
 import { useConnectionsStore } from "../store/connections";
 import { useAgentAvailability } from "@renderer/composables/useAgentAvailability";
@@ -847,7 +873,7 @@ import {
   dashboardShipIntentAction,
   blockerAtIndex,
   clampBlockerIndex,
-  deploymentSlotLabel,
+  deploymentSlotLabel as modelDeploymentSlotLabel,
   issuesForPath,
   deduplicateValidationIssues,
   invalidEnvironmentBindingPaths,
@@ -863,6 +889,7 @@ import {
   releaseOutputRefValue,
   runAfterSuccessfulSave,
   type CompatibleBuildCandidate,
+  type ReleaseTranslate,
   slotOutputOptionsFor,
 } from "./release-flow-model";
 import {
@@ -887,12 +914,7 @@ import {
   workflowConnectionBindingValue,
 } from "../utils/release-connection-bindings";
 import { submitDesktopWorkflowExecution } from "../utils/workflow-execution-input";
-import {
-  destinationIcon,
-  sourceIcon,
-  providerIconClass,
-  providerIconImage,
-} from "../utils/provider-icons";
+import { sourceIcon, providerIconClass, providerIconImage } from "../utils/provider-icons";
 import type {
   ReleaseFlowProps,
   ReleaseFlowEmits,
@@ -923,7 +945,10 @@ const actionsTarget = useWorkflowTab(() => void workflowDoc.sync());
 const router = useRouter();
 const props = withDefaults(defineProps<ReleaseFlowProps>(), { dashboardMode: false });
 const emit = defineEmits<ReleaseFlowEmits>();
-const { t } = useI18n();
+const { t, te } = useI18n();
+const issueText = useValidationIssueText();
+const translate: ReleaseTranslate = (key, params) =>
+  (t as (key: string, params?: Record<string, unknown>) => string)(key, params);
 const api = useAPI();
 const confirm = useConfirm();
 const appStore = useAppStore();
@@ -958,7 +983,7 @@ const invalidEnvironmentPaths = computed(() =>
 );
 const knownFieldIssues = computed(() =>
   flow.value && !plan.value
-    ? missingRequiredFieldIssues(flow.value, catalog.value).map((issue) => ({
+    ? missingRequiredFieldIssues(flow.value, catalog.value, undefined, translate).map((issue) => ({
         ...issue,
         severity: "warning" as const,
       }))
@@ -983,7 +1008,7 @@ const connectionBindingIssues = computed<ValidationIssue[]>(() => {
     );
     return [];
   } catch (cause) {
-    const message = cause instanceof Error ? cause.message : "A Connection cannot be resolved.";
+    const message = cause instanceof Error ? cause.message : t("release-flow.a-connection-error");
     const alias = /alias '([^']+)'|Connection '([^']+)'/.exec(message);
     const reference = alias?.[1] ?? alias?.[2];
     const index = reference
@@ -997,10 +1022,12 @@ const connectionBindingIssues = computed<ValidationIssue[]>(() => {
             (name) => flow.value?.destinations[index].config[name] === reference,
           )
         : undefined;
+    const notChosen = /has no remembered Connection/.test(message);
     return [
       {
-        code: "connection.unresolved",
-        message,
+        code: notChosen ? "connection.unresolved.not-chosen" : "connection.unresolved",
+        message: notChosen ? "Choose a connection to continue." : message,
+        params: { message },
         severity: "error",
         ...(key ? { path: `destinations.${index}.config.${key}` } : {}),
       },
@@ -1071,7 +1098,11 @@ const connectionDraft = ref<ConnectionDraft>({
 });
 const dialogStyle = { width: "560px", maxWidth: "94vw" };
 const saveStateLabel = computed(() =>
-  saveState.value === "saving" ? "Saving…" : saveState.value === "error" ? "Error" : "Saved",
+  saveState.value === "saving"
+    ? t("release-flow.saving")
+    : saveState.value === "error"
+      ? t("release-flow.error")
+      : t("release-flow.saved"),
 );
 // The header already shows an issue chip for plan errors; this chip covers the other states.
 const planErrorCount = computed(
@@ -1090,12 +1121,12 @@ const workflowReadinessState = computed(() =>
 );
 const workflowReadinessLabel = computed(() =>
   workflowReadinessState.value === "error"
-    ? "Readiness unavailable"
+    ? t("release-flow.readiness-unavailable")
     : workflowReadinessState.value === "checking"
-      ? "Checking readiness…"
+      ? t("release-flow.checking-readiness")
       : workflowReadinessState.value === "attention"
-        ? "Needs attention"
-        : "Ready to ship",
+        ? t("release-flow.needs-attention")
+        : t("release-flow.ready-to-ship"),
 );
 const workflowReadinessIcon = computed(() =>
   workflowReadinessState.value === "error"
@@ -1348,8 +1379,7 @@ const destinationDefinition = (id: string) =>
   catalog.value.destinations.find((item) => item.id === id);
 const sourceIconFor = (source?: (typeof catalog.value.sources)[number]) =>
   sourceIcon(appStore.providerDefinitions, source);
-const destinationIconFor = (id: string, icon?: IconType) =>
-  destinationIcon(appStore.providerDefinitions, id, icon);
+const destinationIconFor = useDestinationIcon();
 const fieldValue = (config: Record<string, unknown>, key: string) => String(config[key] ?? "");
 const setField = (config: Record<string, unknown>, key: string, value: unknown) => {
   config[key] = String(value ?? "");
@@ -1416,7 +1446,8 @@ const setConnectionBinding = async (alias: string, connectionId: string) => {
       workflowBindings,
     });
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "Unable to remember this Connection.";
+    error.value =
+      cause instanceof Error ? cause.message : t("release-flow.unable-remember-connection");
   }
 };
 const bindConnectionField = async (
@@ -1498,10 +1529,15 @@ const setConnectionFieldAlias = async (
     });
   } catch (cause) {
     error.value =
-      cause instanceof Error ? cause.message : "Unable to rename this Connection alias.";
+      cause instanceof Error ? cause.message : t("release-flow.unable-rename-connection");
   }
 };
 const cardIssues = (prefix: string) => issuesForPath(summaryIssues.value, prefix);
+// The first blocking problem of a card, as text: shown when hovering its status dot.
+const firstIssueDetail = (cardIssueList: ValidationIssue[]) => {
+  const first = cardIssueList.find((issue) => issue.severity === "error") ?? cardIssueList[0];
+  return first ? issueText(first) : undefined;
+};
 const fieldIssues = (path: string) => issues.value.filter((issue) => issue.path === path);
 const slotIssuePath = (slot: ReleaseDestinationSlot) => {
   const destinationIndex = flow.value?.destinations.findIndex((destination) =>
@@ -1596,8 +1632,8 @@ const blockerFieldContext = (issue: ValidationIssue) => {
 const blockerPresentation = computed(() => {
   const issue = selectedBlocker.value;
   return issue
-    ? releaseBlockerPresentation(issue, blockerFieldContext(issue))
-    : { title: "", description: "", actionLabel: "Review issues" };
+    ? releaseBlockerPresentation(issue, blockerFieldContext(issue), translate)
+    : { title: "", description: "", actionLabel: t("release-flow.review-issues") };
 });
 // Pipelab Cloud exists only where the deployment configures a Cloud Worker;
 // the agent skips it at run time in the same situation.
@@ -1614,7 +1650,8 @@ const slotUnavailableReason = (slot: ReleaseDestinationSlot): string | undefined
     (target) => target.id === input.targetId,
   )?.availability;
   return availability?.available === false
-    ? availability.reason || "This host cannot build this output."
+    ? availabilityText(availability, (key, params) => (te(key) ? t(key, params ?? {}) : key)) ||
+        t("release-flow.this-host-output")
     : undefined;
 };
 const destinationReadiness = (destination: ReleaseDestinationConfig, index: number) => {
@@ -1628,6 +1665,7 @@ const destinationReadiness = (destination: ReleaseDestinationConfig, index: numb
     destination.enabled,
     childrenReady,
     Boolean(cardIssues(`destinations.${index}`).length),
+    translate,
   );
 };
 const sourcePath = computed(() => {
@@ -1636,6 +1674,8 @@ const sourcePath = computed(() => {
   );
   return field && flow.value ? fieldValue(flow.value.source.config, field.key) : "";
 });
+const deploymentSlotLabel = (slot: ReleaseDestinationSlot, index: number) =>
+  modelDeploymentSlotLabel(slot, index, translate);
 const outputOptions = computed(() =>
   flow.value && plan.value ? planOutputOptions(flow.value, plan.value, catalog.value) : [],
 );
@@ -1643,7 +1683,8 @@ const availableDestinations = computed(() => catalog.value.destinations);
 const addDestination = (provider: string) => {
   if (!flow.value) return;
   const definition = destinationDefinition(provider);
-  if (definition) appendReleaseDestinationInstance(flow.value, definition, nanoid, catalog.value);
+  if (definition)
+    appendReleaseDestinationInstance(flow.value, definition, nanoid, catalog.value, translate);
   addDestinationVisible.value = false;
 };
 const hasConfiguredValue = (value: unknown): boolean => {
@@ -1665,7 +1706,7 @@ const confirmDestructiveChange = (
     message,
     icon: "pi pi-exclamation-triangle",
     acceptLabel,
-    rejectLabel: "Keep current setup",
+    rejectLabel: t("release-flow.keep-current"),
     accept,
   });
 const removeDestination = (id: string) => {
@@ -1679,9 +1720,9 @@ const removeDestination = (id: string) => {
   };
   if (hasConfiguredValue(destination.config) || destination.slots.length) {
     confirmDestructiveChange(
-      `Remove ${label}?`,
-      `This removes ${label}'s settings and ${destination.slots.length} deployment slot${destination.slots.length === 1 ? "" : "s"}, including their selected outputs.`,
-      "Remove destination",
+      t("release-flow.remove-destination-confirm", { label }),
+      t("release-flow.remove-destination-message", { label, count: destination.slots.length }),
+      t("release-flow.remove-destination"),
       remove,
     );
   } else remove();
@@ -1700,9 +1741,11 @@ const destinationTarget = (destination: ReleaseDestinationConfig) => {
 };
 const destinationSummary = (destination: ReleaseDestinationConfig) => {
   const slots = destination.slots.filter((slot) => slot.enabled);
-  if (!slots.length) return "No deployments";
+  if (!slots.length) return t("release-flow.no-deployments");
   const summary =
-    slots.length === 1 ? artifactLabel(slots[0].input) : `${slots.length} deployments`;
+    slots.length === 1
+      ? artifactLabel(slots[0].input)
+      : t("release-flow.deployment-count", { count: slots.length });
   const target = destinationTarget(destination);
   return target ? `${summary} · ${target}` : summary;
 };
@@ -1710,7 +1753,7 @@ const addSlot = (destination: ReleaseDestinationConfig) => {
   expandedDestinations.value = new Set(expandedDestinations.value).add(destination.id);
   destination.slots.push({
     id: nanoid(),
-    name: `Deployment ${destination.slots.length + 1}`,
+    name: t("release-flow.deployment-default", { index: destination.slots.length + 1 }),
     enabled: true,
     config: {},
   });
@@ -1733,9 +1776,14 @@ const removeSlot = (destination: ReleaseDestinationConfig, id: string) => {
       destinationDefinition(destination.provider)?.label || destination.provider;
     const output = artifactLabel(slot.input);
     confirmDestructiveChange(
-      `Remove ${deploymentSlotLabel(slot, index)}?`,
-      `${destinationLabel} will lose this deployment${slot.input ? ` and its selected output (${output})` : ""}.`,
-      "Remove deployment",
+      t("release-flow.remove-deployment-confirm", { label: deploymentSlotLabel(slot, index) }),
+      slot.input
+        ? t("release-flow.remove-deployment-message-output", {
+            label: destinationLabel,
+            output,
+          })
+        : t("release-flow.remove-deployment-message", { label: destinationLabel }),
+      t("release-flow.remove-deployment"),
       remove,
     );
   } else remove();
@@ -1768,7 +1816,7 @@ const slotOutputChoices = (destination: ReleaseDestinationConfig) => [
   ...slotOutputOptionsFor(destinationDefinition(destination.provider), outputOptions.value).map(
     (output) => ({ label: output.label, value: output.value }),
   ),
-  { label: "New build…", value: newBuildChoice },
+  { label: t("release-flow.new-build"), value: newBuildChoice },
 ];
 const chooseSlotOutput = (
   destination: ReleaseDestinationConfig,
@@ -1807,13 +1855,13 @@ const slotDetail = (destination: ReleaseDestinationConfig, slot: ReleaseDestinat
   if (!field) return "";
   const value = String(slot.config[field.key] ?? "").trim();
   if (value) return `${field.label}: ${value}`;
-  return field.required ? `${field.label} missing` : "";
+  return field.required ? t("release-flow.field-missing", { label: field.label }) : "";
 };
 const artifactLabel = (ref?: ReleaseOutputRef) =>
   ref
     ? outputOptions.value.find((output) => output.value === releaseOutputRefValue(ref))?.label ||
-      "Invalid output reference"
-    : "Choose output";
+      t("release-flow.invalid-output")
+    : t("release-flow.select-output");
 const openDestinationSettings = (destination: ReleaseDestinationConfig) => {
   settingsDestination.value = destination;
   destinationSettingsVisible.value = true;
@@ -1868,8 +1916,7 @@ const openConnection = (
     connectionVisible.value = true;
   } catch (cause) {
     connectionVisible.value = false;
-    error.value =
-      cause instanceof Error ? cause.message : "Provider Connection schema is unavailable.";
+    error.value = cause instanceof Error ? cause.message : t("release-flow.provider-schema-error");
   }
 };
 const cancelConnection = () => {
@@ -1991,7 +2038,7 @@ const createConnection = async () => {
       pendingBlockerConnection.value = undefined;
     if (dialogGeneration === connectionDialogGeneration) connectionVisible.value = false;
   } catch (err) {
-    error.value = err instanceof Error ? err.message : "Unable to save connection.";
+    error.value = err instanceof Error ? err.message : t("release-flow.unable-save-connection");
   } finally {
     connectionSaving.value = false;
   }
@@ -2027,6 +2074,7 @@ const inspectSource = async () => {
         {
           code: "release.source.inspect",
           message: result.ipcError,
+          params: { message: result.ipcError },
           severity: "error",
           path: "source",
         },
@@ -2046,10 +2094,12 @@ const inspectSource = async () => {
     inspectionVersion.value = data.version;
   } catch (cause) {
     if (!isCurrent()) return;
+    const message = cause instanceof Error ? cause.message : String(cause);
     inspectionIssues.value = [
       {
         code: "release.source.inspect",
-        message: cause instanceof Error ? cause.message : String(cause),
+        message,
+        params: { message },
         severity: "error",
         path: "source",
       },
@@ -2082,12 +2132,12 @@ const nodeIcon = (kind: string) =>
         : "mdi mdi-hammer-wrench";
 const shipMenu = [
   {
-    label: "Ship without checking destinations",
+    label: t("release-flow.ship-without-checking"),
     icon: "pi pi-forward",
     command: () => void ship({ skipPreflight: true }),
   },
   {
-    label: "View plan",
+    label: t("release-flow.view-plan"),
     icon: "mdi mdi-graph-outline",
     command: () => void router.push(`/workflows/${flowId.value}/${projectId.value}/plan`),
   },
@@ -2151,9 +2201,9 @@ const runShip = async () => {
         persistedRevision.value !== revision ||
         issues.value.some((issue) => issue.severity === "error")
       ) {
-        throw new Error("The saved workflow is no longer ready to ship. Review the latest issues.");
+        throw new Error(t("release-flow.saved-workflow-not-ready"));
       }
-      if (!flow.value) throw new Error("The workflow is no longer available.");
+      if (!flow.value) throw new Error(t("release-flow.workflow-unavailable"));
       let runId = "";
       // Captured now: the editor is left for the run page, and the settings may change later.
       const workflowName = flow.value.name;
@@ -2183,7 +2233,7 @@ const runShip = async () => {
         readEnvironment: async () => {
           if (uiEnvironment !== "desktop") return {};
           if (!window.pipelab?.readWorkflowEnvironment)
-            throw new Error("Desktop cannot read workflow environment bindings. Restart Pipelab.");
+            throw new Error(t("release-flow.desktop-env-error"));
           return window.pipelab.readWorkflowEnvironment(flowId.value);
         },
         execute: (request) =>
@@ -2236,11 +2286,12 @@ const loadWorkflow = async () => {
       workflowDoc.ensure(),
     ]);
     if (generation !== workflowLoadGeneration) return;
-    if (!loaded) throw new Error(workflowDoc.loadError.value || "Unable to load this workflow.");
+    if (!loaded)
+      throw new Error(workflowDoc.loadError.value || t("release-flow.unable-load-workflow"));
     if (connectionsStore.status === "error")
-      throw new Error(connectionsStore.error || "Unable to load connections.");
+      throw new Error(connectionsStore.error || t("release-flow.unable-load-connections"));
     if (appStore.providerStatus === "error")
-      throw new Error(appStore.providerError || "Unable to load provider definitions.");
+      throw new Error(appStore.providerError || t("release-flow.unable-load-providers"));
     inspectionIssues.value = [];
     inspectionOptions.value = {};
     inspectionVersion.value = undefined;
@@ -2368,16 +2419,6 @@ watch([flowId, projectId], () => {
   .sk {
     animation: none;
   }
-}
-.readiness-progress {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  color: var(--pl-muted);
-  font-size: 0.78rem;
-}
-.readiness-progress i {
-  margin-right: 5px;
 }
 .planner-error {
   display: flex;
@@ -2601,6 +2642,11 @@ watch([flowId, projectId], () => {
   height: 22px;
   object-fit: contain;
 }
+.dialog-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
 .destination-toggle {
   flex: 0 0 auto;
 }
@@ -2640,6 +2686,9 @@ watch([flowId, projectId], () => {
 }
 .slot-row:hover {
   background: var(--pl-hover);
+}
+.slot-row.disabled:not(.unavailable) > :not(.row-switch) {
+  opacity: 0.6;
 }
 .slot-row.unavailable {
   background: transparent;

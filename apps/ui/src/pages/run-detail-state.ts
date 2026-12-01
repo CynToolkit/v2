@@ -8,6 +8,8 @@ import type {
   FailureFixStep,
 } from "./run-detail-state.types";
 
+export type RunDetailTranslate = (key: string, values?: Record<string, unknown>) => string;
+
 const workflowArtifacts = (
   artifacts: Extract<WorkflowEvent, WorkflowArtifactsArtifacts>["result"]["artifacts"],
 ): NonNullable<BuildHistoryEntry["artifacts"]> =>
@@ -144,9 +146,12 @@ const mergePhases = (
   });
 };
 
-export const workflowCancellationFeedback = (result: WorkflowCancellationFeedbackResult) =>
+export const workflowCancellationFeedback = (
+  result: WorkflowCancellationFeedbackResult,
+  t: RunDetailTranslate,
+) =>
   result.type === "success" && result.result?.result === "ko"
-    ? "This run is no longer active."
+    ? t("run-detail.run-no-longer-active")
     : "";
 
 /** A short path from a failure to the view where it can be fixed. */
@@ -172,19 +177,21 @@ export interface RunFailureDiagnostic {
   fix?: RunFailureFix;
 }
 
-export const runFailureArtifactSummary = (entry: BuildHistoryEntry) => {
+export const runFailureArtifactSummary = (entry: BuildHistoryEntry, t: RunDetailTranslate) => {
   const count = entry.artifacts?.length ?? 0;
   return count === 0
-    ? "No artifacts were recorded for this run."
-    : `${count} artifact${count === 1 ? "" : "s"} available in the Artifacts tab.`;
+    ? t("run-detail.no-artifacts-recorded")
+    : t(count === 1 ? "run-detail.one-artifact-available" : "run-detail.artifacts-available", {
+        count,
+      });
 };
 
-const failureGuidance = (message: string) => {
+const failureGuidance = (message: string, t: RunDetailTranslate) => {
   if (/\bEACCES\b|\bEPERM\b|access is denied/i.test(message)) {
     return {
-      category: "Permission",
-      summary: "A local file or folder could not be accessed.",
-      nextAction: "Check file permissions for the reported path, then rerun this workflow.",
+      category: t("run-detail.category-permission"),
+      summary: t("run-detail.local-access-failure"),
+      nextAction: t("run-detail.check-file-permissions"),
     };
   }
   if (
@@ -193,25 +200,23 @@ const failureGuidance = (message: string) => {
     )
   ) {
     return {
-      category: "Permission",
-      summary: "The destination account does not have permission to complete this action.",
-      nextAction:
-        "Check the account's access and required permissions for this destination, then rerun this workflow.",
+      category: t("run-detail.category-permission"),
+      summary: t("run-detail.destination-permission-failure"),
+      nextAction: t("run-detail.check-destination-permissions"),
     };
   }
   if (/auth|credential|unauthori[sz]ed|\b401\b|login|sign.?in/i.test(message)) {
     return {
-      category: "Authentication",
-      summary: "The account or session was not accepted.",
-      nextAction:
-        "Sign in again or select a different account connection, then rerun this workflow.",
+      category: t("run-detail.category-authentication"),
+      summary: t("run-detail.authentication-failure"),
+      nextAction: t("run-detail.sign-in-again"),
     };
   }
   if (/\bENOSPC\b|no space left|disk full|not enough disk space/i.test(message)) {
     return {
-      category: "Disk space",
-      summary: "There is not enough free space to complete this step.",
-      nextAction: "Free disk space at the reported location, then rerun this workflow.",
+      category: t("run-detail.category-disk-space"),
+      summary: t("run-detail.disk-space-failure"),
+      nextAction: t("run-detail.free-disk-space"),
     };
   }
   if (
@@ -220,10 +225,9 @@ const failureGuidance = (message: string) => {
     )
   ) {
     return {
-      category: "Missing tool or file",
-      summary: "A required command or file could not be found.",
-      nextAction:
-        "Install the required tool or correct its configured path, then rerun this workflow.",
+      category: t("run-detail.category-missing-tool"),
+      summary: t("run-detail.missing-tool-failure"),
+      nextAction: t("run-detail.install-or-correct-tool"),
     };
   }
   if (
@@ -233,17 +237,15 @@ const failureGuidance = (message: string) => {
     /\b5\d{2}\b|service unavailable/i.test(message)
   ) {
     return {
-      category: "Connection",
-      summary: "Pipelab could not reach a required service.",
-      nextAction:
-        "Check the network connection and destination availability, then rerun this workflow.",
+      category: t("run-detail.category-connection"),
+      summary: t("run-detail.connection-failure"),
+      nextAction: t("run-detail.check-connection"),
     };
   }
   return {
-    category: "Step failed",
-    summary: "This step reported an error while the workflow was running.",
-    nextAction:
-      "Review this step's logs and provider details to resolve the error before rerunning.",
+    category: t("run-detail.category-step-failed"),
+    summary: t("run-detail.step-failure"),
+    nextAction: t("run-detail.review-step-logs"),
   };
 };
 
@@ -253,39 +255,48 @@ const DEPLOYMENT_SETTING_PATTERN =
   /\b(?:app ?id|depot|channel|project|branch|game|slug|username|namespace)\b|not configured|is required|missing|invalid .*\bid\b|does not exist|not found/i;
 
 /** Picks where a failure is best fixed from what the step and message reveal. */
-export const failureFix = (message: string, step?: FailureFixStep): RunFailureFix | undefined => {
+export const failureFix = (
+  message: string,
+  step: FailureFixStep | undefined,
+  t: RunDetailTranslate,
+): RunFailureFix | undefined => {
   if (/choose an output/i.test(message)) {
     return step?.destinationId
       ? {
           kind: "deployment",
-          label: "Choose output",
+          label: t("run-detail.choose-output"),
           destinationId: step.destinationId,
           ...(step.slotId ? { slotId: step.slotId } : {}),
         }
-      : { kind: "configuration", label: "Choose output" };
+      : { kind: "configuration", label: t("run-detail.choose-output") };
   }
   if (AUTH_PATTERN.test(message))
     return {
       kind: "connections",
-      label: "Fix connection",
+      label: t("run-detail.fix-connection"),
       ...(step?.destinationId ? { destinationId: step.destinationId } : {}),
     };
   if (step?.destinationId) {
     return DEPLOYMENT_SETTING_PATTERN.test(message)
       ? {
           kind: "deployment",
-          label: step.destinationName ? `Open ${step.destinationName} settings` : "Open settings",
+          label: step.destinationName
+            ? t("run-detail.open-destination-settings", { name: step.destinationName })
+            : t("run-detail.open-settings"),
           destinationId: step.destinationId,
           ...(step.slotId ? { slotId: step.slotId } : {}),
         }
       : undefined;
   }
   if (step && DEPLOYMENT_SETTING_PATTERN.test(message))
-    return { kind: "builds", label: "Review builds" };
+    return { kind: "builds", label: t("run-detail.review-builds") };
   return undefined;
 };
 
-export const buildRunFailureDiagnostics = (entry: BuildHistoryEntry): RunFailureDiagnostic[] => {
+export const buildRunFailureDiagnostics = (
+  entry: BuildHistoryEntry,
+  t: RunDetailTranslate,
+): RunFailureDiagnostic[] => {
   if (entry.status !== "failed" && entry.status !== "completed-with-errors") return [];
 
   const diagnostics: RunFailureDiagnostic[] = [];
@@ -305,11 +316,11 @@ export const buildRunFailureDiagnostics = (entry: BuildHistoryEntry): RunFailure
     const preflight = step.error?.code === "PREFLIGHT_FAILED";
     const guidance = preflight
       ? {
-          category: "Preflight",
+          category: t("run-detail.category-preflight"),
           summary: rawMessage,
-          nextAction: "Nothing was run. Fix this destination's account, then rerun this workflow.",
+          nextAction: t("run-detail.fix-destination-account"),
         }
-      : failureGuidance(rawMessage);
+      : failureGuidance(rawMessage, t);
     const loginCommand = rawMessage.match(/pipelab login\s+\S+/i)?.[0];
     // A message that already tells the user what to run is clearer than generic advice.
     const selfExplanatory = !loginCommand && /`[^`]+`/.test(rawMessage);
@@ -319,7 +330,7 @@ export const buildRunFailureDiagnostics = (entry: BuildHistoryEntry): RunFailure
       category: guidance.category,
       summary: selfExplanatory ? rawMessage : guidance.summary,
       nextAction: loginCommand
-        ? `Run ${loginCommand} and try this step again.`
+        ? t("run-detail.run-command", { command: loginCommand })
         : selfExplanatory
           ? ""
           : guidance.nextAction,
@@ -338,12 +349,16 @@ export const buildRunFailureDiagnostics = (entry: BuildHistoryEntry): RunFailure
         : {}),
       ...(delivery?.slotId || step.slotId ? { slotId: delivery?.slotId || step.slotId } : {}),
       ...((fix) => (fix ? { fix } : {}))(
-        failureFix(rawMessage, {
-          destinationId: step.destinationId ?? delivery?.destinationId,
-          slotId: step.slotId ?? delivery?.slotId,
-          destinationName: step.destinationName ?? delivery?.destinationName,
-          uses: step.uses,
-        }),
+        failureFix(
+          rawMessage,
+          {
+            destinationId: step.destinationId ?? delivery?.destinationId,
+            slotId: step.slotId ?? delivery?.slotId,
+            destinationName: step.destinationName ?? delivery?.destinationName,
+            uses: step.uses,
+          },
+          t,
+        ),
       ),
       ...(preflight ? {} : { rawMessage }),
       ...(step.error?.stack ? { rawStack: step.error.stack } : {}),
@@ -354,16 +369,16 @@ export const buildRunFailureDiagnostics = (entry: BuildHistoryEntry): RunFailure
   // A failed preflight is already shown on the failing destination steps.
   if (entry.error?.code === "PREFLIGHT_FAILED" && failedSteps.length) return diagnostics;
   if (entry.error && !failedSteps.some((step) => step.error?.message === entry.error?.message)) {
-    const guidance = failureGuidance(entry.error.message);
+    const guidance = failureGuidance(entry.error.message, t);
     // A message that already tells the user what to run is clearer than generic advice.
     const selfExplanatory = /`[^`]+`/.test(entry.error.message);
     diagnostics.unshift({
       id: "run-setup",
-      title: "Run setup",
+      title: t("run-detail.run-setup"),
       category: guidance.category,
       summary: selfExplanatory ? entry.error.message : guidance.summary,
       nextAction: selfExplanatory ? "" : guidance.nextAction,
-      ...((fix) => (fix ? { fix } : {}))(failureFix(entry.error.message)),
+      ...((fix) => (fix ? { fix } : {}))(failureFix(entry.error.message, undefined, t)),
       rawMessage: entry.error.message,
       ...(entry.error.stack ? { rawStack: entry.error.stack } : {}),
       ...(entry.error.code ? { errorCode: entry.error.code } : {}),
@@ -547,7 +562,8 @@ export const artifactDisplayName = (
 export const artifactDisplayDescription = (
   artifact: NonNullable<BuildHistoryEntry["artifacts"]>[number],
   steps: ExecutionStep[],
-) => steps.find((step) => step.id === artifact.stepId)?.name || "Generated artifact";
+  t: RunDetailTranslate,
+) => steps.find((step) => step.id === artifact.stepId)?.name || t("run-detail.generated-artifact");
 
 export const deliveryDisplayMetadata = (
   delivery: NonNullable<BuildHistoryEntry["deliveries"]>[number],

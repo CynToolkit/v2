@@ -1,10 +1,12 @@
 <template>
   <div class="release-field" :data-control-id="inputId">
-    <label :for="inputId"
-      >{{ field.label
-      }}<span v-if="field.required" class="required-mark" aria-hidden="true"> *</span
-      ><span v-if="field.required" class="p-hidden-accessible"> (required)</span></label
-    >
+    <label :for="inputId">
+      {{ field.label }}
+      <template v-if="field.required">
+        <span class="required-mark" aria-hidden="true"> *</span>
+        <span class="p-hidden-accessible">{{ t("release-fields.required") }}</span>
+      </template>
+    </label>
     <small v-if="field.description" class="field-help">
       <template v-for="(part, index) in descriptionParts" :key="index">
         <strong v-if="part.kind === 'bold'">{{ part.text }}</strong>
@@ -19,7 +21,7 @@
       class="field-help"
       role="status"
     >
-      Options require a connected Pipelab agent.
+      {{ t("release-fields.agent-options") }}
     </small>
     <template v-if="field.type === 'connection'">
       <div class="connection-field">
@@ -31,12 +33,12 @@
           optionValue="value"
           filter
           showClear
-          :placeholder="`Select ${field.label.toLowerCase()}`"
+          :placeholder="t('release-fields.select', { label: field.label.toLowerCase() })"
           class="field-control"
           @update:model-value="emitConnectionBinding"
         />
         <Button
-          label="Add"
+          :label="t('release-fields.add')"
           icon="pi pi-plus"
           outlined
           severity="secondary"
@@ -47,12 +49,13 @@
           class="connection-binding-suggestion"
           role="status"
         >
-          <span
-            >One matching saved Connection:
-            <strong>{{ connectionBindingSuggestion.label }}</strong></span
-          >
+          <span>
+            <span>{{ t("release-fields.matching-connection") }}</span>
+            {{ " " }}
+            <strong>{{ connectionBindingSuggestion.label }}</strong>
+          </span>
           <Button
-            label="Use this Connection"
+            :label="t('release-fields.use-connection')"
             outlined
             severity="secondary"
             size="small"
@@ -60,15 +63,15 @@
           />
         </div>
         <div
-          v-if="!hideAdvanced && (connectionAliasDraft || editingAlias)"
+          v-if="!hideAdvanced && ((connectionBinding && connectionAliasDraft) || editingAlias)"
           class="connection-alias"
         >
           <template v-if="editingAlias">
-            <label :for="`${inputId}-alias`">Workflow alias</label>
+            <label :for="`${inputId}-alias`">{{ t("release-fields.workflow-alias") }}</label>
             <InputText
               :id="`${inputId}-alias`"
               :model-value="connectionAliasDraft"
-              placeholder="e.g. release-account"
+              :placeholder="t('release-fields.alias-placeholder')"
               autocomplete="off"
               autocapitalize="off"
               spellcheck="false"
@@ -84,21 +87,19 @@
               class="field-issue field-issue-error"
               role="alert"
             >
-              Enter an alias starting with a letter or underscore, using letters, numbers,
-              underscores, or hyphens.
+              {{ t("release-fields.alias-invalid") }}
             </small>
             <small class="field-help">
-              Saved in the workflow. Renaming it updates its references; update any CLI or CI
-              <code>--connection</code> overrides that use it.
+              {{ t("release-fields.alias-help") }}
             </small>
           </template>
           <span v-else class="alias-caption">
             Alias <code>{{ connectionAliasDraft }}</code>
             <button
               type="button"
-              v-tooltip.top="'Edit workflow alias'"
+              v-tooltip.top="t('release-fields.edit-alias')"
               class="alias-edit"
-              :aria-label="`Edit workflow alias for ${field.label}`"
+              :aria-label="t('release-fields.edit-alias-for', { label: field.label })"
               @click="startAliasEdit"
             >
               <i class="pi pi-pencil" aria-hidden="true" />
@@ -113,7 +114,7 @@
         <InputText
           :id="`${inputId}-environment-variable`"
           :model-value="environmentVariableName"
-          :aria-label="`${field.label} environment variable`"
+          :aria-label="t('release-fields.environment-variable', { label: field.label })"
           :aria-invalid="environmentVariableError ? 'true' : undefined"
           :aria-describedby="environmentVariableError ? `${inputId}-environment-error` : undefined"
           :placeholder="suggestedEnvironmentVariableName"
@@ -131,7 +132,12 @@
         :options="options"
         optionLabel="label"
         optionValue="value"
-        :placeholder="`Select ${field.label.toLowerCase()}`"
+        :placeholder="
+          options.length
+            ? t('release-fields.select', { label: field.label.toLowerCase() })
+            : t('release-fields.none-found')
+        "
+        :empty-message="t('release-fields.none-found-hint')"
         class="field-control"
         @update:model-value="emitValue"
       />
@@ -139,7 +145,11 @@
         v-else-if="allowPathEdit && (field.type === 'file' || field.type === 'directory')"
         :id="inputId"
         :model-value="model"
-        :placeholder="field.required ? 'Required; validation needs an agent' : 'Optional path'"
+        :placeholder="
+          field.required
+            ? t('release-fields.required-agent-path')
+            : t('release-fields.optional-path')
+        "
         class="field-control"
         @update:model-value="emitValue"
       />
@@ -157,22 +167,24 @@
         :id="inputId"
         :model-value="model"
         :type="field.type === 'password' ? 'password' : 'text'"
-        :placeholder="field.placeholder ?? (field.required ? 'Required' : undefined)"
+        :placeholder="
+          computedPlaceholder ??
+          field.placeholder ??
+          (field.required ? t('release-fields.required-placeholder') : undefined)
+        "
         class="field-control"
         @update:model-value="emitValue"
       />
       <Button
         v-if="supportsEnvironmentBinding"
-        v-tooltip.top="
-          'Use an environment variable. The value is read from the environment of the client that starts the run.'
-        "
+        v-tooltip.top="t('release-fields.environment-tooltip')"
         class="environment-toggle"
         label="$"
         :outlined="!environmentBindingEnabled"
         :severity="environmentBindingEnabled ? undefined : 'secondary'"
         :aria-pressed="environmentBindingEnabled"
         :aria-controls="`${inputId}-environment-variable`"
-        :aria-label="`Use an environment variable for ${field.label}`"
+        :aria-label="t('release-fields.environment-for', { label: field.label })"
         @click="toggleEnvironmentBinding"
       />
     </div>
@@ -180,7 +192,7 @@
       v-if="textSuggestions.length"
       class="field-suggestions"
       role="group"
-      :aria-label="`Suggestions for ${field.label}`"
+      :aria-label="t('release-fields.suggestions-for', { label: field.label })"
     >
       <button
         v-for="option in textSuggestions"
@@ -208,13 +220,15 @@
       class="field-issue"
       :class="issue.severity === 'error' ? 'field-issue-error' : 'field-issue-warning'"
     >
-      {{ issue.message }}
+      {{ issueText(issue) }}
     </small>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
+import { useValidationIssueText } from "../composables/useValidationIssueText";
 import type {
   ReleaseFieldControlProps,
   ReleaseFieldControlEmits,
@@ -227,14 +241,14 @@ import PathPicker from "./PathPicker.vue";
 const props = defineProps<ReleaseFieldControlProps>();
 const model = defineModel<string>("value", { required: true });
 const emit = defineEmits<ReleaseFieldControlEmits>();
+const { t } = useI18n();
+const issueText = useValidationIssueText();
 const environmentReference = /^\$\{\{\s*env\.([\s\S]*?)\s*\}\}$/;
 const environmentVariableNamePattern = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const workflowConnectionAliasPattern = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 const invalidEnvironmentBindingPrefix = "__pipelab_invalid_binding__:";
 const environmentVariableNameError = (name: string) =>
-  name
-    ? "Use letters, numbers, and underscores only; start with a letter or underscore."
-    : "Enter an environment variable name.";
+  name ? t("release-fields.invalid-env") : t("release-fields.enter-env");
 const parseEnvironmentVariableName = (value: string) => {
   const name = environmentReference.exec(value)?.[1];
   if (name === undefined || !name.startsWith(invalidEnvironmentBindingPrefix)) return name;
@@ -271,7 +285,7 @@ const descriptionParts = computed<DescriptionPart[]>(() =>
   (props.field.description ?? "")
     .split(/(\*\*[^*]+\*\*|`[^`]+`)/)
     .filter(Boolean)
-    .map((text): DescriptionPart => {
+    .map((text: string): DescriptionPart => {
       if (text.startsWith("**") && text.endsWith("**") && text.length > 4)
         return { kind: "bold", text: text.slice(2, -2) };
       if (text.startsWith("`") && text.endsWith("`") && text.length > 2)
@@ -279,6 +293,13 @@ const descriptionParts = computed<DescriptionPart[]>(() =>
       return { kind: "text", text };
     }),
 );
+// An option can carry the value an empty field resolves to (for example the project's saved
+// version): show it as the placeholder instead of a generic hint.
+const computedPlaceholder = computed(() => {
+  const value = props.options.find((option) => typeof option.metadata?.placeholder === "string")
+    ?.metadata?.placeholder;
+  return typeof value === "string" ? value : undefined;
+});
 // Text fields can offer one-click suggestions; the value stays free-form.
 const textSuggestions = computed(() =>
   props.field.type === "text" && !environmentBindingEnabled.value ? props.options : [],

@@ -16,6 +16,7 @@
     "version-packages": "pnpm changeset version && pnpm install --lockfile-only --no-frozen-lockfile --ignore-scripts",
     "supa:types": "supabase gen types typescript --remote=$SUPABASE_PROJECT_ID > packages/shared/src/database.types.ts",
     "pipelab": "node scripts/pipelab-dev.mjs",
+    "seed:mock": "node scripts/seed-mock-project.mjs",
     "docs": "pnpm --filter @pipelab/documentation dev",
     "docs:build": "pnpm --filter @pipelab/documentation build",
     "docs:preview": "pnpm --filter @pipelab/documentation preview",
