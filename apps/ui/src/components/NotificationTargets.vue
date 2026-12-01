@@ -497,6 +497,7 @@ const bind = async (
   }
 };
 
+// Nothing is being edited until a notification is opened; the page must still render then.
 const templateField = computed(() =>
   editing.value
     ? definitionFor(editing.value)?.fields?.find((field) => field.key === "template")

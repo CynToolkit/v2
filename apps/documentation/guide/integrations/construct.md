@@ -84,11 +84,11 @@ service on first use or when the cached session is rejected, then reuses a
 confirmed session for that account. Leave the account alias empty to use the
 selected profile's saved session.
 
-For CLI runs, keep the credentials in a secret manager such as Doppler and pass
-only environment variable names to `--connection`:
+For CLI runs, set the credentials in the process environment and pass
+only environment variable names to `--connection`.
 
 ```sh
-doppler run --project pipelab --config dev_personal -- pipelab workflow run <workflow-id> \
+pipelab workflow run <workflow-id> \
   --connection construct-production.username=env:CONSTRUCT_USERNAME \
   --connection construct-production.password=env:CONSTRUCT_PASSWORD
 ```

@@ -24,6 +24,13 @@ provider account, **Add** opens a new connection form; **Select** opens the
 existing destination field so you can choose a saved account. Unresolved
 defaults remain visible there for you to complete.
 
+A workflow needs at least one enabled destination to ship. If you remove or
+disable every destination, or the only remaining ones are unavailable on this
+computer (such as Pipelab Cloud without a configured Cloud Worker), the
+workflow shows a blocker and **Ship** stays unavailable. `pipelab workflow run`
+refuses the same workflow with the same message, including with `--dry-run`.
+You can still save the workflow and edit its builds.
+
 Provider cards are populated from the providers available in the application.
 Compatibility depends on the artifact type, destination, selected target, and
 host. The [provider catalog](/guide/integrations/) links to the exact inputs,
@@ -73,11 +80,10 @@ this ordinary-property control.
 
 A portable Release Workflow JSON file can run without a saved workflow index or a local Connection registry. Keep the workflow file and its referenced source files available in the runner workspace; relative provider file and directory settings resolve from the workflow file's folder.
 
-Pass provider Connection fields for the current run with repeatable `--connection alias.field=VALUE` options. Use `env:NAME` for secrets from the CLI process environment. Doppler can provide that environment directly:
+Pass provider Connection fields for the current run with repeatable `--connection alias.field=VALUE` options. Use `env:NAME` for secrets from the CLI process environment.
 
 ```sh
-doppler run --project pipelab --config dev_personal -- \
-  pipelab workflow run ./release.json \
+pipelab workflow run ./release.json \
   --connection itch-production.apiKey=env:WORK_ITCH_KEY
 ```
 
@@ -203,8 +209,10 @@ the release details confirmation. Enter the release **Version** and
 **Description** (release notes) there; destinations that need them use these
 values, so there is nothing to retype per destination: Poki uploads them as its
 version name and notes, Steam uses the description as the build description,
-and Itch.io passes the version to Butler as `--userversion`. When the
-description is empty, Poki and Steam use the version instead. Dashboard shipping opens the same
+and Itch.io passes the version to Butler as `--userversion`. The desktop
+app remembers the last version you entered. Steam's build description contains the
+version followed by the notes; when the description is empty, Poki uses the version
+as its notes. From the CLI, pass `--release-version` and `--release-notes`; when run in a terminal without them (and not with `--dry-run`), the CLI asks for both. Dashboard shipping opens the same
 preflight as editor shipping while keeping the dashboard in view. Pipelab only
 starts the run after you confirm the release details and the planner reports a
 valid plan. If a workflow needs attention, the dashboard offers its blockers
@@ -230,6 +238,7 @@ The **Settings** tab of a workflow holds options that apply to every run of that
   - **Stop on first failure** is off by default.
   - **Check destinations before running** is on by default. Turn it off to run without the account checks; the run records that they were skipped.
   - **Keep artifacts of failed runs** is on by default. Turn it off to discard what a failed run's completed steps produced.
+  - **Prefill the release version from the project source** is on by default. When the source declares a version (Godot `config/version`, the Construct project Version property), the release details and the CLI prompt start with it; otherwise they use the last version you entered. Turn it off to skip the source.
 - **Retention:** rules for this workflow's finished runs. A rule you leave unticked is not applied, and with no rule ticked nothing is deleted. The policy is applied when a run of the workflow finishes, once in the background each time Pipelab starts (so age rules also move for workflows you do not run), and when you press **Apply now** in the preview. Editing the rules deletes nothing by itself.
   - **Run history:** keep only the last N runs, and/or delete runs older than N days. A pruned run is removed together with its artifacts.
   - **Artifact files:** keep the files of only the last N runs, and/or delete files older than N days. The run stays in history without its files, so you can keep a long history and a short artifact window.

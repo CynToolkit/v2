@@ -45,6 +45,13 @@ let stopping = false;
 let restartTimes: number[] = [];
 let restartListener: ((port: number) => void) | undefined;
 
+let failureListener: ((message: string) => void) | undefined;
+
+/** Called when the server cannot be kept running, so Desktop can report it and offer an update. */
+export const onServerFailed = (listener: (message: string) => void) => {
+  failureListener = listener;
+};
+
 /** Called after the server crashed and was restarted, so the window can reconnect. */
 export const onServerRestarted = (listener: (port: number) => void) => {
   restartListener = listener;
@@ -107,6 +114,8 @@ const spawnServer = (preferredPort: number): Promise<SpawnServerResult> => {
     userDataPath,
     "--cli-dir",
     getCliDirectory(),
+    // The server only accepts the default Vite origin; a configured dev UI port must be allowed.
+    ...(is.dev ? ["--allowed-origin", `http://127.0.0.1:${getUiDevelopmentPort()}`] : []),
   ];
 
   // The server is the CLI package bundled into server-entry.js. It runs in its own process
@@ -121,6 +130,11 @@ const spawnServer = (preferredPort: number): Promise<SpawnServerResult> => {
       ELECTRON_RUN_AS_NODE: "1",
       PIPELAB_AUTH_TOKEN: authToken,
       NODE_ENV: is.dev ? "development" : "production",
+      // The server cannot ask Electron whether this is a packaged build or which version it is.
+      PIPELAB_CRASH_REPORTING: app.isPackaged && process.env.TEST !== "true" ? "1" : "0",
+      PIPELAB_APP_VERSION: app.getVersion(),
+      // The key is inlined into the main bundle at build time; the server bundle has no copy.
+      PIPELAB_POSTHOG_API_KEY: process.env.POSTHOG_API_KEY || "",
     },
   });
   child.stdout?.on("data", (chunk: Buffer) => process.stdout.write(chunk));
@@ -188,13 +202,16 @@ const recoverServer = async (previousPort: number) => {
   const now = Date.now();
   restartTimes = [...restartTimes.filter((time) => now - time < RESTART_WINDOW_MS), now];
   if (restartTimes.length > MAX_RESTARTS) {
-    dialog.showErrorBox(
-      "Server Error",
-      "The Pipelab background server keeps crashing, so Pipelab will close.\n\n" +
-        "Restart the application. If this happens again, start Pipelab from a terminal and " +
-        "report the '[Server]' error lines it prints.",
-    );
-    app.quit();
+    const message =
+      "The Pipelab background server keeps crashing, so Pipelab cannot continue.\n\n" +
+      "Restart the application, or update it: a newer version may fix this. If it happens " +
+      "again, start Pipelab from a terminal and report the '[Server]' error lines it prints.";
+    if (failureListener) {
+      failureListener(message);
+    } else {
+      dialog.showErrorBox("Server Error", message);
+      app.quit();
+    }
     return;
   }
   // Prefer the previous port so the open window keeps its address; fall back to a free one.

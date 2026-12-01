@@ -16,7 +16,7 @@ const secrets = Object.fromEntries(names.map((name) => [name, process.env[name]]
 const missing = names.filter((name) => !secrets[name]);
 
 if (missing.length) {
-  console.error(`Missing Doppler secrets: ${missing.join(", ")}`);
+  console.error(`Missing Worker secrets: ${missing.join(", ")}`);
   process.exit(1);
 }
 

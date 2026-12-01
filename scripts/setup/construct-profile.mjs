@@ -21,7 +21,7 @@ const fail = (message) => {
 const username = process.env.CONSTRUCT_USERNAME || process.env.CONSTRUCT_CI_USERNAME;
 const password = process.env.CONSTRUCT_PASSWORD || process.env.CONSTRUCT_CI_PASSWORD;
 if (!username || !password) {
-  fail("set CONSTRUCT_USERNAME and CONSTRUCT_PASSWORD (e.g. run through `doppler run --`).");
+  fail("set CONSTRUCT_USERNAME and CONSTRUCT_PASSWORD in the environment or root .env.");
 }
 
 const userDataDir =

@@ -28,7 +28,7 @@ To run the standalone UI and CLI backend, use:
 mise run dev
 ```
 
-Cloud configuration is optional: unless the variables above are set in your environment or root `.env`, authentication, billing, telemetry, and cloud artifact requests are unavailable. Maintainers can inject the real cloud configuration by wrapping any task, for example `doppler run -- mise run dev` or `doppler run -- mise run desktop`.
+Private environment tooling can supply the same variables by launching the task with them already set. For direct website development, put the local Supabase URL and publishable key in `apps/website/.env` or provide them in the process environment.
 
 Billing is available in every Editor build. To validate billing locally, use
 the mocked function tests in `supabase/README.md` and the browser journeys in
@@ -51,10 +51,12 @@ flow; do not expose service-role or billing secrets in UI environment values.
 
 The checked-in local Supabase config enables email confirmation, sets the Auth
 site URL to `http://127.0.0.1:5185`, and allows the exact Editor callback
-`http://127.0.0.1:5185/auth/callback`. Local SMTP is captured by Mailpit at
-`http://127.0.0.1:54324`; it does not send real email. Start the local stack
-with `supabase start`, then run the hosted Editor on port `5185` with only the
-local API URL and public anon key. Use the full confirmation and recovery
+`http://127.0.0.1:5185/auth/callback`. Mailpit captures local email. Run
+`mise run supabase:setup` to start the Supabase CLI v3 managed Docker stack.
+Each worktree gets its own endpoints. Find the Project and Mailpit URLs with
+`supabase status`, then run the hosted Editor on port `5185` with the Project
+URL and publishable key. Run `mise run supabase:stop` to stop the stack and
+keep its data. Use the full confirmation and recovery
 journey documented in the repository file `apps/ui/tests/browser/README.md`.
 Do not print or evaluate all of `supabase status` output: it also includes
 local service credentials. Never use production values for this journey.
@@ -91,23 +93,27 @@ Linux's full test suite covers credential-free local release, run-history,
 artifact IPC, and Construct profile validation. Focused platform jobs run the
 same release coverage on Windows and macOS without duplicating Linux tests.
 Regular CI does not launch Electron; the minimal startup
-smoke remains manual-only. Authenticated Construct-to-Electron acceptance is
-an explicit workflow dispatch with `Run authenticated local Ship` enabled.
-The dispatch runs after the complete CI gate passes; pushes
-and pull requests do not access Construct secrets. It requires the
+smoke remains manual-only. Authenticated Construct-to-Electron acceptance runs
+on every push to `main`, and on a workflow dispatch with
+`Run authenticated local Ship` enabled. It runs after the complete CI gate
+passes; pull requests and pushes to `develop` do not access Construct secrets.
+It requires the
 `CONSTRUCT_CI_USERNAME` and `CONSTRUCT_CI_PASSWORD` GitHub Actions secrets for
 a dedicated test account. CI creates a temporary Chromium profile through
-Construct's account and editor flow. It drives the Desktop Ship wizard with
-the checked-in sample `.c3p`, verifies the real Construct export and generated
-Electron app, then ships again across Desktop cold starts and checks reopened
-run history and artifacts. The profile is removed with the hosted runner.
-Never copy a developer's browser profile into CI. The dispatch fails clearly
+Construct's account and editor flow. The smoke scenario on `main` ships the
+checked-in sample `.c3p` through the CLI on Linux, Windows and macOS: it
+verifies the real Construct export and the generated Electron app delivered to
+a local folder, then ships again and checks that the first run's history and
+artifacts are preserved. Manual dispatches additionally drive the Desktop Ship
+wizard and cold-start Desktop to check reopened run history. The profile is
+removed with the hosted runner.
+Never copy a developer's browser profile into CI. The job fails clearly
 if either secret is missing, so the live acceptance cannot silently pass
-without running. Regular push and pull request tests remain credential-free.
+without running. Pull request and `develop` tests remain credential-free.
 
 To seed the dedicated Construct profile locally, run `mise run setup-providers`
 (or `mise run setup:construct` alone). It installs Playwright's Chromium if needed, signs in with `CONSTRUCT_USERNAME` and `CONSTRUCT_PASSWORD`
-(from the environment; maintainers can run `doppler run -- mise run setup:construct`), and
+(from the environment or root `.env`), and
 prints `CONSTRUCT_PROFILE_PATH`, the `.../PipelabConstruct/Default` profile to
 select on the workflow's Construct source. It signs in again on every run. `mise run setup:poki`
 saves a Poki login without a browser on the machine: it prints Poki's sign-in

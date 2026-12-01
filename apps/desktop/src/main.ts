@@ -7,6 +7,7 @@ import {
   getTrustedUiOrigins,
   getUiUrl,
   loadServerUi,
+  onServerFailed,
   onServerRestarted,
   startServer,
   stopServer,
@@ -17,7 +18,7 @@ import { registerIpcHandlers } from "./main/ipc-handlers";
 import { isExternalHttpUrl, isTrustedRendererUrl } from "./main/trusted-origin";
 import { installUpdateAfterServerStops } from "./main/update-shutdown";
 import { createUpdater, resolveAvailableUpdate } from "./main/updater";
-import type { UpdateChannel } from "@pipelab/shared";
+import type { UpdateChannel, UpdateState } from "@pipelab/shared";
 import {
   buildCoreReleaseRegistry,
   fetchLatestDesktopRelease,
@@ -28,6 +29,7 @@ import {
   ReleasePersistence,
 } from "@pipelab/core-node/desktop";
 import { PostHog } from "posthog-node";
+import { createCrashReporter } from "./main/crash-reporter";
 import { parseArgs } from "node:util";
 import { readWorkflowEnvironmentForWorkflow } from "./main/workflow-environment";
 
@@ -55,20 +57,21 @@ if (isProduction) {
   });
 }
 
+const crashReporter = createCrashReporter({
+  client: posthog,
+  distinctId: "desktop-main-process",
+  version: app.getVersion(),
+});
+
+// The main process keeps running after an uncaught exception; only report it, and wait
+// briefly so the event is actually sent.
 process.on("uncaughtException", (error) => {
   console.error("Uncaught Exception in Main Process:", error);
-  if (posthog) {
-    posthog.capture({
-      distinctId: "desktop-main-process",
-      event: "uncaught_exception",
-      properties: {
-        message: error.message,
-        stack: error.stack,
-        platform: process.platform,
-        version: app.getVersion(),
-      },
-    });
-  }
+  void crashReporter.report("uncaught_exception", error);
+});
+process.on("unhandledRejection", (reason) => {
+  console.error("Unhandled Rejection in Main Process:", reason);
+  void crashReporter.report("unhandled_rejection", reason);
 });
 
 const getEnv = () => {
@@ -249,7 +252,8 @@ function createWindow(): void {
     },
   });
 
-  if (is.dev) {
+  // Integration tests drive the window over CDP; an open DevTools window hides it from Playwright.
+  if (is.dev && !isDesktopIntegrationTest) {
     mainWindow.webContents.openDevTools();
   }
 
@@ -334,12 +338,23 @@ function createWindow(): void {
                 Array.from(document.querySelectorAll("a[href]")).find(
                   (link) => link.getAttribute("href") === path,
                 );
+              // The dashboard shows workflow cards only before any run exists; afterwards it links
+              // to recent runs. Either lands inside the workflow layout, whose tabs link to Runs.
               const workflowLink = await waitFor(
-                () => findLink(workflowPath),
+                () =>
+                  findLink(workflowPath) ||
+                  Array.from(document.querySelectorAll("a[href]")).find((link) =>
+                    link.getAttribute("href")?.startsWith(workflowPath + "/"),
+                  ),
                 "workflow link",
               );
               workflowLink.click();
-              await waitFor(() => window.location.pathname === workflowPath, "workflow page");
+              await waitFor(
+                () =>
+                  window.location.pathname === workflowPath ||
+                  window.location.pathname.startsWith(workflowPath + "/"),
+                "workflow page",
+              );
               const runsLink = await waitFor(() => findLink(runListPath), "workflow runs link");
               runsLink.click();
               await waitFor(() => window.location.pathname === runListPath, "workflow runs page");
@@ -361,7 +376,8 @@ function createWindow(): void {
               if (!expectedRow) throw new Error("The expected run is missing from Desktop history");
               const selectedShortId = expectedRow.querySelector(".run-id")?.textContent?.trim().replace(/^#/, "");
               if (!selectedShortId) throw new Error("The expected run has no visible run ID");
-              expectedRow.click();
+              // The row's click handler lives on its inner button.
+              (expectedRow.querySelector("button.run-row") || expectedRow).click();
               await waitFor(() => {
                 if (hasExpectedRunPath) return window.location.pathname === runPath;
                 const selectedPath = window.location.pathname.split("/");
@@ -369,22 +385,23 @@ function createWindow(): void {
                   selectedPath.slice(0, 5).join("/") === runListPath &&
                   selectedPath[5].startsWith(selectedShortId);
               }, "selected run");
-              const summary = await waitFor(
-                () => document.querySelector(".run-page .run-summary"),
+              await waitFor(
+                () => document.querySelector(".run-page .run-header .title-line"),
                 "run details",
               );
-              const status = document.querySelector(".run-page header .status-mark")?.getAttribute("aria-label");
+              // The run status is the header Tag; its label is the status with dashes as spaces.
+              const status = document
+                .querySelector(".run-page .run-header .title-line .p-tag-label")
+                ?.textContent?.trim();
               if (status !== "completed") {
                 throw new Error("Unexpected run status: " + (status || "missing"));
               }
-              const artifactCountText = Array.from(summary.querySelectorAll("span"))
-                .map((span) => span.textContent || "")
-                .find((value) => /\\d+\\s+artifacts/.test(value));
-              const artifactCount = Number(artifactCountText?.match(/(\\d+)\\s+artifacts/)?.[1] || 0);
-              if (artifactCount < 1) throw new Error("The completed Desktop run has no artifacts");
               const artifactsTab = Array.from(document.querySelectorAll(".detail-tabs button"))
                 .find((button) => button.textContent?.includes("Artifacts"));
               if (!artifactsTab) throw new Error("The Desktop Artifacts tab is missing");
+              // The Artifacts tab shows the run's artifact count in its trailing span.
+              const artifactCount = Number(artifactsTab.querySelector("span")?.textContent?.trim() || 0);
+              if (artifactCount < 1) throw new Error("The completed Desktop run has no artifacts");
               artifactsTab.click();
               const artifactRows = await waitFor(
                 () => {
@@ -481,8 +498,12 @@ async function findUpdateForChannel(channel: unknown) {
   return release && update ? { version: update.version, downloadUrl: release.html_url } : null;
 }
 
+let updater: ReturnType<typeof createUpdater> | undefined;
+/** Set while the app is broken: update results go to a dialog because there is no UI. */
+let failureUpdateReport: ((state: UpdateState) => void) | undefined;
+
 function startUpdater(): void {
-  if (!app.isPackaged) return;
+  if (!app.isPackaged || updater) return;
 
   const currentVersion = app.getVersion();
   // Linux can only update itself when running as an AppImage.
@@ -490,7 +511,7 @@ function startUpdater(): void {
   autoUpdater.autoInstallOnAppQuit = false;
   autoUpdater.allowDowngrade = false;
 
-  const updater = createUpdater({
+  updater = createUpdater({
     currentVersion,
     platform: process.platform,
     native: canSelfUpdate ? autoUpdater : undefined,
@@ -503,11 +524,15 @@ function startUpdater(): void {
         throwOnError: true,
       }),
     feedUrl: (release) => getDesktopReleaseFeedUrl(release, process.env.APP_UPDATE_URL),
-    send: (state) =>
-      mainWindow?.webContents.send("update:set-status", {
-        data: state,
-        requestId: "shell-update",
-      }),
+    send: (state) => {
+      if (failureUpdateReport) failureUpdateReport(state);
+      else {
+        mainWindow?.webContents.send("update:set-status", {
+          data: state,
+          requestId: "shell-update",
+        });
+      }
+    },
     onDownloaded: (update) => {
       void dialog
         .showMessageBox({
@@ -526,8 +551,59 @@ function startUpdater(): void {
   });
 
   // Never delay startup: check shortly after launch, then every few hours.
-  setTimeout(() => void updater.check(), 10_000);
-  setInterval(() => void updater.check(), 6 * 60 * 60 * 1000).unref();
+  setTimeout(() => void updater?.check(), 10_000);
+  setInterval(() => void updater?.check(), 6 * 60 * 60 * 1000).unref();
+}
+
+/**
+ * Pipelab cannot run (the server will not start or keeps crashing). Report why and, since a
+ * newer version may be the fix, let the user update from here instead of just closing.
+ */
+async function reportFatalError(title: string, message: string): Promise<void> {
+  console.error(`[Main] ${title}: ${message}`);
+  const canUpdate = Boolean(updater);
+  const buttons = canUpdate ? ["Check for updates", "Quit"] : ["Quit"];
+  const { response } = await dialog.showMessageBox({
+    type: "error",
+    title,
+    message,
+    buttons,
+    defaultId: 0,
+    cancelId: buttons.length - 1,
+  });
+  if (!updater || response !== 0) {
+    app.quit();
+    return;
+  }
+
+  // The update dialog ("Restart") is shown by the updater once a download completes.
+  failureUpdateReport = (state) => {
+    if (
+      state.status === "update-downloaded" ||
+      state.status === "update-downloading" ||
+      state.status === "checking-for-update"
+    ) {
+      return;
+    }
+    failureUpdateReport = undefined;
+    if (state.status === "update-available" && state.downloadUrl) {
+      void shell.openExternal(state.downloadUrl);
+      app.quit();
+      return;
+    }
+    void dialog
+      .showMessageBox({
+        type: "info",
+        title,
+        message:
+          state.status === "update-not-available"
+            ? "Pipelab is already up to date."
+            : "Pipelab could not check for updates. Check your internet connection.",
+        detail: "Restart Pipelab. If it keeps failing, report the '[Server]' lines it prints.",
+      })
+      .then(() => app.quit());
+  };
+  await updater.check();
 }
 
 app.whenReady().then(async () => {
@@ -579,6 +655,9 @@ app.whenReady().then(async () => {
     (kind) => (kind === "cache" ? workflowContext.getCachePath() : workflowContext.getTempPath()),
   );
   createWindow();
+  // Updates must work even when the server cannot start, so this does not wait for it.
+  startUpdater();
+  onServerFailed((message) => reportFatalError("Server Error", message));
 
   // Start the background server (this might include downloading the CLI on first run)
   try {
@@ -601,18 +680,15 @@ app.whenReady().then(async () => {
     });
   } catch (error) {
     console.error("Failed to start standalone server:", error);
-    dialog.showErrorBox(
+    await reportFatalError(
       "Startup Error",
       "Pipelab could not start its background server, which it needs to run.\n\n" +
         `Cause: ${error instanceof Error ? error.message : String(error)}\n\n` +
-        "Restart Pipelab. If it keeps failing, start it from a terminal and report the " +
-        "'[Server]' lines it prints.",
+        "Restart Pipelab, or update it: a newer version may fix this. If it keeps failing, " +
+        "start it from a terminal and report the '[Server]' lines it prints.",
     );
-    app.quit();
     return;
   }
-
-  startUpdater();
 
   app.on("browser-window-created", (_, window) => {
     optimizer.watchWindowShortcuts(window);
@@ -635,6 +711,7 @@ app.on("before-quit", (event) => {
   if (installingUpdate) return;
   event.preventDefault();
   void stopServerOnce()
+    .then(() => crashReporter.shutdown())
     .then(() => app.exit(0))
     .catch(handleShutdownFailure);
 });

@@ -1,6 +1,8 @@
 import { isRecord } from "@pipelab/shared";
 import { parseArgs } from "node:util";
 import { startServer } from "@pipelab/cli/serve";
+import { PostHog } from "posthog-node";
+import { createCrashReporter } from "./main/crash-reporter";
 import { cancelAllWorkflowRuns, webSocketServer } from "@pipelab/core-node";
 
 /**
@@ -14,8 +16,10 @@ const { values } = parseArgs({
     port: { type: "string" },
     "user-data": { type: "string" },
     "cli-dir": { type: "string" },
+    "allowed-origin": { type: "string" },
   },
 });
+const allowedOrigin = values["allowed-origin"];
 const port = values.port;
 const userData = values["user-data"];
 const cliDirname = values["cli-dir"];
@@ -31,6 +35,18 @@ if (!authToken) {
   console.error("[Server] Missing PIPELAB_AUTH_TOKEN.");
   process.exit(2);
 }
+
+// Crash reporting is only on in packaged production builds (decided by Desktop), which also
+// passes the PostHog key that was inlined into its own bundle.
+const posthogApiKey = process.env.PIPELAB_POSTHOG_API_KEY;
+const crashReporter = createCrashReporter({
+  client:
+    process.env.PIPELAB_CRASH_REPORTING === "1" && posthogApiKey
+      ? new PostHog(posthogApiKey, { host: "https://eu.i.posthog.com" })
+      : undefined,
+  distinctId: "desktop-server-process",
+  version: process.env.PIPELAB_APP_VERSION || "unknown",
+});
 
 let stopping = false;
 const shutdown = async (exitCode: number) => {
@@ -50,10 +66,11 @@ const shutdown = async (exitCode: number) => {
 // serving, since the server itself is healthy.
 process.on("uncaughtException", (error) => {
   console.error("[Server] Uncaught exception:", error);
-  void shutdown(1);
+  void crashReporter.report("uncaught_exception", error).finally(() => void shutdown(1));
 });
 process.on("unhandledRejection", (reason) => {
   console.error("[Server] Unhandled background error (the server keeps running):", reason);
+  void crashReporter.report("unhandled_rejection", reason);
 });
 
 process.on("message", (message) => {
@@ -63,7 +80,15 @@ process.on("message", (message) => {
 process.on("disconnect", () => void shutdown(0));
 
 // The Desktop server is only ever reachable from this machine.
-startServer({ port, host: "127.0.0.1", userData, cliDirname, authToken, desktopHosted: true })
+startServer({
+  port,
+  host: "127.0.0.1",
+  userData,
+  cliDirname,
+  authToken,
+  desktopHosted: true,
+  ...(allowedOrigin ? { allowedOrigin } : {}),
+})
   .then(({ port }) => process.send?.({ type: "ready", port }))
   .catch((error: unknown) => {
     console.error("[Server] Failed to start:", error);
