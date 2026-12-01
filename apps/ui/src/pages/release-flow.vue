@@ -273,8 +273,7 @@
               >
                 <ToggleSwitch
                   class="row-switch"
-                  :model-value="destination.enabled && slot.enabled"
-                  :disabled="!destination.enabled"
+                  :model-value="slot.enabled"
                   v-tooltip.top="
                     slot.enabled
                       ? t('release-flow.skip-deployment')
@@ -307,7 +306,7 @@
                   :label="
                     slotUnavailableReason(slot)
                       ? slotUnavailableReason(slot)!
-                      : !destination.enabled || !slot.enabled
+                      : !slot.enabled
                         ? t('release-flow.disabled')
                         : slotCardIssues(slot).length
                           ? t('release-flow.needs-attention')
