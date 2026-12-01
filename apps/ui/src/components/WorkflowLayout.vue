@@ -193,7 +193,7 @@ const placeIndicator = async () => {
     visible: true,
   };
 };
-watch([active, () => tabs.value.map((tab) => tab.count).join()], placeIndicator);
+watch([active, () => tabs.value.map((tab) => tab.label).join()], placeIndicator);
 // Warm the other tabs once the page is idle, so a first visit does not wait on a download
 // (or, under the dev server, on a compile).
 const warmTabs = () =>

@@ -10,7 +10,8 @@ import {
   type RunDetailTranslate,
 } from "./run-detail-state";
 
-const translate: RunDetailTranslate = (key, values) => i18n.global.t(key, values);
+const translate: RunDetailTranslate = (key, values) =>
+  (i18n.global.t as (key: string, values?: Record<string, unknown>) => string)(key, values);
 
 type WorkflowEvent = Extract<Events<"workflow:execute">, { type: "workflow-event" }>["data"];
 

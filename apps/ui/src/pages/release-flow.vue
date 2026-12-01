@@ -947,7 +947,8 @@ const props = withDefaults(defineProps<ReleaseFlowProps>(), { dashboardMode: fal
 const emit = defineEmits<ReleaseFlowEmits>();
 const { t, te } = useI18n();
 const issueText = useValidationIssueText();
-const translate: ReleaseTranslate = (key, params) => t(key, params);
+const translate: ReleaseTranslate = (key, params) =>
+  (t as (key: string, params?: Record<string, unknown>) => string)(key, params);
 const api = useAPI();
 const confirm = useConfirm();
 const appStore = useAppStore();

@@ -273,7 +273,7 @@ const tabs = computed(
       },
     ] as const,
 );
-type TabId = (typeof tabs)[number]["id"];
+type TabId = (typeof tabs.value)[number]["id"];
 const activeTab = ref<TabId>("general");
 const onTabKeydown = (event: KeyboardEvent) => {
   const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
