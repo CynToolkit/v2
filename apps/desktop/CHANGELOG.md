@@ -1,5 +1,17 @@
 # @pipelab/app
 
+## 2.0.0-beta.48
+
+### Patch Changes
+
+- [#105](https://github.com/CynToolkit/v2/pull/105) [`2d29b37`](https://github.com/CynToolkit/v2/commit/2d29b3771f7a382ee04dc746e567aab50a49b155) Thanks [@Armaldio](https://github.com/Armaldio)! - Add `--release-version` and `--release-notes` to workflow runs, remember the last release version in the editor, and include both version and notes in Steam build descriptions.
+
+- [#105](https://github.com/CynToolkit/v2/pull/105) [`2d29b37`](https://github.com/CynToolkit/v2/commit/2d29b3771f7a382ee04dc746e567aab50a49b155) Thanks [@Armaldio](https://github.com/Armaldio)! - Add a per-workflow setting to prefill the release version from the project source (Godot, Construct), and prompt for the release version and notes in the CLI when they are not provided.
+
+- [#114](https://github.com/CynToolkit/v2/pull/114) [`a64c257`](https://github.com/CynToolkit/v2/commit/a64c257d1bb443f0e887b5bb93b7b60c29033df2) Thanks [@Armaldio](https://github.com/Armaldio)! - Report crashes in the background server process to PostHog (packaged builds only), and send crash events before the app exits. Home directory paths are redacted from reported messages and stacks.
+
+- [#115](https://github.com/CynToolkit/v2/pull/115) [`9fe86c3`](https://github.com/CynToolkit/v2/commit/9fe86c3cc3bf1eb4d734c97fc4157e269b07a3ac) Thanks [@Armaldio](https://github.com/Armaldio)! - A workflow without an enabled destination can no longer be shipped. It previously ran and reported success without delivering anything. The editor now shows a blocker that leads to Configuration, and `pipelab workflow run`, including with `--dry-run`, refuses the workflow with the same message.
+
 ## 2.0.0-beta.47
 
 ### Patch Changes
