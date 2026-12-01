@@ -10,8 +10,8 @@ import type {
 } from "./dashboard-overview.types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-export const STATS_PERIOD_DAYS = 14;
-export const RECENT_RUNS_PER_WORKFLOW = 8;
+const STATS_PERIOD_DAYS = 14;
+const RECENT_RUNS_PER_WORKFLOW = 8;
 
 const newestFirst = (a: BuildHistoryEntry, b: BuildHistoryEntry) => b.startTime - a.startTime;
 
@@ -28,7 +28,7 @@ const groupByWorkflow = (runs: readonly BuildHistoryEntry[]) => {
 };
 
 /** Destination ids look like "@pipelab/plugin-steam/destination" or ".../destination/zip"; show "Steam" / "Zip". */
-export const destinationLabel = (delivery: { destinationName?: string; destinationId: string }) => {
+const destinationLabel = (delivery: { destinationName?: string; destinationId: string }) => {
   const raw = delivery.destinationName || delivery.destinationId;
   if (!raw.startsWith("@")) return raw;
   const parts = raw.split("/").filter(Boolean);

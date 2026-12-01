@@ -1332,7 +1332,8 @@
     "notifications-required": "{label} ist erforderlich.",
     "connection-unresolved-not-chosen": "Wähle eine Verbindung, um fortzufahren.",
     "godot-presets-none": "Keine Export-Presets gefunden. Öffne in Godot Projekt > Exportieren, füge ein Preset hinzu und lade neu.",
-    "godot-project-missing": "Kein Godot-Projekt unter {path} gefunden (project.godot fehlt)."
+    "godot-project-missing": "Kein Godot-Projekt unter {path} gefunden (project.godot fehlt).",
+    "release-destination-none": "Füge ein aktiviertes Ziel hinzu, bevor du diesen Workflow veröffentlichst."
   },
   "availability": {
     "host-platform": "{platform}-Builds benötigen einen {platform}-Host; dieser ist {host}.",

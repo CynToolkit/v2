@@ -103,13 +103,16 @@ describe("core Release filesystem providers", () => {
     const folderDestination = registry.destinations.find(
       (destination) => destination.id === "@pipelab/core/destination/folder",
     )!;
-    const destinationIssue = folderDestination.validate({
-      id: "folder",
-      provider: folderDestination.id,
-      enabled: true,
-      config: {},
-      slots: [{ id: "slot", name: "Production", enabled: true, config: {} }],
-    })[0];
+    const destinationIssue = folderDestination.validate(
+      {
+        id: "folder",
+        provider: folderDestination.id,
+        enabled: true,
+        config: {},
+        slots: [{ id: "slot", name: "Production", enabled: true, config: {} }],
+      },
+      { host: { platform: "linux", architecture: "x64" } },
+    )[0];
 
     expect(folderIssue).toMatchObject({
       code: "folder.source.path.required",

@@ -1332,7 +1332,8 @@
     "notifications-required": "{label} est obligatoire.",
     "connection-unresolved-not-chosen": "Choisis une connexion pour continuer.",
     "godot-presets-none": "Aucun preset d'export trouvé. Dans Godot, ouvre Projet > Exporter, ajoute un preset, puis recharge.",
-    "godot-project-missing": "Aucun projet Godot trouvé à {path} (project.godot est introuvable)."
+    "godot-project-missing": "Aucun projet Godot trouvé à {path} (project.godot est introuvable).",
+    "release-destination-none": "Ajoute une destination activée avant de publier ce workflow."
   },
   "availability": {
     "host-platform": "Les builds {platform} nécessitent un hôte {platform} ; celui-ci est {host}.",

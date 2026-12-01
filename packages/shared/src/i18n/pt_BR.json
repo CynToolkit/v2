@@ -1332,7 +1332,8 @@
     "notifications-required": "{label} é obrigatório.",
     "connection-unresolved-not-chosen": "Escolha uma conexão para continuar.",
     "godot-presets-none": "Nenhuma predefinição de exportação encontrada. No Godot, abra Projeto > Exportar, adicione uma predefinição e recarregue.",
-    "godot-project-missing": "Nenhum projeto Godot encontrado em {path} (project.godot está ausente)."
+    "godot-project-missing": "Nenhum projeto Godot encontrado em {path} (project.godot está ausente).",
+    "release-destination-none": "Adicione um destino ativado antes de publicar este fluxo de trabalho."
   },
   "availability": {
     "host-platform": "Builds de {platform} precisam de um host {platform}; este é {host}.",

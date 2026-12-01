@@ -1332,7 +1332,8 @@
     "notifications-required": "{label} es obligatorio.",
     "connection-unresolved-not-chosen": "Elige una conexión para continuar.",
     "godot-presets-none": "No se encontraron presets de exportación. En Godot, abre Proyecto > Exportar, añade un preset y recarga.",
-    "godot-project-missing": "No se encontró ningún proyecto de Godot en {path} (falta project.godot)."
+    "godot-project-missing": "No se encontró ningún proyecto de Godot en {path} (falta project.godot).",
+    "release-destination-none": "Añade un destino habilitado antes de publicar este flujo de trabajo."
   },
   "availability": {
     "host-platform": "Las compilaciones de {platform} necesitan un host {platform}; este es {host}.",

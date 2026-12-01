@@ -10,7 +10,7 @@ export interface OverviewBrokenWorkflow {
   error: string;
 }
 
-export type AttentionKind = "failed" | "partial" | "broken";
+type AttentionKind = "failed" | "partial" | "broken";
 
 export interface AttentionItem {
   kind: AttentionKind;

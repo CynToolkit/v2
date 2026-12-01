@@ -107,6 +107,7 @@ export const validationCodes = [
   "release.destination.slot.invalid",
   "release.destination.slot.name",
   "release.destination.slot.required",
+  "release.destination.none",
   "release.destination.unknown",
   "release.destinations.invalid",
   "release.field.required",
@@ -138,6 +139,8 @@ type DotToDash<Code extends string> = Code extends `${infer Head}.${infer Tail}`
   : Code;
 type AssertNever<Missing extends never> = Missing;
 
-export type ValidationCodesHaveEnglishMessages = AssertNever<
+// Compile-time assertion only: a code without an English validation key fails the build here.
+// oxlint-disable-next-line no-unused-vars
+type ValidationCodesHaveEnglishMessages = AssertNever<
   Exclude<DotToDash<ValidationCode>, keyof typeof en_US.validation>
 >;
