@@ -56,12 +56,14 @@
     "@pipelab/tsconfig": "workspace:*",
     "@types/archiver": "8.0.0",
     "@types/node": "24.12.2",
+    "@types/pacote": "11.1.8",
     "@types/proper-lockfile": "4.1.4",
     "@types/semver": "^7.8.0",
     "@types/serve-handler": "6.1.4",
     "@types/ws": "8.18.2",
     "@types/yauzl": "3.4.0",
     "memfs": "4.80.1",
+    "pacote": "22.0.1",
     "typescript": "^5.0.0",
     "vitest": "5.1.1"
   }

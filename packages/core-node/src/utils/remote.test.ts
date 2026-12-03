@@ -1,6 +1,7 @@
 import { describe, test, expect, beforeEach, afterEach, vi } from "vitest";
 import { isOnline, fetchPackage } from "./remote";
 import dns from "node:dns/promises";
+import pacote from "pacote";
 import { vol } from "memfs";
 import { PipelabContext } from "../context";
 import fs from "node:fs/promises";
@@ -29,10 +30,11 @@ vi.mock("node:fs/promises", async () => {
   };
 });
 
-const registryRequest = vi.hoisted(() => vi.fn());
-
-vi.mock("npm-registry-fetch", () => ({
-  default: Object.assign(registryRequest, { json: registryRequest }),
+vi.mock("pacote", () => ({
+  default: {
+    packument: vi.fn(),
+    extract: vi.fn(),
+  },
 }));
 
 describe("remote utilities & offline mode", () => {
@@ -82,10 +84,10 @@ describe("remote utilities & offline mode", () => {
     // 2. Call fetchPackage
     const result = await fetchPackage(packageName, "latest", { context });
 
-    // 3. Verify it resolved to local cached version without calling the npm registry
+    // 3. Verify it resolved to local cached version without calling pacote
     expect(result.resolvedVersion).toBe("1.0.0");
     expect(result.packageDir).toBe(cachedVersionDir);
-    expect(registryRequest).not.toHaveBeenCalled();
+    expect(pacote.packument).not.toHaveBeenCalled();
   });
 
   test("rejects Pipelab packages because the released CLI bundles them", async () => {
@@ -94,6 +96,6 @@ describe("remote utilities & offline mode", () => {
     await expect(fetchPackage("@pipelab/plugin-poki", "latest", { context })).rejects.toThrow(
       "must be provided by the CLI bundle",
     );
-    expect(registryRequest).not.toHaveBeenCalled();
+    expect(pacote.packument).not.toHaveBeenCalled();
   });
 });

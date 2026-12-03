@@ -1,8 +1,8 @@
 import { dirname, delimiter, join } from "node:path";
-import { mkdir, mkdtemp, readdir, readFile, rm, rename } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, rename } from "node:fs/promises";
 import { existsSync, readdirSync } from "node:fs";
 import dns from "node:dns/promises";
-import { extractNpmPackage, loadNpmPackument } from "./npm-registry";
+import pacote from "pacote";
 import semver from "semver";
 import { execa } from "execa";
 import type { ProviderHostContext } from "./pipelab";
@@ -34,6 +34,7 @@ function isDependenciesInstalledSync(packageDir: string): boolean {
  * In-memory lock to prevent concurrent operations on the same resource (e.g., downloading Node.js).
  */
 const activeOperations = new Map<string, Promise<FetchedPackage>>();
+const packumentRequests = new Map<string, ReturnType<typeof pacote.packument>>();
 
 async function withLock(key: string, fn: () => Promise<FetchedPackage>): Promise<FetchedPackage> {
   const existing = activeOperations.get(key);
@@ -170,20 +171,26 @@ export async function fetchPackage(
     try {
       // 1. Resolve version/range using npm with session-wide memoization and disk cache
       const cachePath = ctx.getCachePath("pacote");
-      const packument = await loadNpmPackument(packageName, cachePath);
+      let packumentPromise = packumentRequests.get(packageName);
+      if (!packumentPromise) {
+        packumentPromise = pacote.packument(packageName, { cache: cachePath });
+        packumentRequests.set(packageName, packumentPromise);
+      }
+
+      const packument = await packumentPromise;
       const versions = Object.keys(packument.versions);
       const range = resolvedVersionOrRange || "latest";
 
       // Prioritize tags (like 'latest', 'beta', etc.) over semver ranges
       let foundVersion =
-        packument.distTags.get(range) ||
+        packument["dist-tags"]?.[range] ||
         semver.maxSatisfying(versions, range, { includePrerelease });
 
       // If we are in a non-latest releaseTag channel (like "beta" or "dev"),
       // and we are resolving a range, we can prefer the releaseTag version if it exists
       // and satisfies the range (ignoring strict prerelease constraints if includePrerelease is true).
       if (!foundVersion && ctx.releaseTag && ctx.releaseTag !== "latest") {
-        const releaseTagVersion = packument.distTags.get(ctx.releaseTag);
+        const releaseTagVersion = packument["dist-tags"]?.[ctx.releaseTag];
         if (releaseTagVersion && semver.valid(releaseTagVersion)) {
           const rewrittenRangeForCheck = allowPrereleaseInRange(range);
           if (
@@ -215,7 +222,7 @@ export async function fetchPackage(
       // and we are resolving "latest", we prefer the releaseTag version if it exists
       // and is newer than (or equal to) the latest stable version.
       if (range === "latest" && ctx.releaseTag && ctx.releaseTag !== "latest") {
-        const releaseTagVersion = packument.distTags.get(ctx.releaseTag);
+        const releaseTagVersion = packument["dist-tags"]?.[ctx.releaseTag];
         if (releaseTagVersion && semver.valid(releaseTagVersion)) {
           if (
             !foundVersion ||
@@ -235,7 +242,7 @@ export async function fetchPackage(
 
       if (!foundVersion) {
         throw new Error(
-          `Package ${packageName}@${range} not found on npm (available tags: ${Array.from(packument.distTags.keys()).join(", ")})`,
+          `Package ${packageName}@${range} not found on npm (available tags: ${Object.keys(packument["dist-tags"] || {}).join(", ")})`,
         );
       }
       resolvedVersion = foundVersion;
@@ -288,19 +295,18 @@ export async function fetchPackage(
       console.debug(`[Fetcher] ${packageName}@${resolvedVersion}: Downloading to ${packageDir}...`);
       const downloadStart = Date.now();
 
-      await mkdir(baseDir, { recursive: true });
-      const temporaryDirectory = await mkdtemp(join(baseDir, `.tmp-${resolvedVersion}-`));
+      const tempDir = join(
+        baseDir,
+        `.tmp-${resolvedVersion}-${Math.random().toString(36).slice(2)}`,
+      );
+      await mkdir(tempDir, { recursive: true });
       try {
-        const tempDir = await extractNpmPackage(
-          packageName,
-          resolvedVersion,
-          cachePath,
-          temporaryDirectory,
-          options.signal,
-        );
+        await pacote.extract(`${packageName}@${resolvedVersion}`, tempDir, {
+          cache: cachePath,
+        });
 
-        if (!isPackageComplete(tempDir))
-          throw new Error(`The archive for ${packageName}@${resolvedVersion} has no package.json.`);
+        // Resolve entryPoint from package.json inside the temp directory first to ensure everything works
+        await resolveEntryPoint(tempDir, packageName);
 
         // Remove existing incomplete packageDir if any
         if (existsSync(packageDir)) {
@@ -320,8 +326,9 @@ export async function fetchPackage(
         console.debug(
           `[Fetcher] ${packageName}@${resolvedVersion}: Downloaded and extracted in ${Date.now() - downloadStart}ms`,
         );
-      } finally {
-        await rm(temporaryDirectory, { recursive: true, force: true }).catch(() => {});
+      } catch (err) {
+        await rm(tempDir, { recursive: true, force: true }).catch(() => {});
+        throw err;
       }
     }
 

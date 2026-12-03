@@ -3,4 +3,4 @@
 "@pipelab/plugin-core": patch
 ---
 
-Update archive extraction to address security advisories and verify npm downloads before unpacking them.
+Update the archive extraction dependency to address security advisories.
