@@ -1,6 +1,7 @@
 import { PipelabContext, BuildHistoryStorage } from "@pipelab/core-node";
 import { getDefaultUserDataPath } from "../paths";
 import type { BuildHistoryEntry } from "@pipelab/shared";
+import { CliError, writeJson } from "../output";
 import type { HistoryCommandOptions } from "./history.types";
 
 export async function historyCommand(
@@ -14,17 +15,22 @@ export async function historyCommand(
   if (options.get) {
     const entry = await storage.get(options.get, projectId);
     if (entry) {
-      console.log(JSON.stringify(entry, null, 2));
+      if (options.json) writeJson(entry);
+      else console.log(JSON.stringify(entry, null, 2));
     } else {
-      console.error(`Build history entry with ID "${options.get}" not found.`);
-      process.exit(1);
+      throw new CliError(
+        "RUN_NOT_FOUND",
+        `Build history entry with ID "${options.get}" not found.`,
+      );
     }
   } else if (projectId) {
     const entries = await storage.getByProject(projectId);
-    if (entries.length > 0) {
-      const limit = options.limit || 10;
-      const recentEntries = entries.slice(-limit);
-
+    const limit = Number(options.limit ?? 10);
+    if (!Number.isSafeInteger(limit) || limit < 1)
+      throw new CliError("INVALID_ARGUMENTS", "Expected a positive --limit.");
+    const recentEntries = entries.slice(-limit);
+    if (options.json) writeJson(recentEntries);
+    else if (recentEntries.length > 0) {
       const formatted = recentEntries.map((e: BuildHistoryEntry) => ({
         ID: e.id,
         Status: e.status,
@@ -36,9 +42,9 @@ export async function historyCommand(
       console.log(`No workflow history found for project "${projectId}".`);
     }
   } else {
-    console.error(
+    throw new CliError(
+      "INVALID_ARGUMENTS",
       "Please provide a project ID to list its workflow history, or use the --get option with a build ID.",
     );
-    process.exit(1);
   }
 }

@@ -1,5 +1,9 @@
 import {
   PipelabContext,
+  checkWorkflowReadiness,
+  workflowConfigFingerprint,
+  WorkflowPlanError,
+  type ExecuteWorkflowOptions,
   executeWorkflow,
   ReleasePersistence,
   buildCoreReleaseRegistry,
@@ -10,6 +14,8 @@ import {
 } from "@pipelab/core-node";
 import {
   parseReleaseConfig,
+  ReleaseConfigParseError,
+  type BuildHistoryEntry,
   type ReleaseConfig,
   type ReleaseFieldDefinition,
   type SaveLocationWorkflow,
@@ -27,6 +33,8 @@ import { createWorkflowTaskGroups, type WorkflowStepTask } from "./workflow-task
 import { workflowStepTitle } from "./workflow-task-title";
 import { createWorkflowTaskOutputBuffer, workflowTaskOutputLines } from "./workflow-task-output";
 import type { RunWorkflowCommandOptions, RunCompletion, WorkflowLogs } from "./workflows.types";
+import { CliError, writeJson } from "../output";
+import { startWorkflowWorker, type WorkflowWorkerRequest } from "./workflow-worker";
 import type { UserDataOptions } from "./options.types";
 import type { ForcedUserDataOptions } from "./options.types";
 
@@ -131,10 +139,19 @@ export const workflowRunOptions = [
   ),
   new Option("--no-fail-on-error", "Exit zero even when a deployment fails"),
   new Option("-v, --verbose", "Show workflow logs after completion"),
-  new Option("--connection <alias.field=VALUE>", "Override a Connection field for this run")
-    .argParser((value, previous: string[] = []) => [...previous, value])
-    .default([]),
+  new Option("--detach", "Return once the persisted run starts"),
+  ...workflowReleaseOptions(),
 ];
+
+export function workflowReleaseOptions() {
+  return [
+    new Option("--release-version <version>", "Release version"),
+    new Option("--release-notes <notes>", "Release notes"),
+    new Option("--connection <alias.field=VALUE>", "Override a Connection field for this run")
+      .argParser((value, previous: string[] = []) => [...previous, value])
+      .default([]),
+  ];
+}
 
 export const workflowUserDataOption = () =>
   new Option("--user-data <path>", "Custom user-data directory");
@@ -155,7 +172,8 @@ const findEntry = async (context: PipelabContext, id: string) => {
     }
   }
   if (matches.length > 1)
-    throw new Error(
+    throw new CliError(
+      "AMBIGUOUS_WORKFLOW",
       `Workflow name "${id}" is ambiguous: ${matches.map((entry) => entry.id).join(", ")}`,
     );
   return matches[0];
@@ -163,7 +181,7 @@ const findEntry = async (context: PipelabContext, id: string) => {
 
 const loadEntry = async (context: PipelabContext, id: string) => {
   const entry = await findEntry(context, id);
-  if (!entry) throw new Error(`Workflow "${id}" not found`);
+  if (!entry) throw new CliError("WORKFLOW_NOT_FOUND", `Workflow "${id}" not found`);
   return entry;
 };
 
@@ -249,7 +267,7 @@ const loadWorkflowFile = async (path: string): Promise<ReleaseConfig> => {
     contents = await readFile(resolve(path), "utf8");
   } catch (cause) {
     if (cause && typeof cause === "object" && "code" in cause && cause.code === "ENOENT") {
-      throw new Error(`Workflow file '${path}' was not found.`, { cause: cause });
+      throw new CliError("WORKFLOW_NOT_FOUND", `Workflow file '${path}' was not found.`);
     }
     const detail = cause instanceof Error ? cause.message : String(cause);
     throw new Error(`Unable to read workflow file '${path}': ${detail}`, { cause: cause });
@@ -260,7 +278,7 @@ const loadWorkflowFile = async (path: string): Promise<ReleaseConfig> => {
     value = JSON.parse(contents);
   } catch (cause) {
     const detail = cause instanceof Error ? cause.message : String(cause);
-    throw new Error(`Workflow file '${path}' is not valid JSON: ${detail}`, { cause: cause });
+    throw new CliError("INVALID_WORKFLOW", `Workflow file '${path}' is not valid JSON: ${detail}`);
   }
 
   let config: ReleaseConfig;
@@ -268,9 +286,11 @@ const loadWorkflowFile = async (path: string): Promise<ReleaseConfig> => {
     config = parseReleaseConfig(value);
   } catch (cause) {
     const detail = cause instanceof Error ? cause.message : String(cause);
-    throw new Error(`Workflow file '${path}' is not a supported Release Workflow: ${detail}`, {
-      cause: cause,
-    });
+    throw new CliError(
+      "INVALID_WORKFLOW",
+      `Workflow file '${path}' is not a supported Release Workflow: ${detail}`,
+      cause instanceof ReleaseConfigParseError ? cause.issues : undefined,
+    );
   }
 
   resolveWorkflowFilePaths(config, dirname(resolve(path)));
@@ -282,16 +302,28 @@ export async function listWorkflowsCommand(options: UserDataOptions = {}) {
   const context = contextFor(options.userData);
   const entries = await workflowEntries(context);
   const persistence = new ReleasePersistence(context);
-  if (!entries.length) return console.log("No workflows found.");
-  for (const entry of entries) {
-    const flow = (await persistence.loadWithProject(entry.id, entry.project)).config;
-    console.log(`${flow.name || "Unnamed workflow"} (${entry.id})`);
-    console.log(`   Source: ${flow.source?.provider || "None"}`);
-    console.log(
-      `   Destinations: ${flow.destinations?.map((item) => item.provider).join(", ") || "None"}`,
-    );
-    console.log(`   Last modified: ${entry.lastModified || "Unknown"}`);
-  }
+  const workflows = await Promise.all(
+    entries.map(async (entry) => {
+      const { config: flow } = await persistence.loadWithProject(entry.id, entry.project);
+      return {
+        id: entry.id,
+        projectId: entry.project,
+        name: flow.name,
+        source: flow.source?.provider,
+        destinations: flow.destinations?.map((item) => item.provider) ?? [],
+        lastModified: entry.lastModified,
+      };
+    }),
+  );
+  if (options.json) writeJson(workflows);
+  else if (!workflows.length) console.log("No workflows found.");
+  else
+    for (const flow of workflows) {
+      console.log(`${flow.name || "Unnamed workflow"} (${flow.id})`);
+      console.log(`   Source: ${flow.source || "None"}`);
+      console.log(`   Destinations: ${flow.destinations.join(", ") || "None"}`);
+      console.log(`   Last modified: ${flow.lastModified || "Unknown"}`);
+    }
 }
 
 export async function deleteWorkflowCommand(id: string, options: ForcedUserDataOptions) {
@@ -299,7 +331,8 @@ export async function deleteWorkflowCommand(id: string, options: ForcedUserDataO
   const context = contextFor(options.userData);
   const persistence = new ReleasePersistence(context);
   await persistence.delete(id);
-  console.log(`Deleted workflow "${id}".`);
+  if (options.json) writeJson({ id, deleted: true });
+  else console.log(`Deleted workflow "${id}".`);
 }
 
 /** The version the project source declares, when the workflow allows prefilling from it. */
@@ -345,61 +378,334 @@ async function promptReleaseMetadata(
   return result;
 }
 
-export async function runWorkflowCommand(id: string, options: RunWorkflowCommandOptions) {
-  const connectionOverrides = parseWorkflowConnectionOverrides(options.connection || []);
-  const context = contextFor(options.userData);
-  const savedEntry = isWorkflowFileArgument(id) ? undefined : await findEntry(context, id);
-  const useWorkflowFile = isWorkflowFileArgument(id) || (!savedEntry && id.endsWith(".json"));
-  const workflowInput = useWorkflowFile
-    ? { kind: "file" as const, config: await loadWorkflowFile(id) }
-    : { kind: "saved" as const, entry: savedEntry ?? (await loadEntry(context, id)) };
-  const flow =
-    workflowInput.kind === "file"
-      ? workflowInput.config
-      : await loadWorkflow(context, workflowInput.entry);
-  const prepared = prepareReleaseWorkflow(flow);
-  if (!options.dryRun) {
-    const metadata = await promptReleaseMetadata(options, flow);
-    options = { ...options, ...metadata };
+async function selectWorkflow(context: PipelabContext, id: string) {
+  const saved = isWorkflowFileArgument(id) ? undefined : await findEntry(context, id);
+  if (isWorkflowFileArgument(id) || (!saved && id.endsWith(".json"))) {
+    return { file: resolve(id), config: await loadWorkflowFile(id) };
   }
-  if (connectionOverrides.some((override) => override.value.kind === "literal")) {
+  return { config: await loadWorkflow(context, saved ?? (await loadEntry(context, id))) };
+}
+
+function prepare(flow: ReleaseConfig, options: RunWorkflowCommandOptions) {
+  try {
+    return prepareReleaseWorkflow(
+      flow,
+      options.releaseVersion?.trim() || "0.0.0",
+      process.env,
+      options.releaseNotes?.trim() ?? "",
+    );
+  } catch (error) {
+    if (error instanceof WorkflowPlanError)
+      throw new CliError("INVALID_WORKFLOW", error.message, error.issues);
+    throw error;
+  }
+}
+
+function executionOptions(options: RunWorkflowCommandOptions): ExecuteWorkflowOptions {
+  return {
+    release: { version: options.releaseVersion, description: options.releaseNotes },
+    connectionOverrides: parseWorkflowConnectionOverrides(options.connection ?? []),
+    persist: !options.skipPersistence,
+    skipPreflight: options.skipPreflight,
+    replay: options.replay,
+  };
+}
+
+export async function viewWorkflowCommand(
+  id: string,
+  options: RunWorkflowCommandOptions,
+  check: boolean,
+) {
+  const context = contextFor(options.userData);
+  const { config, file } = await selectWorkflow(context, id);
+  const prepared = prepare(config, options);
+  if (check) {
+    const checks = await checkWorkflowReadiness(context, config, executionOptions(options));
+    const status = checks.some(({ result }) => result.status === "failed")
+      ? "failed"
+      : checks.some(({ result }) => result.status === "unverifiable")
+        ? "unverifiable"
+        : "ready";
+    if (options.json) writeJson({ id: config.id, status, checks });
+    else {
+      console.log(`Readiness for ${config.name || config.id}: ${status}`);
+      for (const { destination, result } of checks)
+        console.log(
+          `  ${destination}: ${result.status}${result.status === "failed" ? ` (${result.message})` : result.status === "unverifiable" ? ` (${result.reason})` : ""}`,
+        );
+    }
+    if (status === "failed") process.exitCode = 1;
+    return;
+  }
+  const summary = {
+    id: config.id,
+    file,
+    name: config.name,
+    projectId: config.project,
+    source: config.source.provider,
+    builds: config.builds.map(({ id, engine, targets }) => ({
+      id,
+      engine,
+      targets: targets.map(({ id }) => id),
+    })),
+    destinations: config.destinations.map(({ id, provider, enabled, slots }) => ({
+      id,
+      provider,
+      enabled,
+      slots: slots.map(({ id, enabled }) => ({ id, enabled })),
+    })),
+    requiredEnvironmentVariables: prepared.requiredEnvironmentVariables,
+    connectionRequirements: prepared.connectionRequirements,
+  };
+  if (options.json) writeJson(summary);
+  else {
+    console.log(`${config.name || config.id} (${config.id})`);
+    console.log(`Source: ${summary.source}`);
+    for (const build of summary.builds)
+      console.log(`  Build ${build.id}: ${build.targets.join(", ")}`);
+    for (const destination of summary.destinations)
+      console.log(
+        `  Destination ${destination.id}: ${destination.provider}${destination.enabled ? "" : " (disabled)"}`,
+      );
+    for (const variable of summary.requiredEnvironmentVariables)
+      console.log(`  Environment: ${variable}`);
+    for (const connection of summary.connectionRequirements)
+      console.log(`  Connection: ${connection.alias}`);
+  }
+}
+
+export function printWorkflowSchema() {
+  writeJson({ schemaVersion: 1, providers: buildCoreReleaseRegistry() });
+}
+
+export async function runWorkflowCommand(id: string, options: RunWorkflowCommandOptions) {
+  const selected = await selectWorkflow(contextFor(options.userData), id);
+  return runSelectedWorkflow(selected.config, { ...options, replay: { file: selected.file } }, id);
+}
+
+async function runSelectedWorkflow(
+  flow: ReleaseConfig,
+  options: RunWorkflowCommandOptions,
+  label = flow.id,
+) {
+  if (options.detach && (options.dryRun || options.skipPersistence))
+    throw new CliError("INVALID_ARGUMENTS", "--detach requires an actual, persisted run.");
+  if (!options.dryRun && !options.json && options.prompt !== false && !options.detach) {
+    options = { ...options, ...(await promptReleaseMetadata(options, flow)) };
+  }
+  const prepared = prepare(flow, options);
+  const engineOptions = executionOptions(options);
+  if (engineOptions.connectionOverrides?.some((override) => override.value.kind === "literal"))
     console.warn(
       "Warning: literal --connection values may appear in shell history and process listings. Use env:VARIABLE for secrets.",
     );
-  }
   if (options.dryRun) {
-    console.log(
-      `Dry run for ${id}: ${flow.builds.length} build profile(s), ${flow.destinations.length} destination(s)`,
-    );
-    const preflightDestinations = listPreflightDestinations({
-      workflow: prepared.workflow,
-      config: prepared.config,
+    const checks = listPreflightDestinations({
+      ...prepared,
       providers: builtInProviders,
-      registry: prepared.registry,
     });
-    if (preflightDestinations.length) {
+    const output = {
+      type: "workflow-dry-run",
+      config: prepared.config,
+      plan: prepared.plan,
+      workflow: prepared.workflow,
+    };
+    if (options.output) await saveJsonFile(options.output, output);
+    if (options.json) {
+      // The public plan omits raw configuration values and compiled command inputs.
+      writeJson({
+        id: flow.id,
+        status: "planned",
+        version: options.releaseVersion?.trim() || "0.0.0",
+        steps: prepared.workflow.steps.map(({ id, uses, needs, delivery }) => ({
+          id,
+          uses,
+          needs,
+          ...(delivery ? { destinationId: delivery.destinationId, slotId: delivery.slotId } : {}),
+        })),
+        checks,
+        connectionRequirements: prepared.connectionRequirements,
+        requiredEnvironmentVariables: prepared.requiredEnvironmentVariables,
+      });
+    } else {
       console.log(
-        `A real run checks these destinations first (not checked in a dry run): ${preflightDestinations.join(", ")}`,
+        `Dry run for ${label}: ${flow.builds.length} build profile(s), ${flow.destinations.length} destination(s)`,
       );
-    }
-    if (options.output) {
-      const { writeFile } = await import("node:fs/promises");
-      await writeFile(
-        options.output,
-        JSON.stringify(
-          {
-            type: "workflow-dry-run",
-            config: prepared.config,
-            plan: prepared.plan,
-            workflow: prepared.workflow,
-          },
-          null,
-          2,
-        ),
-      );
+      if (checks.length)
+        console.log(
+          `A real run checks these destinations first (not checked in a dry run): ${checks.join(", ")}`,
+        );
     }
     return;
   }
+  if (options.detach) {
+    const runId = await startWorkflowWorker({ config: flow, options });
+    if (options.json) writeJson({ runId, status: "started" });
+    else console.log(runId);
+    return;
+  }
+  if (options.json || options.replay?.previousRunId)
+    return runWithoutRenderer(flow, options, engineOptions);
+  return runWithRenderer(flow, prepared, options, engineOptions);
+}
+
+async function saveJsonFile(path: string, value: unknown) {
+  const { writeFile } = await import("node:fs/promises");
+  await writeFile(path, JSON.stringify(value, null, 2));
+}
+
+async function executeFromCli(
+  flow: ReleaseConfig,
+  options: RunWorkflowCommandOptions,
+  engineOptions: ExecuteWorkflowOptions,
+  onRunCreated: (id: string) => void | Promise<void>,
+) {
+  const controller = new AbortController();
+  const interrupt = () => controller.abort("Interrupted by user");
+  process.on("SIGINT", interrupt);
+  process.on("SIGTERM", interrupt);
+  try {
+    return await executeWorkflow(contextFor(options.userData), `workflows/${flow.id}.json`, {
+      ...engineOptions,
+      ...(options.replay?.file || options.useProvidedConfig ? { workflowConfig: flow } : {}),
+      signal: controller.signal,
+      onRunCreated,
+    });
+  } finally {
+    process.off("SIGINT", interrupt);
+    process.off("SIGTERM", interrupt);
+  }
+}
+
+async function runWithoutRenderer(
+  flow: ReleaseConfig,
+  options: RunWorkflowCommandOptions,
+  engineOptions: ExecuteWorkflowOptions,
+  acknowledge?: (id: string) => void,
+) {
+  let runId: string | undefined;
+  try {
+    const result = await executeFromCli(flow, options, engineOptions, (id) => {
+      runId = id;
+      if (acknowledge) acknowledge(id);
+      else if (!options.json) console.error(`Run ID: ${id}`);
+    });
+    const output = { runId: result.runId, result: result.safeResult };
+    if (options.output) await saveJsonFile(options.output, output);
+    if (options.json && !acknowledge) writeJson(output);
+    if (options.failOnError !== false && result.result.status === "completed-with-errors") {
+      if (!options.json && !acknowledge) throw new Error("Workflow completed with errors");
+      process.exitCode = 1;
+    }
+  } catch (error) {
+    if (runId && !acknowledge) {
+      throw new CliError("RUN_FAILED", error instanceof Error ? error.message : String(error), {
+        runId,
+      });
+    }
+    throw error;
+  }
+}
+
+export function executeWorkflowWorker(
+  { config, options }: WorkflowWorkerRequest,
+  acknowledge: (id: string) => void,
+) {
+  return runWithoutRenderer(config, options, executionOptions(options), acknowledge);
+}
+
+export async function rerunWorkflow(
+  run: BuildHistoryEntry,
+  options: RunWorkflowCommandOptions & {
+    failed?: boolean;
+    step?: string;
+    confirmDeliveries?: boolean;
+  },
+) {
+  if (run.status === "running")
+    throw new CliError("RUN_ACTIVE", "Wait for the run to finish before retrying it.");
+  const replay = run.metadata?.replay;
+  if (
+    !replay ||
+    typeof replay !== "object" ||
+    !("fingerprint" in replay) ||
+    typeof replay.fingerprint !== "string" ||
+    !run.workflowId
+  )
+    throw new CliError("REPLAY_UNAVAILABLE", "This run has no recorded workflow fingerprint.");
+  if (
+    !options.dryRun &&
+    "needsConnections" in replay &&
+    replay.needsConnections &&
+    !options.connection?.length
+  )
+    throw new CliError(
+      "CONNECTION_REQUIRED",
+      "Supply the original run's connection overrides again.",
+    );
+  if (
+    !options.dryRun &&
+    "needsNotes" in replay &&
+    replay.needsNotes &&
+    options.releaseNotes === undefined
+  )
+    throw new CliError(
+      "RELEASE_NOTES_REQUIRED",
+      "Pass --release-notes to retry a run that used custom notes.",
+    );
+  const file = "file" in replay && typeof replay.file === "string" ? replay.file : undefined;
+  const { config } = await selectWorkflow(contextFor(options.userData), file ?? run.workflowId);
+  if (workflowConfigFingerprint(config) !== replay.fingerprint)
+    throw new CliError("WORKFLOW_CHANGED", "The workflow has changed since the recorded run.");
+  if (options.failed && options.step)
+    throw new CliError("INVALID_ARGUMENTS", "Choose either --failed or --step.");
+  if (options.failed || options.step) {
+    const selected = prepare(config, {
+      ...options,
+      releaseVersion: run.version,
+    }).workflow.steps.flatMap((step) => {
+      const previous = run.steps.find(({ id }) => id === step.id);
+      if (!step.delivery || !previous) return [];
+      if (options.step) return step.id === options.step ? [step.delivery] : [];
+      return ["failed", "skipped", "cancelled", "pending"].includes(previous.status)
+        ? [step.delivery]
+        : [];
+    });
+    if (!selected.length && options.step)
+      throw new CliError("STEP_NOT_FOUND", "Choose a destination step from the original run.");
+    if (!selected.length)
+      throw new CliError(
+        "NO_FAILED_DELIVERIES",
+        "There are no failed or unreached destinations to retry.",
+      );
+    for (const destination of config.destinations) {
+      for (const slot of destination.slots)
+        slot.enabled &&= selected.some(
+          ({ destinationId, slotId }) => destinationId === destination.id && slotId === slot.id,
+        );
+      destination.enabled &&= destination.slots.some(({ enabled }) => enabled);
+    }
+  }
+  if (!options.dryRun && !options.confirmDeliveries)
+    throw new CliError(
+      "CONFIRMATION_REQUIRED",
+      "Retrying a run may publish releases. Use --dry-run to preview or --confirm-deliveries to proceed.",
+    );
+  return runSelectedWorkflow(config, {
+    ...options,
+    releaseVersion: options.releaseVersion ?? run.version,
+    prompt: false,
+    useProvidedConfig: true,
+    replay: { file, previousRunId: run.id, fingerprint: replay.fingerprint },
+  });
+}
+
+async function runWithRenderer(
+  flow: ReleaseConfig,
+  prepared: ReturnType<typeof prepareReleaseWorkflow>,
+  options: RunWorkflowCommandOptions,
+  engineOptions: ExecuteWorkflowOptions,
+) {
   const workflow = prepared.workflow;
   const completion = new Map<string, RunCompletion>();
   const waiters = new Map<string, Promise<void>>();
@@ -650,135 +956,144 @@ export async function runWorkflowCommand(id: string, options: RunWorkflowCommand
   for (const task of stepTasks) waitFor(task.id);
   const originalConsoleDebug = console.debug;
   if (!options.verbose) console.debug = () => undefined;
-  const execution = executeWorkflow(context, `workflows/${flow.id}.json`, {
-    release: {
-      version: options.releaseVersion ?? "",
-      description: options.releaseNotes ?? "",
-    },
-    ...(workflowInput.kind === "file" ? { workflowConfig: workflowInput.config } : {}),
-    connectionOverrides,
-    persist: !options.skipPersistence,
-    skipPreflight: options.skipPreflight,
-    logger: {
-      info: () => undefined,
-      warn: (...args) => console.warn(...args),
-      error: (...args) => console.error(...args),
-    },
-    onEvent: (event: WorkflowEvent) => {
-      if (event.type === "step.started") {
-        startTaskTimer(event.stepId);
-        updateTask(event.stepId, ListrTaskState.STARTED);
-      } else if (event.type === "step.log") {
-        if (options.verbose) {
-          workflowLogs.push({
-            stepTitle: stepTitleById.get(event.stepId) || event.stepId,
-            message: event.message,
-          });
-        }
-        if (process.stdout.isTTY)
-          updateTaskOutput(event.stepId, event.message, false, event.chunk === true);
-        updateTask(event.stepId, taskStates.get(event.stepId) || ListrTaskState.STARTED);
-      } else if (event.type === "step.completed") {
-        settledSteps.add(event.stepId);
-        finishTaskTimer(event.stepId, event.duration);
-        clearActivePhaseOutput(event.stepId);
-        clearTaskOutput(event.stepId);
-        updateTask(event.stepId, ListrTaskState.COMPLETED);
-        completion.get(event.stepId)?.resolve();
-      } else if (event.type === "step.failed") {
-        settledSteps.add(event.stepId);
-        finishTaskTimer(event.stepId, event.duration);
-        clearActivePhaseOutput(event.stepId);
-        clearTaskOutput(event.stepId);
-        updateTask(event.stepId, ListrTaskState.FAILED);
-        const task = taskControls.get(event.stepId);
-        if (task) {
-          task.task.message$ = {
-            error: workflowTaskOutputLines(event.error.message)[0] || "Workflow step failed",
-          };
-        }
-        completion.get(event.stepId)?.reject(new Error(event.error.message));
-      } else if (event.type === "step.skipped") {
-        settledSteps.add(event.stepId);
-        finishTaskTimer(event.stepId);
-        clearActivePhaseOutput(event.stepId);
-        updateTaskOutput(event.stepId, `Skipped (blocked by ${event.blockedBy.join(", ")})`, true);
-        updateTask(event.stepId, ListrTaskState.SKIPPED);
-        completion.get(event.stepId)?.resolve();
-      } else if (
-        event.type === "phase.started" ||
-        event.type === "phase.completed" ||
-        event.type === "phase.skipped" ||
-        event.type === "phase.failed" ||
-        event.type === "phase.warning" ||
-        event.type === "phase.not-reached" ||
-        event.type === "phase.not-reported"
-      ) {
-        const phase = workflow.steps
-          .find((candidate) => candidate.id === event.stepId)
-          ?.phases?.find((candidate) => candidate.id === event.phaseId);
-        const title = phase?.title || event.phaseId;
-        const elapsed =
-          "duration" in event ? ` · ${formatWorkflowStepElapsed(event.duration)}` : "";
-        const settlePhase = (state: ListrTaskState, detail: string) => {
-          const key = phaseKey(event.stepId, event.phaseId);
-          phaseSettled.add(key);
-          const warnings = phaseWarnings.get(key) || [];
-          const warningDetail = warnings.length ? ` · Warning: ${warnings.join("; ")}` : "";
-          updatePhase(
-            event.stepId,
-            event.phaseId,
-            state,
-            `${title} · ${detail}${warningDetail}${elapsed}`,
-          );
-          clearPhaseOutput(event.stepId, event.phaseId);
-          phaseCompletion.get(key)?.();
-        };
-        switch (event.type) {
-          case "phase.started":
-            clearTaskOutput(event.stepId);
-            activePhaseByStep.set(event.stepId, event.phaseId);
-            const key = phaseKey(event.stepId, event.phaseId);
-            phaseTaskLogs.delete(key);
-            taskOutputBuffers.delete(key);
-            updatePhase(event.stepId, event.phaseId, ListrTaskState.STARTED, `${title} · Running`);
-            break;
-          case "phase.completed":
-            settlePhase(ListrTaskState.COMPLETED, event.message || "Completed");
-            break;
-          case "phase.skipped":
-            settlePhase(ListrTaskState.SKIPPED, `Skipped: ${event.reason}`);
-            break;
-          case "phase.failed": {
-            settlePhase(ListrTaskState.FAILED, `Failed: ${event.error.message}`);
-            const control = phaseControls.get(phaseKey(event.stepId, event.phaseId));
-            if (control) control.task.message$ = { error: event.error.message };
-            break;
+  const execution = executeFromCli(
+    flow,
+    options,
+    {
+      ...engineOptions,
+      logger: {
+        info: () => undefined,
+        warn: (...args) => console.warn(...args),
+        error: (...args) => console.error(...args),
+      },
+      onEvent: (event: WorkflowEvent) => {
+        if (event.type === "step.started") {
+          startTaskTimer(event.stepId);
+          updateTask(event.stepId, ListrTaskState.STARTED);
+        } else if (event.type === "step.log") {
+          if (options.verbose) {
+            workflowLogs.push({
+              stepTitle: stepTitleById.get(event.stepId) || event.stepId,
+              message: event.message,
+            });
           }
-          case "phase.warning": {
+          if (process.stdout.isTTY)
+            updateTaskOutput(event.stepId, event.message, false, event.chunk === true);
+          updateTask(event.stepId, taskStates.get(event.stepId) || ListrTaskState.STARTED);
+        } else if (event.type === "step.completed") {
+          settledSteps.add(event.stepId);
+          finishTaskTimer(event.stepId, event.duration);
+          clearActivePhaseOutput(event.stepId);
+          clearTaskOutput(event.stepId);
+          updateTask(event.stepId, ListrTaskState.COMPLETED);
+          completion.get(event.stepId)?.resolve();
+        } else if (event.type === "step.failed") {
+          settledSteps.add(event.stepId);
+          finishTaskTimer(event.stepId, event.duration);
+          clearActivePhaseOutput(event.stepId);
+          clearTaskOutput(event.stepId);
+          updateTask(event.stepId, ListrTaskState.FAILED);
+          const task = taskControls.get(event.stepId);
+          if (task) {
+            task.task.message$ = {
+              error: workflowTaskOutputLines(event.error.message)[0] || "Workflow step failed",
+            };
+          }
+          completion.get(event.stepId)?.reject(new Error(event.error.message));
+        } else if (event.type === "step.skipped") {
+          settledSteps.add(event.stepId);
+          finishTaskTimer(event.stepId);
+          clearActivePhaseOutput(event.stepId);
+          updateTaskOutput(
+            event.stepId,
+            `Skipped (blocked by ${event.blockedBy.join(", ")})`,
+            true,
+          );
+          updateTask(event.stepId, ListrTaskState.SKIPPED);
+          completion.get(event.stepId)?.resolve();
+        } else if (
+          event.type === "phase.started" ||
+          event.type === "phase.completed" ||
+          event.type === "phase.skipped" ||
+          event.type === "phase.failed" ||
+          event.type === "phase.warning" ||
+          event.type === "phase.not-reached" ||
+          event.type === "phase.not-reported"
+        ) {
+          const phase = workflow.steps
+            .find((candidate) => candidate.id === event.stepId)
+            ?.phases?.find((candidate) => candidate.id === event.phaseId);
+          const title = phase?.title || event.phaseId;
+          const elapsed =
+            "duration" in event ? ` · ${formatWorkflowStepElapsed(event.duration)}` : "";
+          const settlePhase = (state: ListrTaskState, detail: string) => {
             const key = phaseKey(event.stepId, event.phaseId);
+            phaseSettled.add(key);
             const warnings = phaseWarnings.get(key) || [];
-            warnings.push(event.message);
-            phaseWarnings.set(key, warnings);
+            const warningDetail = warnings.length ? ` · Warning: ${warnings.join("; ")}` : "";
             updatePhase(
               event.stepId,
               event.phaseId,
-              phaseStates.get(key) || ListrTaskState.STARTED,
-              `${title} · Warning: ${warnings.join("; ")}`,
+              state,
+              `${title} · ${detail}${warningDetail}${elapsed}`,
             );
-            updatePhaseTaskTitle(event.stepId, event.phaseId);
-            break;
+            clearPhaseOutput(event.stepId, event.phaseId);
+            phaseCompletion.get(key)?.();
+          };
+          switch (event.type) {
+            case "phase.started":
+              clearTaskOutput(event.stepId);
+              activePhaseByStep.set(event.stepId, event.phaseId);
+              const key = phaseKey(event.stepId, event.phaseId);
+              phaseTaskLogs.delete(key);
+              taskOutputBuffers.delete(key);
+              updatePhase(
+                event.stepId,
+                event.phaseId,
+                ListrTaskState.STARTED,
+                `${title} · Running`,
+              );
+              break;
+            case "phase.completed":
+              settlePhase(ListrTaskState.COMPLETED, event.message || "Completed");
+              break;
+            case "phase.skipped":
+              settlePhase(ListrTaskState.SKIPPED, `Skipped: ${event.reason}`);
+              break;
+            case "phase.failed": {
+              settlePhase(ListrTaskState.FAILED, `Failed: ${event.error.message}`);
+              const control = phaseControls.get(phaseKey(event.stepId, event.phaseId));
+              if (control) control.task.message$ = { error: event.error.message };
+              break;
+            }
+            case "phase.warning": {
+              const key = phaseKey(event.stepId, event.phaseId);
+              const warnings = phaseWarnings.get(key) || [];
+              warnings.push(event.message);
+              phaseWarnings.set(key, warnings);
+              updatePhase(
+                event.stepId,
+                event.phaseId,
+                phaseStates.get(key) || ListrTaskState.STARTED,
+                `${title} · Warning: ${warnings.join("; ")}`,
+              );
+              updatePhaseTaskTitle(event.stepId, event.phaseId);
+              break;
+            }
+            case "phase.not-reached":
+              settlePhase(ListrTaskState.SKIPPED, "Not reached");
+              break;
+            case "phase.not-reported":
+              settlePhase(ListrTaskState.SKIPPED, "Not reported");
+              break;
           }
-          case "phase.not-reached":
-            settlePhase(ListrTaskState.SKIPPED, "Not reached");
-            break;
-          case "phase.not-reported":
-            settlePhase(ListrTaskState.SKIPPED, "Not reported");
-            break;
         }
-      }
+      },
     },
-  });
+    (id) => {
+      if (!options.skipPersistence) console.error(`Run ID: ${id}`);
+    },
+  );
   void execution
     .finally(() => {
       if (workflowTimer) clearInterval(workflowTimer);

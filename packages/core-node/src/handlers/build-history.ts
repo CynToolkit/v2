@@ -1,3 +1,4 @@
+import { activeWorkflowRunPid } from "./workflow-run-control";
 import type { PipelabContext } from "../context";
 import { CacheFolder } from "../context";
 import { join } from "node:path";
@@ -159,7 +160,10 @@ export class BuildHistoryStorage implements IBuildHistoryStorage {
 
   async reconcileInterruptedRuns(timestamp = Date.now()): Promise<number> {
     const interrupted = (await this.getAll()).filter((entry) => entry.status === "running");
+    let count = 0;
     for (const entry of interrupted) {
+      if (await activeWorkflowRunPid(this.context, entry.id)) continue;
+      count++;
       const interruption =
         "Execution was interrupted because the app or backend stopped before the run finished.";
       const steps = entry.steps.map((step) => {
@@ -212,7 +216,7 @@ export class BuildHistoryStorage implements IBuildHistoryStorage {
         entry.projectId,
       );
     }
-    return interrupted.length;
+    return count;
   }
 
   async getByProject(projectId: string): Promise<BuildHistoryEntry[]> {

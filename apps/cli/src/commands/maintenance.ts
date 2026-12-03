@@ -1,4 +1,5 @@
 import { PipelabContext, BuildHistoryStorage } from "@pipelab/core-node";
+import { CliError, writeJson } from "../output";
 import { getDefaultUserDataPath } from "../paths";
 
 import type { UserDataOptions } from "./options.types";
@@ -20,6 +21,7 @@ export async function usageCommand(options: UserDataOptions) {
 
   const info = await storage.getStorageInfo();
 
+  if (options.json) return writeJson(info);
   console.log("Build History Storage Usage:");
   console.table({
     "Total Entries": info.totalEntries,
@@ -34,10 +36,10 @@ export async function usageCommand(options: UserDataOptions) {
 
 export async function purgeCommand(projectId: string | undefined, options: ForcedUserDataOptions) {
   if (!options.force) {
-    console.error(
+    throw new CliError(
+      "CONFIRMATION_REQUIRED",
       "This is a destructive operation. Please use the --force flag to confirm you want to purge the history.",
     );
-    process.exit(1);
   }
 
   const userDataPath = options.userData || getDefaultUserDataPath();
@@ -46,9 +48,11 @@ export async function purgeCommand(projectId: string | undefined, options: Force
 
   if (projectId) {
     await storage.clearByProject(projectId);
-    console.log(`Successfully purged workflow history for project: ${projectId}`);
+    if (!options.json)
+      console.log(`Successfully purged workflow history for project: ${projectId}`);
   } else {
     await storage.clear();
-    console.log("Successfully purged all build history.");
+    if (!options.json) console.log("Successfully purged all build history.");
   }
+  if (options.json) writeJson({ projectId: projectId ?? null, purged: true });
 }

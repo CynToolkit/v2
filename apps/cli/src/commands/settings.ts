@@ -3,6 +3,7 @@ import { createPipelabCloudAuthClient, PipelabContext } from "@pipelab/core-node
 import { loginToPoki, loginToSteam } from "@pipelab/providers";
 import type { Command } from "commander";
 import { Option } from "commander";
+import { CliError, writeJson } from "../output";
 import { getDefaultUserDataPath } from "../paths";
 import type { UserDataOptions } from "./options.types";
 
@@ -68,37 +69,38 @@ export const registerSettingsCommands = (program: Command) => {
     .command("status")
     .description("Check local Pipelab Cloud sign-in")
     .addOption(userDataOption())
-    .action(async (options: UserDataOptions) => {
-      try {
-        const client = createPipelabCloudAuthClient(contextFor(options.userData));
-        if (!client) throw new Error("Pipelab Cloud is not configured for this installation.");
-        const { data, error } = await client.auth.getUser();
-        if (error || !data.user || data.user.is_anonymous) {
-          console.log("Not signed in to Pipelab Cloud.");
-          return;
-        }
-        console.log(`Signed in to Pipelab Cloud as ${data.user.email ?? "your Pipelab account"}.`);
-      } catch (error) {
-        console.error(errorMessage(error));
-        process.exitCode = 1;
-      }
+    .action(async (_options, command) => {
+      const { userData, json } = command.optsWithGlobals();
+      const client = createPipelabCloudAuthClient(contextFor(userData));
+      if (!client)
+        throw new CliError(
+          "CLOUD_UNAVAILABLE",
+          "Pipelab Cloud is not configured for this installation.",
+        );
+      const { data, error } = await client.auth.getUser();
+      const user = !error && data.user && !data.user.is_anonymous ? data.user : undefined;
+      if (json) writeJson({ signedIn: Boolean(user), email: user?.email });
+      else if (user)
+        console.log(`Signed in to Pipelab Cloud as ${user.email ?? "your Pipelab account"}.`);
+      else console.log("Not signed in to Pipelab Cloud.");
     });
 
   cloud
     .command("logout")
     .description("Remove the local Pipelab Cloud session")
     .addOption(userDataOption())
-    .action(async (options: UserDataOptions) => {
-      try {
-        const client = createPipelabCloudAuthClient(contextFor(options.userData));
-        if (!client) throw new Error("Pipelab Cloud is not configured for this installation.");
-        const { error } = await client.auth.signOut({ scope: "local" });
-        if (error) throw error;
-        console.log("Signed out of Pipelab Cloud on this device.");
-      } catch (error) {
-        console.error(errorMessage(error));
-        process.exitCode = 1;
-      }
+    .action(async (_options, command) => {
+      const { userData, json } = command.optsWithGlobals();
+      const client = createPipelabCloudAuthClient(contextFor(userData));
+      if (!client)
+        throw new CliError(
+          "CLOUD_UNAVAILABLE",
+          "Pipelab Cloud is not configured for this installation.",
+        );
+      const { error } = await client.auth.signOut({ scope: "local" });
+      if (error) throw error;
+      if (json) writeJson({ signedIn: false });
+      else console.log("Signed out of Pipelab Cloud on this device.");
     });
 
   integrations

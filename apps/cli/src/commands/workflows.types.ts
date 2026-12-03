@@ -1,3 +1,4 @@
+import type { WorkflowReplayInput } from "@pipelab/core-node";
 import type { ListrRendererFactory, ListrTaskWrapper } from "listr2";
 
 /** A Listr task the workflow commands update; the context and renderers are not inspected. */
@@ -9,6 +10,11 @@ export type WorkflowListrTask = ListrTaskWrapper<
 
 export interface RunWorkflowCommandOptions {
   userData?: string;
+  json?: boolean;
+  prompt?: boolean;
+  detach?: boolean;
+  replay?: WorkflowReplayInput;
+  useProvidedConfig?: boolean;
   output?: string;
   failOnError?: boolean;
   dryRun?: boolean;

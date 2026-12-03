@@ -20,9 +20,11 @@ export const engineExecutionOptionPolicy = {
   connectionValues: "UI identity-backed connection values; CLI has no implicit account identity",
   connectionOverrides: "shared run-scoped override behavior",
   persist: "CLI-only temporary-run option; UI persists runs",
-  signal: "UI cancellation transport; CLI terminal cancellation is not exposed here",
+  signal: "both hosts cancel through the shared engine; CLI also accepts terminal signals",
+  replay:
+    "CLI portable workflow path and previous attempt; both hosts store a workflow fingerprint",
   onEvent: "host-specific event presentation over shared runtime events",
-  onRunCreated: "UI run ID transport; CLI uses the returned run ID",
+  onRunCreated: "both hosts expose the run ID when execution starts",
   logger: "host-specific logging over shared workflow diagnostics",
   skipPreflight: "shared preflight behavior; CLI exposes --skip-preflight",
 } satisfies Record<keyof ExecuteWorkflowOptions, string>;

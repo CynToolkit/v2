@@ -68,6 +68,7 @@ export default defineConfig({
           items: [
             { text: "Install and configure", link: "/cli/installation" },
             { text: "Command reference", link: "/cli/reference" },
+            { text: "Automate workflow runs", link: "/cli/automation" },
           ],
         },
       ],

@@ -12,7 +12,12 @@ import {
 } from "@pipelab/shared";
 import type { WorkflowEvent, WorkflowResult } from "@pipelab/workflow-runtime";
 import * as coreNode from "@pipelab/core-node";
-import { PipelabContext, registerWorkflowHandlers, useAPI } from "@pipelab/core-node";
+import {
+  BuildHistoryStorage,
+  PipelabContext,
+  registerWorkflowHandlers,
+  useAPI,
+} from "@pipelab/core-node";
 import {
   engineExecutionOptionPolicy,
   executionInputPolicy,
@@ -179,6 +184,13 @@ describe("CLI and IPC workflow execution parity", () => {
     expect(ipcResult?.status).toBe(cliResult?.status);
     expect(comparableSteps(ipcResult)).toEqual(comparableSteps(cliResult));
     if (!cliRunId || !ipcRunId) throw new Error("Expected both hosts to return a workflow run ID.");
+    const history = new BuildHistoryStorage(context);
+    const cliRun = await history.get(cliRunId);
+    const ipcRun = await history.get(ipcRunId);
+    expect(cliRun?.metadata?.replay).toMatchObject({
+      fingerprint: expect.stringMatching(/^[a-f0-9]{64}$/),
+    });
+    expect(ipcRun?.metadata?.replay).toEqual(cliRun?.metadata?.replay);
     await expect(
       readFile(
         join(context.getArtifactsPath("workflow", cliRunId), "source", "marker.txt"),
