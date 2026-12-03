@@ -35,16 +35,18 @@
     "@types/node": "^24.12.2",
     "archiver": "8.0.0",
     "execa": "10.2.1",
-    "pacote": "22.0.1",
+    "npm-registry-fetch": "20.0.1",
     "semver": "^7.8.6",
+    "ssri": "14.0.0",
     "tar": "8.0.2",
     "yauzl": "3.4.0"
   },
   "devDependencies": {
     "@pipelab/tsconfig": "workspace:*",
     "@types/archiver": "8.0.0",
-    "@types/pacote": "11.1.8",
+    "@types/npm-registry-fetch": "8.0.9",
     "@types/semver": "^7.8.0",
+    "@types/ssri": "7.1.5",
     "@types/yauzl": "3.4.0",
     "typescript": "5.9.3"
   }
