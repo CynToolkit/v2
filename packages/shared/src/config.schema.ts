@@ -31,6 +31,8 @@ export const AppSettingsValidator = object({
       step: number(),
       completed: boolean(),
     }),
+    /** Ids of the first-visit page tours already shown (or declined). */
+    seen: optional(array(string())),
   }),
   autosave: boolean(),
   agents: array(

@@ -21,7 +21,7 @@
       </div>
 
       <!-- Project context stays available across every route. -->
-      <section class="sidebar-project" :aria-label="$t('home.project')">
+      <section v-tour="'project-selector'" class="sidebar-project" :aria-label="$t('home.project')">
         <label
           v-show="!isSidebarCollapsed"
           for="sidebar-project-select-input"
@@ -111,8 +111,14 @@
       </section>
 
       <!-- Navigation -->
-      <nav id="sidebar-nav" class="sidebar-nav" :aria-label="$t('home.main-navigation')">
+      <nav
+        v-tour="'sidebar-nav'"
+        id="sidebar-nav"
+        class="sidebar-nav"
+        :aria-label="$t('home.main-navigation')"
+      >
         <router-link
+          v-tour="'nav-dashboard'"
           to="/dashboard"
           class="sidebar-nav-item"
           :aria-label="$t('headers.dashboard')"
@@ -125,6 +131,7 @@
         </router-link>
 
         <router-link
+          v-tour="'nav-workflows'"
           to="/workflows"
           class="sidebar-nav-item"
           :aria-label="$t('home.workflows')"
@@ -137,6 +144,7 @@
         </router-link>
 
         <router-link
+          v-tour="'nav-connections'"
           to="/connections"
           class="sidebar-nav-item"
           :aria-label="$t('home.connections')"
@@ -406,6 +414,43 @@
 
     <ConfirmDialog />
 
+    <TourHost v-for="tour in tours" :key="tour.definition.id" :tour="tour" />
+    <TourBeacon :tours="pageTours" />
+
+    <Dialog
+      :visible="needsFirstProject"
+      modal
+      :closable="false"
+      :close-on-escape="false"
+      :header="$t('onboarding.welcome-title')"
+      :style="{ width: '440px', maxWidth: '90vw' }"
+    >
+      <form class="project-dialog-content" @submit.prevent="createFirstProject">
+        <p class="onboarding-message">{{ $t("onboarding.welcome-message") }}</p>
+        <label for="onboarding-project-name">{{ $t("home.project-name") }}</label>
+        <InputText
+          id="onboarding-project-name"
+          v-model="newProjectName"
+          class="w-full"
+          autofocus
+          :placeholder="$t('onboarding.project-name-placeholder')"
+          :disabled="isSavingProject"
+        />
+        <div class="onboarding-guided">
+          <Checkbox v-model="wantsGuidedTour" input-id="onboarding-guided-tour" binary />
+          <label for="onboarding-guided-tour">{{ $t("onboarding.guided-mode") }}</label>
+        </div>
+      </form>
+      <template #footer>
+        <Button
+          :label="$t('home.create-project')"
+          :disabled="!canCreateProject || isSavingProject || !isReady"
+          :loading="isSavingProject"
+          @click="createFirstProject"
+        />
+      </template>
+    </Dialog>
+
     <Dialog
       v-model:visible="isNewProjectModalVisible"
       modal
@@ -520,6 +565,11 @@ import Button from "primevue/button";
 import Dialog from "primevue/dialog";
 import Select from "primevue/select";
 import InputText from "primevue/inputtext";
+import Checkbox from "primevue/checkbox";
+import { TourBeacon, TourHost, hasAnchor, isAnyTourRunning, vTour } from "@renderer/tour";
+import { finishOnboarding, firstWorkflowTour } from "@renderer/tour/tours/first-workflow";
+import { pageTourFor, pageTours } from "@renderer/tour/tours/pages";
+import { useAppSettings } from "@renderer/store/settings";
 import ConfirmDialog from "primevue/confirmdialog";
 import { useFiles } from "@renderer/store/files";
 import { storeToRefs } from "pinia";
@@ -719,7 +769,26 @@ const toggleHelpMenu = (event: MouseEvent) => {
   $helpMenu.value.toggle(event);
 };
 
+// Page walkthroughs are offered by a beacon on their page (see tour/TourBeacon.vue) and from Help.
+const tours = [firstWorkflowTour, ...pageTours];
+
 const helpMenuItems = computed(() => [
+  {
+    label: t("onboarding.start-tour"),
+    icon: "mdi mdi-map-marker-path",
+    command: () => {
+      firstWorkflowTour.start();
+    },
+  },
+  ...(pageTourFor({ path: route.path, has: hasAnchor })
+    ? [
+        {
+          label: t("onboarding.page-tour"),
+          icon: "mdi mdi-lightbulb-on-outline",
+          command: () => pageTourFor({ path: route.path, has: hasAnchor })?.start(),
+        },
+      ]
+    : []),
   {
     label: t("layout.documentation"),
     icon: "mdi mdi-book-open-page-variant-outline",
@@ -842,6 +911,25 @@ const createProject = async () => {
   }
 };
 
+const appSettings = useAppSettings();
+const needsFirstProject = computed(() => filesReady.value && projects.value.length === 0);
+const wantsGuidedTour = ref(true);
+// The first-project dialog decides about the tour itself; keep the automatic offer out of its way.
+const isFirstProjectFlow = ref(false);
+
+const createFirstProject = async () => {
+  isFirstProjectFlow.value = true;
+  await createProject();
+  if (projects.value.length === 0) {
+    isFirstProjectFlow.value = false;
+    return;
+  }
+  if (wantsGuidedTour.value) firstWorkflowTour.start();
+  else {
+    await finishOnboarding(true).catch(() => undefined);
+  }
+};
+
 const renameProject = async () => {
   if (
     !activeProject.value ||
@@ -906,6 +994,25 @@ const deleteActiveProject = () => {
 };
 
 const isSettingsModalVisible = ref(false);
+
+// Offer the tour once to people who already have a project and never finished it
+// (also how the Settings "reset guide" action brings it back). Once per session: this condition
+// flips whenever data reloads (creating a workflow reloads the projects), which must not restart it.
+let tourOffered = false;
+watch(
+  () =>
+    filesReady.value &&
+    projects.value.length > 0 &&
+    !isFirstProjectFlow.value &&
+    appSettings.loaded &&
+    appSettings.settings?.tours.dashboard.completed === false &&
+    !isSettingsModalVisible.value,
+  (shouldStart) => {
+    if (!shouldStart || tourOffered || isAnyTourRunning()) return;
+    tourOffered = true;
+    firstWorkflowTour.start();
+  },
+);
 
 handle("update:set-status", async (_event, { value }) => {
   updateStatus.value = value.status;
@@ -1227,6 +1334,18 @@ handle("update:set-status", async (_event, { value }) => {
     text-decoration: underline;
     cursor: pointer;
   }
+}
+
+.onboarding-message {
+  margin: 0 0 0.5rem;
+  color: var(--pl-muted);
+}
+
+.onboarding-guided {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
 }
 
 .project-dialog-content {

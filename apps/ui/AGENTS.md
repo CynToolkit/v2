@@ -36,6 +36,12 @@ role is missing, add a semantic token to the shared design layer and give it
 appropriate values in both themes. Use the theme's surface and text roles
 together so the same component reads correctly in both themes.
 
+Guided tours (`src/tour/`) highlight controls through `v-tour` anchors. Keep an
+anchor on the control when you move, wrap or restyle it, and when you change a
+flow the tours walk (first project, new workflow, connections, builds,
+destinations), update the tours and their copy too. See
+[the guided-tours skill](../../.agents/skills/guided-tours/SKILL.md).
+
 Use native links for navigation and buttons for actions. Keep keyboard focus
 visible and expose selection and status with accessible names or state
 attributes. Pair status color with text or a named icon. Base embedded layouts

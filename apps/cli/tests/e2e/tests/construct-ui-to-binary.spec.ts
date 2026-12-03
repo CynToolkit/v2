@@ -324,9 +324,15 @@ describe("Construct Desktop Ship to running Electron binary", () => {
         const cliPort = new URL(page.url()).searchParams.get("cliPort");
         assert.ok(cliPort, "Desktop loaded the UI with the managed CLI port");
         try {
+          // A fresh install has no project: create one from the welcome dialog, without the tour.
+          const welcome = page.getByRole("dialog", { name: "Welcome to Pipelab" });
+          await welcome.waitFor({ timeout: 60_000 });
+          await welcome.getByLabel("Project name").fill("Smoke project");
+          await welcome.getByLabel("Show me a guided tour of the app").uncheck();
+          await welcome.getByRole("button", { name: "Create project" }).click();
           // The dashboard heading is the active project's name.
           await page
-            .getByRole("heading", { level: 1, name: "Default project" })
+            .getByRole("heading", { level: 1, name: "Smoke project" })
             .waitFor({ timeout: 60_000 });
         } catch (error) {
           throw new Error(

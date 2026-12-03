@@ -149,6 +149,13 @@ hosts.
 
 ## Area-specific guidance
 
+- Guided tours: `apps/ui/src/tour/` holds the first-workflow tour and the page
+  walkthroughs (Connections, Builds, destinations, Dashboard, Runs), anchored with
+  `v-tour` on real controls. When a change moves, renames or removes a control
+  or changes a flow they walk, update the tours, their copy in all six locales,
+  and `getting-started.md` in the same change; follow
+  [the guided-tours skill](.agents/skills/guided-tours/SKILL.md). `anchors.test.ts`
+  fails when a tour points at an anchor that is gone.
 - Provider changes: preserve the provider registry, public exports, and
   `@pipelab/plugin-*` IDs (needed for saved workflows); put integration
   behavior in the owning folder under `packages/providers/src` and add focused

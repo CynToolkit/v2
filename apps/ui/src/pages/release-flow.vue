@@ -27,6 +27,7 @@
           {{ saveStateLabel }}</span
         >
         <SplitButton
+          v-tour="'ship-button'"
           class="ship-button"
           :label="t('release-flow.ship')"
           icon="mdi mdi-rocket-launch-outline"
@@ -70,7 +71,7 @@
             />
           </div>
         </Message>
-        <section class="release-section">
+        <section v-tour="'workflow-source'" class="release-section">
           <div class="section-heading">
             <div>
               <h2>{{ t("release-flow.source") }}</h2>
@@ -115,7 +116,7 @@
             />
           </article>
         </section>
-        <section class="release-section">
+        <section v-tour="'workflow-destinations'" class="release-section">
           <div class="section-heading">
             <div>
               <h2>
@@ -126,12 +127,13 @@
             </div>
             <div class="section-actions">
               <Button
+                v-tour="'add-destination'"
                 :label="t('release-flow.add-destination')"
                 icon="pi pi-plus"
                 outlined
                 size="small"
                 severity="secondary"
-                @click="addDestinationVisible = true"
+                @click="openAddDestination"
               />
             </div>
           </div>
@@ -144,6 +146,7 @@
           <article
             v-for="(destination, index) in flow.destinations"
             :key="destination.id"
+            v-tour="destination.id === lastAddedDestinationId ? 'destination-new' : undefined"
             class="job-card"
             :class="{
               disabled: !destination.enabled && !isDestinationUnavailable(destination),
@@ -230,6 +233,9 @@
                 @click="openDestinationSettings(destination)"
               />
               <Button
+                v-tour="
+                  destination.id === lastAddedDestinationId ? 'destination-toggle' : undefined
+                "
                 :disabled="isDestinationUnavailable(destination)"
                 class="destination-toggle"
                 v-tooltip.top="
@@ -319,6 +325,11 @@
                 <Select
                   v-if="!slot.input || slotIssues(slot).length"
                   :key="`${slot.id}:${outputPickerResets}`"
+                  v-tour="
+                    destination.id === lastAddedDestinationId && slotIndex === 0
+                      ? 'slot-output'
+                      : undefined
+                  "
                   class="slot-output-select"
                   size="small"
                   :model-value="releaseOutputRefValue(slot.input)"
@@ -492,7 +503,11 @@
       :header="t('release-flow.add-destination-title')"
       :style="{ width: '500px', maxWidth: '94vw' }"
     >
-      <div v-if="availableDestinations.length" class="destination-picker">
+      <div
+        v-if="availableDestinations.length"
+        v-tour="'add-destination-dialog'"
+        class="destination-picker"
+      >
         <button
           v-for="destination in availableDestinations"
           :key="destination.id"
@@ -833,6 +848,7 @@
 </template>
 
 <script setup lang="ts">
+import { vTour } from "@renderer/tour";
 import { useRouteReadiness } from "@renderer/composables/useRouteReadiness";
 import { computed, onUnmounted, ref, toRaw, watch } from "vue";
 import { nanoid } from "nanoid";
@@ -1680,11 +1696,20 @@ const outputOptions = computed(() =>
   flow.value && plan.value ? planOutputOptions(flow.value, plan.value, catalog.value) : [],
 );
 const availableDestinations = computed(() => catalog.value.destinations);
+// The destination the person just added, so a tour can point at it.
+const lastAddedDestinationId = ref<string>();
+const openAddDestination = () => {
+  lastAddedDestinationId.value = undefined;
+  addDestinationVisible.value = true;
+};
 const addDestination = (provider: string) => {
   if (!flow.value) return;
   const definition = destinationDefinition(provider);
-  if (definition)
+  if (definition) {
+    const before = new Set(flow.value.destinations.map(({ id }) => id));
     appendReleaseDestinationInstance(flow.value, definition, nanoid, catalog.value, translate);
+    lastAddedDestinationId.value = flow.value.destinations.find(({ id }) => !before.has(id))?.id;
+  }
   addDestinationVisible.value = false;
 };
 const hasConfiguredValue = (value: unknown): boolean => {

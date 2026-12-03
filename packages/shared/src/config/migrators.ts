@@ -79,13 +79,7 @@ const fileRepoMigratorInternal = createMigrator<FileRepo, FileRepo>();
 
 export const defaultFileRepo = fileRepoMigratorInternal.createDefault({
   version: "1.0.0",
-  projects: [
-    {
-      id: "main",
-      name: "Default project",
-      description: "The initial default project",
-    },
-  ],
+  projects: [],
   workflows: [],
 });
 

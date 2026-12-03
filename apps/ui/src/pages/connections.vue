@@ -7,6 +7,7 @@
   >
     <template #actions>
       <Button
+        v-tour="'connections-add'"
         :label="$t('home.add-connection')"
         icon="mdi mdi-plus"
         :disabled="!connectionDataReady || !agent.isReady.value"
@@ -44,8 +45,9 @@
           >
             <button
               type="button"
-              v-for="account in filteredConnections"
+              v-for="(account, index) in filteredConnections"
               :key="account.id"
+              v-tour="index === 0 ? 'connections-first' : undefined"
               class="plugin-item"
               :aria-current="selectedConnectionId === account.id ? 'true' : undefined"
               @click="selectedConnectionId = account.id"
@@ -341,7 +343,7 @@
       "
       :style="{ width: '400px' }"
     >
-      <div class="flex flex-column gap-3 py-2">
+      <div v-tour="'connect-dialog'" class="flex flex-column gap-3 py-2">
         <!-- Connection Name (Common to all) -->
         <div class="flex flex-column gap-1">
           <label for="conn-name" class="text-xs font-bold opacity-70">{{
@@ -505,7 +507,7 @@
       :header="$t('connections.add-new')"
       :style="{ width: '450px', maxWidth: '90vw' }"
     >
-      <div class="flex flex-column gap-3 py-2">
+      <div v-tour="'add-connection-dialog'" class="flex flex-column gap-3 py-2">
         <p class="text-xs text-secondary mb-1">
           {{ $t("connections.pick-integration") }}
         </p>
@@ -584,6 +586,7 @@
 </template>
 
 <script lang="ts" setup>
+import { vTour } from "@renderer/tour";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { useRouteReadiness } from "@renderer/composables/useRouteReadiness";

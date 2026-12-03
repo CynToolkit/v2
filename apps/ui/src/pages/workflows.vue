@@ -3,6 +3,7 @@
     <PageShell :title="$t('home.workflows')">
       <template #actions>
         <Button
+          v-tour="'new-workflow'"
           :label="$t('home.new-workflow')"
           icon="mdi mdi-plus"
           :disabled="!isBrowser && (!filesReady || !agent.isReady.value || !activeProjectId)"
@@ -230,6 +231,7 @@
 </template>
 
 <script setup lang="ts">
+import { vTour } from "@renderer/tour";
 import { computed, ref, watch, defineAsyncComponent } from "vue";
 import { useToast } from "primevue/usetoast";
 import { storeToRefs } from "pinia";

@@ -56,6 +56,7 @@
       >
         <div v-for="entry in entries" :key="entry.id" role="listitem">
           <button
+            v-tour="entry.id === entries[0]?.id ? 'runs-first' : undefined"
             type="button"
             class="run-row"
             :class="{ 'is-running': entry.status === 'running' }"
@@ -117,6 +118,7 @@
 </template>
 
 <script setup lang="ts">
+import { vTour } from "@renderer/tour";
 import { useWorkflowTab } from "../composables/workflow-header-state";
 import WorkflowRunsSwitch from "@renderer/components/WorkflowRunsSwitch.vue";
 import { useRouteReadiness } from "@renderer/composables/useRouteReadiness";

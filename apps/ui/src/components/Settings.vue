@@ -1206,6 +1206,7 @@ const restartTour = async () => {
   if (!canRestartTour.value || !settingsRef.value) return;
   const tours = { ...settingsRef.value.tours };
   tours.dashboard = { step: 0, completed: false };
+  tours.seen = [];
   try {
     await appSettings.updateSettings({
       ...toRaw(settingsRef.value),

@@ -84,6 +84,7 @@
       </p>
       <template v-else>
         <section
+          v-tour="'dashboard-attention'"
           class="overview-card attention-card"
           :class="{ 'attention-clear': !attentionItems.length }"
           aria-labelledby="attention-title"
@@ -150,7 +151,11 @@
           </ul>
         </section>
 
-        <section class="stat-grid" :aria-label="$t('home.stats-label', { days: stats.periodDays })">
+        <section
+          v-tour="'dashboard-stats'"
+          class="stat-grid"
+          :aria-label="$t('home.stats-label', { days: stats.periodDays })"
+        >
           <article class="stat-tile">
             <h3>{{ $t("home.stat-success-rate") }}</h3>
             <p class="stat-value">
@@ -255,7 +260,11 @@
           </div>
         </section>
 
-        <section class="overview-card" aria-labelledby="health-title">
+        <section
+          v-tour="'dashboard-workflows'"
+          class="overview-card"
+          aria-labelledby="health-title"
+        >
           <h2 id="health-title">{{ $t("home.workflows") }}</h2>
           <div class="health-list" role="list">
             <div v-for="row in health" :key="row.workflow.id" class="health-row" role="listitem">
@@ -327,6 +336,7 @@
 </template>
 
 <script setup lang="ts">
+import { vTour } from "@renderer/tour";
 import { useRouteReadiness } from "@renderer/composables/useRouteReadiness";
 import { computed, ref, watch } from "vue";
 import { storeToRefs } from "pinia";
