@@ -33,7 +33,7 @@
     "@playwright/test": "1.65.1",
     "@tsconfig/node20": "^20.1.11",
     "@types/jsdom": "^30.0.0",
-    "@types/node": "^24.10.1",
+    "@types/node": "^26.6.11",
     "@vitejs/plugin-vue": "^6.0.11",
     "@vue/test-utils": "^2.6.0",
     "@vue/tsconfig": "^0.9.1",

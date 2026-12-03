@@ -32,7 +32,7 @@
   "dependencies": {
     "@pipelab/shared": "workspace:*",
     "@pipelab/workflow-runtime": "workspace:*",
-    "@types/node": "^24.12.2",
+    "@types/node": "^26.6.11",
     "archiver": "8.0.0",
     "execa": "10.2.1",
     "pacote": "22.0.1",

@@ -27,7 +27,7 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
-    "@types/node": "^24.12.2"
+    "@types/node": "^26.6.11"
   },
   "devDependencies": {
     "@pipelab/tsconfig": "workspace:*",

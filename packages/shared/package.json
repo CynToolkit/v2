@@ -44,7 +44,7 @@
     "@pipelab/migration": "workspace:*",
     "@pipelab/workflow-runtime": "workspace:*",
     "@supabase/supabase-js": "2.119.2",
-    "@types/node": "^24.12.2",
+    "@types/node": "^26.6.11",
     "nanoid": "6.0.2",
     "tslog": "5.5.0",
     "valibot": "1.5.0",

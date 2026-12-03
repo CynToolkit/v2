@@ -33,7 +33,7 @@
   },
   "devDependencies": {
     "@pipelab/tsconfig": "workspace:*",
-    "@types/node": "24.12.2",
+    "@types/node": "26.6.11",
     "oxfmt": "0.79.0",
     "oxlint": "1.94.0",
     "typescript": "5.9.3",
