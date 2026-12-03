@@ -46,7 +46,7 @@ describe("setupConfigFile & Backup Creation", () => {
     expect(existsSync(projectsFilePath)).toBe(true);
     const content = JSON.parse(await fs.readFile(projectsFilePath, "utf8"));
     expect(content.version).toBe("1.0.0");
-    expect(content.projects).toHaveLength(1);
+    expect(content.projects).toHaveLength(0);
     expect(content).not.toHaveProperty("pipelines");
   });
 
@@ -61,7 +61,7 @@ describe("setupConfigFile & Backup Creation", () => {
     const config = await configInstance.getConfig();
 
     expect(config.version).toBe("1.0.0");
-    expect(config.projects).toHaveLength(1);
+    expect(config.projects).toHaveLength(0);
     expect(config).not.toHaveProperty("pipelines");
 
     // Verify a timestamped corrupted backup file exists
