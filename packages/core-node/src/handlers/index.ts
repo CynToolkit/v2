@@ -39,7 +39,13 @@ export { BuildHistoryStorage } from "./build-history";
 export {
   cancelAllWorkflowRuns,
   executeWorkflow,
+  checkWorkflowReadiness,
   prepareReleaseWorkflow,
+  WorkflowPlanError,
+  workflowConfigFingerprint,
   registerWorkflowHandlers,
 } from "./workflow";
 export type { ExecuteWorkflowOptions } from "./workflow";
+
+export { activeWorkflowRunPid, requestWorkflowCancellation } from "./workflow-run-control";
+export type { WorkflowReplayInput } from "./workflow";

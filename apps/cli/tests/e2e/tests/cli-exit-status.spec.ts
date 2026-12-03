@@ -119,7 +119,6 @@ describe("CLI exit status for automation", () => {
       const config = await persistFailingDeploymentWorkflow(sandbox);
       return runWorkflowCommand(config.id, {
         userData: sandbox.paths.userData,
-        skipPersistence: true,
         ...extra,
       });
     };

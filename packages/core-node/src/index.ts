@@ -38,3 +38,5 @@ export {
   saveStrictProjects,
   saveStrictConnections,
 } from "./strict-config-persistence";
+
+export { getPipelabCloudDownloadUrl } from "./pipelab-cloud";

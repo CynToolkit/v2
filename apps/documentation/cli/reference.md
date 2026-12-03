@@ -13,7 +13,7 @@ Run `pipelab --help` or a command's `--help` for help. Local CLI help confirms
 the registered command list; the details below follow the command registrations
 and handlers.
 
-The root command accepts `--version` and `--help`; calling `pipelab` without a subcommand prints help. The npm package also installs `plab` as an executable alias.
+The root command accepts `--version`, `--help`, `--no-prompt`, and `--json`; calling `pipelab` without a subcommand prints help. The npm package also installs `plab` as an executable alias.
 
 ## Commands
 
@@ -70,6 +70,7 @@ with named or multiple slots group uploads under the destination and slot names.
 | `--user-data <path>`               | Use a custom user-data directory.                                                                                                                            |
 | `-o, --output <path>`              | Write the run result JSON; with `--dry-run`, write the prepared config and plan instead.                                                                     |
 | `--dry-run`                        | Validate and prepare the workflow without executing deployment tasks or destination account checks.                                                          |
+| `--detach`                         | Start a persisted run in a local worker and return its ID immediately. Cannot be combined with `--dry-run` or `--skip-persistence`.                          |
 | `--skip-persistence`               | Keep run history, run outputs, and package/cache data out of the Pipelab user-data store. They use temporary paths.                                          |
 | `--skip-preflight`                 | Run without first checking destination accounts (offline use). The run records that the checks were skipped.                                                 |
 | `--release-version <version>`      | Version to publish. Itch.io, Poki and Steam receive it. Prompted for in a terminal when omitted; otherwise defaults to `0.0.0`.                              |
@@ -131,10 +132,28 @@ the staged working directory and run-scoped `PIPELAB_` environment variables.
 
 ```text
 pipelab workflow ls
+pipelab workflow view <id-or-name|file>
+pipelab workflow check <id-or-name|file>
+pipelab workflow schema
 pipelab workflow rm <id>
 ```
 
 `workflow ls` (alias `list`) prints saved workflow names and IDs, source provider, destination providers, and last-modified value. `workflow rm` also accepts `remove` and `delete`; it requires `-f, --force`. Both commands accept `--user-data <path>`. The parent group accepts `workflows` as an alias.
+
+### Manage runs
+
+| Command                   | Options and behavior                                                                                                                                                                                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `run list`                | Lists newest-first. Filter by `--workflow`, `--project`, `--status`, or ISO `--since`. `--limit` defaults to 20.                                                                                                                                              |
+| `run view <id>`           | Shows status, steps, outputs, and deliveries. Use `--step`, `--log`, `--log-failed`, or `--tail` to inspect logs. `--exit-status` returns nonzero for a finished unsuccessful run.                                                                            |
+| `run watch <id>`          | Waits for completion. Supports `--compact`, `--interval`, `--timeout`, `--exit-status`, and `--events` for JSON Lines progress.                                                                                                                               |
+| `run cancel <id>`         | Requests cancellation of a locally active run.                                                                                                                                                                                                                |
+| `run artifacts <id>`      | Lists local, hosted, and missing artifacts.                                                                                                                                                                                                                   |
+| `run download <id>`       | Copies or downloads artifacts to `--dir`. Use `--name` with artifact IDs or names to select outputs. Each copy gets its own directory.                                                                                                                        |
+| `run rerun <id>`          | Starts a linked attempt using the recorded workflow fingerprint. `--failed` rebuilds dependencies for unsuccessful or unreached destinations. Use `--step <id>` to target one destination step. Supports `--dry-run`, `--detach`, and `--confirm-deliveries`. |
+| `run delete <id> --force` | Deletes a finished run and its managed files.                                                                                                                                                                                                                 |
+
+These commands accept `--user-data` and `--json`. The latter also works with workflow list, inspect, check and run, legacy history and usage, and Cloud status. See [Automate workflow runs](/cli/automation) for examples.
 
 ### Pipelab Cloud sign-in
 

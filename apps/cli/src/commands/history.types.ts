@@ -1,5 +1,6 @@
-export interface HistoryCommandOptions {
+import type { UserDataOptions } from "./options.types";
+
+export interface HistoryCommandOptions extends UserDataOptions {
   get?: string;
-  userData?: string;
   limit?: number;
 }

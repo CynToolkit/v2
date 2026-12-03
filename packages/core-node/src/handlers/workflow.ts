@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   createLocalHost,
   createRunScopedWorkflowValueResolver,
@@ -23,6 +24,7 @@ import {
   type ExecutionStep,
   type LogEntry,
   type ReleaseConfig,
+  type ValidationIssue,
   type ReleaseNotificationEvent,
   parseReleaseConfig,
   useLogger,
@@ -35,6 +37,7 @@ import { workflowTaskFactories } from "../workflow-tasks/registry";
 import { createWorkflowTaskRegistry, type ProviderServices } from "../workflow-tasks";
 import { useAPI } from "../ipc-core";
 import { BuildHistoryStorage } from "./build-history";
+import { monitorWorkflowCancellation } from "./workflow-run-control";
 import { WorkflowRunCancellationRegistry } from "./workflow-run-cancellation";
 import { getPipelabCloudDownloadUrl } from "../pipelab-cloud";
 import { buildCoreReleaseRegistry } from "../release/registry";
@@ -63,6 +66,17 @@ const issuesFor = (config: ReleaseConfig) => {
     : [...issues, noDestinationIssue];
 };
 
+export class WorkflowPlanError extends Error {
+  constructor(readonly issues: ValidationIssue[]) {
+    super(
+      issues
+        .filter((issue) => issue.severity === "error")
+        .map((issue) => issue.message)
+        .join("\n"),
+    );
+  }
+}
+
 export const prepareReleaseWorkflow = (
   config: ReleaseConfig,
   version = "0.0.0",
@@ -80,7 +94,7 @@ export const prepareReleaseWorkflow = (
   };
   const { config: resolvedConfig, plan } = planReleaseForHost(config, releaseRegistry, context);
   const errors = plan.issues.filter((issue) => issue.severity === "error");
-  if (errors.length) throw new Error(errors.map((issue) => issue.message).join("\n"));
+  if (errors.length) throw new WorkflowPlanError(plan.issues);
   const valueRequirements = getReleaseWorkflowValueRequirements(
     resolvedConfig,
     plan,
@@ -240,9 +254,25 @@ const historyArtifacts = (
     };
   });
 
+export function workflowConfigFingerprint(config: ReleaseConfig) {
+  const serialized = JSON.stringify(config, (_key, value: unknown) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b, "en")))
+      : value,
+  );
+  return createHash("sha256").update(serialized).digest("hex");
+}
+
+export interface WorkflowReplayInput {
+  file?: string;
+  previousRunId?: string;
+  fingerprint?: string;
+}
+
 export interface ExecuteWorkflowOptions {
   release?: ExecuteWorkflowOptionsRelease;
   workflowConfig?: ReleaseConfig;
+  replay?: WorkflowReplayInput;
   env?: WorkflowEnvironment;
   connectionValues?: WorkflowConnectionValues;
   connectionOverrides?: readonly WorkflowConnectionOverride[];
@@ -255,29 +285,12 @@ export interface ExecuteWorkflowOptions {
   skipPreflight?: boolean;
 }
 
-export const executeWorkflow = async (
-  context: PipelabContext,
-  configName: string,
-  options: ExecuteWorkflowOptions = {},
-) => {
-  const workflowId = configName.replace(/^workflows\//, "").replace(/\.json$/, "");
-  let storedEntity: Awaited<ReturnType<ReleasePersistence["loadWithProject"]>> | undefined;
-  let stored: ReleaseConfig;
-  if (options.workflowConfig) {
-    stored = parseReleaseConfig(options.workflowConfig);
-  } else {
-    storedEntity = await new ReleasePersistence(context).loadWithProject(workflowId);
-    stored = storedEntity.config;
-  }
-  if (stored.id !== workflowId)
-    throw new Error(
-      `Workflow config ID '${stored.id}' does not match execution ID '${workflowId}'.`,
-    );
+function prepareWorkflowExecution(stored: ReleaseConfig, options: ExecuteWorkflowOptions) {
   const version = options.release?.version?.trim() || "0.0.0";
   const runEnvironment = Object.freeze({ ...(options.env ?? process.env) });
   const releaseNotes = options.release?.description?.trim() || "";
   const prepared = prepareReleaseWorkflow(stored, version, runEnvironment, releaseNotes);
-  const { config, workflow, connectionRequirements, requiredEnvironmentVariables } = prepared;
+  const { workflow, connectionRequirements, requiredEnvironmentVariables } = prepared;
   const connectionValues: Record<string, Record<string, string>> = {};
   for (const [alias, values] of Object.entries(options.connectionValues ?? {}))
     connectionValues[alias] = values;
@@ -292,6 +305,84 @@ export const executeWorkflow = async (
       requiredEnvironmentVariables,
     },
   );
+  return { version, runEnvironment, releaseNotes, prepared, valueResolver };
+}
+
+export async function checkWorkflowReadiness(
+  context: PipelabContext,
+  config: ReleaseConfig,
+  options: ExecuteWorkflowOptions = {},
+) {
+  const { version, prepared, valueResolver } = prepareWorkflowExecution(config, options);
+  const services: ProviderServices = {
+    context,
+    executables: { node: context.getNodePath(), pnpm: context.getPnpmBinPath() },
+    run: {
+      id: config.id,
+      workflowId: config.id,
+      projectId: config.project,
+      releaseVersion: version,
+    },
+    workflowCachePath: context.getCachePath(CacheFolder.Projects, config.project),
+  };
+  return valueResolver.redactObject(
+    await runPreflights({
+      ...prepared,
+      providers: builtInProviders,
+      services,
+      valueResolver,
+      signal: options.signal,
+    }),
+  );
+}
+
+export async function executeWorkflow(
+  context: PipelabContext,
+  configName: string,
+  options: ExecuteWorkflowOptions = {},
+) {
+  if (options.persist === false) return executeWorkflowInternal(context, configName, options);
+  const controller = new AbortController();
+  const signal = options.signal
+    ? AbortSignal.any([options.signal, controller.signal])
+    : controller.signal;
+  let stopMonitoring: (() => Promise<void>) | undefined;
+  try {
+    return await executeWorkflowInternal(
+      context,
+      configName,
+      { ...options, signal },
+      async (id) => {
+        stopMonitoring = await monitorWorkflowCancellation(context, id, controller);
+      },
+    );
+  } finally {
+    await stopMonitoring?.();
+  }
+}
+
+const executeWorkflowInternal = async (
+  context: PipelabContext,
+  configName: string,
+  options: ExecuteWorkflowOptions,
+  markActive?: (id: string) => Promise<void>,
+) => {
+  const workflowId = configName.replace(/^workflows\//, "").replace(/\.json$/, "");
+  let storedEntity: Awaited<ReturnType<ReleasePersistence["loadWithProject"]>> | undefined;
+  let stored: ReleaseConfig;
+  if (options.workflowConfig) {
+    stored = parseReleaseConfig(options.workflowConfig);
+  } else {
+    storedEntity = await new ReleasePersistence(context).loadWithProject(workflowId);
+    stored = storedEntity.config;
+  }
+  if (stored.id !== workflowId)
+    throw new Error(
+      `Workflow config ID '${stored.id}' does not match execution ID '${workflowId}'.`,
+    );
+  const { version, runEnvironment, releaseNotes, prepared, valueResolver } =
+    prepareWorkflowExecution(stored, options);
+  const { config, workflow, connectionRequirements, requiredEnvironmentVariables } = prepared;
   const hasEnabledBeforeBuildHooks = config.builds.some((build) =>
     build.beforeBuild?.some((hook) => hook.enabled),
   );
@@ -305,7 +396,16 @@ export const executeWorkflow = async (
   const liveLogs: LogEntry[] = [];
   // Kept so a failed run still lists what its completed steps produced.
   const liveArtifacts: WorkflowResult["artifacts"] = [];
+  const replay = {
+    ...options.replay,
+    fingerprint: options.replay?.fingerprint ?? workflowConfigFingerprint(stored),
+    needsConnections: Boolean(
+      options.connectionOverrides?.length || Object.keys(options.connectionValues ?? {}).length,
+    ),
+    needsNotes: Boolean(releaseNotes),
+  };
   if (persistHistory) {
+    await markActive?.(buildId);
     await history.save({
       id: buildId,
       projectId,
@@ -323,6 +423,7 @@ export const executeWorkflow = async (
       logs: [],
       artifacts: [],
       deliveries: [],
+      metadata: { replay },
       createdAt: startTime,
       updatedAt: startTime,
     });
@@ -460,8 +561,11 @@ export const executeWorkflow = async (
           temporaryDirectory: temporaryRunRoot,
         })
       : context;
+    options.signal?.throwIfAborted();
     const node = await ensureNodeJS(workflowContext);
+    options.signal?.throwIfAborted();
     const pnpm = await ensurePNPM(workflowContext);
+    options.signal?.throwIfAborted();
     const services: ProviderServices = {
       context: workflowContext,
       executables: { node, pnpm },
@@ -623,7 +727,7 @@ export const executeWorkflow = async (
           failedSteps: steps.filter((step) => step.status === "failed" || step.status === "skipped")
             .length,
           cancelledSteps: steps.filter((step) => step.status === "cancelled").length,
-          metadata: preflightMetadata(),
+          metadata: { replay, ...preflightMetadata() },
           error: {
             message: errorMessage,
             code: preflightFailure
@@ -699,7 +803,7 @@ export const executeWorkflow = async (
       (step) => step.status === "failed" || step.status === "skipped",
     ).length,
     cancelledSteps: 0,
-    ...(skipPreflight ? { metadata: { preflight: "skipped" } } : {}),
+    metadata: { replay, ...(skipPreflight ? { preflight: "skipped" } : {}) },
   });
   if (persistHistory) {
     await history.update(buildId, historyUpdate, projectId);

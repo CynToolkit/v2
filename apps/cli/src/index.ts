@@ -11,6 +11,10 @@ import {
   workflowUserDataOption,
   runWorkflowCommand,
   workflowRunOptions,
+  viewWorkflowCommand,
+  printWorkflowSchema,
+  workflowReleaseOptions,
+  executeWorkflowWorker,
 } from "./commands/workflows";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -19,6 +23,9 @@ import { isSupabaseAvailable } from "@pipelab/shared";
 import { config } from "dotenv";
 import { PostHog } from "posthog-node";
 import { buildCommandTelemetry } from "./telemetry";
+import { registerRunCommands } from "./commands/runs";
+import { CliError, protectMachineStdout, reportError } from "./output";
+import { workflowWorkerArgument, type WorkflowWorkerRequest } from "./commands/workflow-worker";
 
 // Desktop bundles this program as CommonJS, where import.meta is unavailable but __dirname is.
 const cliDirname =
@@ -48,13 +55,28 @@ const version = resolveCliVersion(cliDirname);
 
 const program = new Command();
 
-program.name("pipelab").description("The command line interface for Pipelab").version(version);
+program
+  .name("pipelab")
+  .description("The command line interface for Pipelab")
+  .version(version)
+  .option("--json", "Write a versioned JSON result to stdout for supported commands")
+  .option("--no-prompt", "Disable terminal prompts")
+  .exitOverride();
+const args = process.argv.slice(2);
+const flags = args.includes("--") ? args.slice(0, args.indexOf("--")) : args;
+const machine = flags.includes("--json") || (flags.includes("watch") && flags.includes("--events"));
+if (machine) program.configureOutput({ writeErr: () => undefined });
+program.hook("preAction", (_root, command) => {
+  const { json, events, prompt } = command.optsWithGlobals();
+  if (json || events) protectMachineStdout();
+  if ((json || events || prompt === false) && ["login", "setup"].includes(command.name()))
+    throw new CliError("INTERACTION_REQUIRED", "This command requires an interactive terminal.");
+  if (json && command.name() === "serve")
+    throw new CliError("INVALID_ARGUMENTS", "Use the server's readiness protocol with serve.");
+});
 
 if (!isSupabaseAvailable()) {
-  console.warn(
-    "\x1b[33m%s\x1b[0m",
-    "Warning: Authentication is currently disabled (Cloud services not configured).",
-  );
+  console.warn("Warning: Authentication is currently disabled (Cloud services not configured).");
 }
 
 program
@@ -66,13 +88,8 @@ program
   .option("--allowed-origin <origin>", "Additional allowed browser origin")
   .option("--user-data <path>", "Custom user data path")
   .action(async (options) => {
-    try {
-      options.userData = options.userData || getDefaultUserDataPath();
-      await startServer({ ...options, version, cliDirname });
-    } catch (e) {
-      console.error(e);
-      process.exit(1);
-    }
+    options.userData = options.userData || getDefaultUserDataPath();
+    await startServer({ ...options, version, cliDirname });
   });
 
 program
@@ -81,85 +98,62 @@ program
   .option("--get <build-id>", "Get a specific build entry by ID")
   .option("--user-data <path>", "Custom user data path")
   .option("--limit <number>", "Limit the number of history entries to show", "10")
-  .action(async (projectId, options) => {
-    try {
-      await historyCommand(projectId, options);
-    } catch (e) {
-      console.error(e);
-      process.exit(1);
-    }
-  });
+  .action((projectId, _options, command) => historyCommand(projectId, command.optsWithGlobals()));
 
 program
   .command("usage")
   .description("Show build history storage usage")
   .option("--user-data <path>", "Custom user data path")
-  .action(async (options) => {
-    try {
-      await usageCommand(options);
-    } catch (e) {
-      console.error(e);
-      process.exit(1);
-    }
-  });
+  .action((_options, command) => usageCommand(command.optsWithGlobals()));
 
 program
   .command("purge [project-id]")
   .description("Purge build history")
   .option("--user-data <path>", "Custom user data path")
   .option("-f, --force", "Force the destructive operation")
-  .action(async (projectId, options) => {
-    try {
-      await purgeCommand(projectId, options);
-    } catch (e) {
-      console.error(e);
-      process.exit(1);
-    }
-  });
+  .action((projectId, _options, command) => purgeCommand(projectId, command.optsWithGlobals()));
 
 program
   .command("setup")
   .description("Run the interactive setup wizard")
   .option("--user-data <path>", "Custom user data path")
-  .action(async (options) => {
-    try {
-      await setupCommand(options);
-    } catch (e) {
-      console.error(e);
-      process.exit(1);
-    }
-  });
+  .action((options) => setupCommand(options));
 
 const workflows = program.command("workflow").alias("workflows").description("Manage workflows");
-
 registerSettingsCommands(program);
+registerRunCommands(program);
 
 workflows
   .command("ls")
   .alias("list")
   .description("List all workflows")
   .addOption(workflowUserDataOption())
-  .action(async (options) => {
-    try {
-      await listWorkflowsCommand(options);
-    } catch (e) {
-      console.error(e);
-      process.exit(1);
-    }
-  });
+  .action((_options, command) => listWorkflowsCommand(command.optsWithGlobals()));
 
 const workflowRun = workflows
-  .command("run <id-or-name>")
-  .description("Run a workflow from the default profile");
+  .command("run <id-or-file>")
+  .description("Run a saved workflow or portable workflow file");
 workflowRunOptions.forEach((option) => workflowRun.addOption(option));
-workflowRun.action(async (id, options) => {
-  try {
-    await runWorkflowCommand(id, options);
-  } catch (e) {
-    console.error("Workflow execution failed:", e);
-    process.exit(1);
-  }
-});
+workflowRun.action((id, _options, command) => runWorkflowCommand(id, command.optsWithGlobals()));
+
+for (const [commandName, description] of [
+  ["view", "Inspect a workflow and its prerequisites"],
+  ["check", "Check workflow prerequisites and destination accounts"],
+]) {
+  const command = workflows
+    .command(`${commandName} <id-or-file>`)
+    .description(description)
+    .addOption(workflowUserDataOption());
+  workflowReleaseOptions().forEach((option) => command.addOption(option));
+  command.action((id, _options, cmd) =>
+    viewWorkflowCommand(id, cmd.optsWithGlobals(), commandName === "check"),
+  );
+}
+
+workflows
+  .command("schema")
+  .description("Print machine-readable workflow provider metadata")
+  .action(printWorkflowSchema);
 
 workflows
   .command("rm <id>")
@@ -168,14 +162,7 @@ workflows
   .description("Delete a workflow")
   .option("-f, --force", "Confirm deletion")
   .addOption(workflowUserDataOption())
-  .action(async (id, options) => {
-    try {
-      await deleteWorkflowCommand(id, options);
-    } catch (e) {
-      console.error(e);
-      process.exit(1);
-    }
-  });
+  .action((id, _options, command) => deleteWorkflowCommand(id, command.optsWithGlobals()));
 
 program.hook("postAction", (_thisCommand, actionCommand) => {
   if (posthog) {
@@ -187,8 +174,20 @@ program.hook("postAction", (_thisCommand, actionCommand) => {
   }
 });
 
-program.parse(process.argv);
-
-if (!process.argv.slice(2).length) {
+if (args.length === 1 && args[0] === workflowWorkerArgument && process.send) {
+  process.once("message", (request: WorkflowWorkerRequest) => {
+    let acknowledged = false;
+    void executeWorkflowWorker(request, (id) => {
+      process.send?.({ id });
+      acknowledged = true;
+    }).catch((error: unknown) => {
+      process.exitCode = 1;
+      if (!acknowledged && process.connected)
+        process.send?.({ error: error instanceof Error ? error.message : String(error) });
+    });
+  });
+} else if (!args.length) {
   program.outputHelp();
+} else {
+  void program.parseAsync(process.argv).catch((error: unknown) => reportError(error, machine));
 }
