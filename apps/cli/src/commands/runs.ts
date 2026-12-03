@@ -19,7 +19,7 @@ import { rerunWorkflow, workflowReleaseOptions, workflowUserDataOption } from ".
 const historyFor = (path?: string) =>
   new BuildHistoryStorage(new PipelabContext({ userDataPath: path || getDefaultUserDataPath() }));
 
-export async function getRun(history: BuildHistoryStorage, id: string) {
+async function getRun(history: BuildHistoryStorage, id: string) {
   const run = await history.get(id);
   if (!run) throw new CliError("RUN_NOT_FOUND", `Run "${id}" was not found.`);
   return run;
