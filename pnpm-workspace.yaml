@@ -20,3 +20,7 @@ onlyBuiltDependencies:
   - "msw"
   - "sharp"
   - "vue-demi"
+
+patchedDependencies:
+  node-gyp@13.1.0: patches/node-gyp@13.1.0.patch
+  pacote@22.0.1: patches/pacote@22.0.1.patch
