@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, open, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readFile, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { once } from "node:events";
@@ -185,6 +185,52 @@ describe("CLI run management", () => {
       stdout: expect.stringContaining("RUN_NOT_FOUND"),
     });
   }, 90_000);
+
+  test("targets one destination step and retries only failed deliveries", async () => {
+    const { file, config } = await fixture();
+    const blocker = join(sandbox!.paths.output, "blocker");
+    await writeFile(blocker, "file");
+    const [existing] = config.destinations;
+    config.destinations.push({
+      ...existing,
+      id: "retry",
+      slots: [
+        {
+          ...existing.slots[0],
+          config: { outputDir: join(blocker, "delivered") },
+        },
+      ],
+    });
+    await writeFile(file, JSON.stringify(config));
+
+    const started = await cli("workflow", "run", file, "--no-fail-on-error", "--json");
+    const { runId } = JSON.parse(started.stdout).data;
+    const viewed = await cli("run", "view", runId, "--json");
+    const { steps } = JSON.parse(viewed.stdout).data;
+    const successfulStep = steps.find(
+      (step: { destinationId?: string }) => step.destinationId === "folder",
+    );
+
+    const planned = await cli(
+      "run",
+      "rerun",
+      runId,
+      "--step",
+      successfulStep.id,
+      "--dry-run",
+      "--json",
+    );
+    const plannedSteps = JSON.parse(planned.stdout).data.steps;
+    expect(
+      plannedSteps.filter((step: { destinationId?: string }) => step.destinationId),
+    ).toMatchObject([{ destinationId: "folder" }]);
+
+    await unlink(blocker);
+    const retried = await cli("run", "rerun", runId, "--failed", "--confirm-deliveries", "--json");
+    expect(JSON.parse(retried.stdout).data.result.deliveries).toMatchObject([
+      { destinationId: "retry", status: "completed" },
+    ]);
+  }, 60_000);
 
   test("watches and cancels a detached workflow from separate processes", async () => {
     const { file } = await fixture(true);

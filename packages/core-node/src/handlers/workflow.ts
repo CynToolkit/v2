@@ -776,27 +776,27 @@ const executeWorkflowInternal = async (
     deliveries: result.deliveries,
     output: result.outputs,
     logs: [...liveLogs],
-    steps: Object.values(result.steps).map((step) =>
-      Object.assign(
-        {
-          id: step.id,
-          name: step.id,
-          uses: step.uses,
-          status: step.status,
-          startTime: step.startedAt,
-          endTime: step.completedAt,
-          duration: step.duration,
-          phases: step.phases,
-          diagnostics: step.diagnostics,
-          logs: [...(liveSteps.find((candidate) => candidate.id === step.id)?.logs || [])],
-          output: step.outputs,
-          error: step.error
-            ? { message: step.error.message, code: step.error.name, timestamp: step.completedAt }
-            : undefined,
-        },
-        step.blockedBy?.length ? { blockedBy: step.blockedBy } : {},
-      ),
-    ),
+    steps: Object.values(result.steps).map((step) => {
+      const live = liveSteps.find((candidate) => candidate.id === step.id);
+      return {
+        ...live,
+        id: step.id,
+        name: step.id,
+        uses: step.uses,
+        status: step.status,
+        startTime: step.startedAt,
+        endTime: step.completedAt,
+        duration: step.duration,
+        phases: step.phases,
+        diagnostics: step.diagnostics,
+        logs: live?.logs ?? [],
+        output: step.outputs,
+        error: step.error
+          ? { message: step.error.message, code: step.error.name, timestamp: step.completedAt }
+          : undefined,
+        ...(step.blockedBy?.length ? { blockedBy: step.blockedBy } : {}),
+      };
+    }),
     completedSteps: Object.values(result.steps).filter((step) => step.status === "completed")
       .length,
     failedSteps: Object.values(result.steps).filter(
