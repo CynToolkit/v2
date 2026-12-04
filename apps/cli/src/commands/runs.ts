@@ -14,6 +14,7 @@ import type { BuildHistoryEntry } from "@pipelab/shared";
 import { Option, type Command } from "commander";
 import { getDefaultUserDataPath } from "../paths";
 import { CliError, writeJson } from "../output";
+import { formatElapsed, ink, printTable, statusLabel } from "../terminal";
 import { rerunWorkflow, workflowReleaseOptions, workflowUserDataOption } from "./workflows";
 
 const historyFor = (path?: string) =>
@@ -48,10 +49,24 @@ function runSummary(run: BuildHistoryEntry) {
   };
 }
 
+const runName = (run: BuildHistoryEntry) => run.workflowName ?? run.workflowId ?? run.projectId;
+
 function printSummary(run: BuildHistoryEntry) {
-  console.log(
-    `${run.id}  ${run.status}  ${run.workflowName ?? run.workflowId ?? run.projectId}  ${new Date(run.startTime).toISOString()}`,
-  );
+  const name = ink(runName(run), "bold");
+  console.log(`${statusLabel(run.status)}  ${name}`);
+  const details = [
+    run.id,
+    run.version && `v${run.version}`,
+    run.duration !== undefined && formatElapsed(run.duration),
+    new Date(run.startTime).toISOString(),
+  ];
+  console.log(ink(details.filter(Boolean).join("  ·  "), "dim"));
+}
+
+function printWatchProgress(settled: number, total: number) {
+  const filled = total ? Math.min(20, Math.round((20 * settled) / total)) : 0;
+  const progress = ink("━".repeat(filled), "cyan") + ink("─".repeat(20 - filled), "dim");
+  console.log(`  ${progress}  ${settled}/${total} steps`);
 }
 
 function setExitStatus(run: BuildHistoryEntry, requested: boolean) {
@@ -127,7 +142,30 @@ export function registerRunCommands(program: Command) {
         .slice(0, limit);
       if (json) writeJson(matches.map(runSummary));
       else if (!matches.length) console.log("No runs found.");
-      else matches.forEach(printSummary);
+      else {
+        const wide = !process.stdout.isTTY || process.stdout.columns >= 104;
+        printTable(
+          [
+            "STATUS",
+            "RUN ID",
+            "VERSION",
+            ...(wide ? ["STARTED (UTC)", "DURATION"] : []),
+            "WORKFLOW",
+          ],
+          matches.map((run) => [
+            statusLabel(run.status),
+            ink(run.id, "dim"),
+            run.version ?? "—",
+            ...(wide
+              ? [
+                  new Date(run.startTime).toISOString().replace("T", " ").slice(0, 19),
+                  run.duration === undefined ? "—" : formatElapsed(run.duration),
+                ]
+              : []),
+            runName(run),
+          ]),
+        );
+      }
     });
 
   runs
@@ -170,9 +208,15 @@ export function registerRunCommands(program: Command) {
             error: selectedStep?.error ?? (!step ? run.error : undefined),
           });
         else {
-          for (const entry of selected) console.log(entry.message);
+          for (const entry of selected) {
+            const tone =
+              entry.level === "error" ? "red" : entry.level === "warn" ? "yellow" : "dim";
+            const time = new Date(entry.timestamp).toISOString().slice(11, 19);
+            const prefix = ink(`${time} ${entry.level.toUpperCase()}`, tone);
+            console.log(process.stdout.isTTY ? `${prefix}  ${entry.message}` : entry.message);
+          }
           if (selectedStep?.error || (!step && run.error))
-            console.log((selectedStep?.error ?? run.error)?.message);
+            console.log(ink((selectedStep?.error ?? run.error)?.message ?? "", "red"));
         }
       } else if (json) {
         const summary = terminalSummary(run);
@@ -181,20 +225,36 @@ export function registerRunCommands(program: Command) {
         );
       } else {
         printSummary(run);
-        if (run.duration !== undefined) console.log(`Duration: ${run.duration} ms`);
-        for (const entry of selectedStep ? [selectedStep] : run.steps) {
-          console.log(
-            `  ${entry.status.padEnd(10)} ${entry.id}${entry.error ? ` (${entry.error.message})` : ""}`,
+        const steps = selectedStep ? [selectedStep] : run.steps;
+        if (steps.length) {
+          console.log();
+          printTable(
+            ["STATUS", "STEP"],
+            steps.map((entry) => [
+              statusLabel(entry.status),
+              `${entry.id}${entry.error ? `  —  ${entry.error.message}` : ""}`,
+            ]),
           );
         }
         if (!selectedStep) {
-          for (const delivery of run.deliveries ?? [])
-            console.log(
-              `  ${delivery.status}  ${delivery.destinationName ?? delivery.destinationId}/${delivery.slotId}`,
+          if (run.deliveries?.length) {
+            console.log();
+            printTable(
+              ["STATUS", "DELIVERY"],
+              run.deliveries.map((delivery) => [
+                statusLabel(delivery.status),
+                `${delivery.destinationName ?? delivery.destinationId}/${delivery.slotId}`,
+              ]),
             );
-          for (const artifact of run.artifacts ?? [])
-            console.log(`  Artifact ${artifact.id}  ${artifact.artifact}`);
-          if (run.error) console.log(run.error.message);
+          }
+          if (run.artifacts?.length) {
+            console.log();
+            printTable(
+              ["ARTIFACT ID", "ARTIFACT"],
+              run.artifacts.map((artifact) => [ink(artifact.id, "dim"), artifact.artifact]),
+            );
+          }
+          if (run.error) console.log(ink(run.error.message, "red"));
         }
       }
       setExitStatus(run, exitStatus);
@@ -216,23 +276,44 @@ export function registerRunCommands(program: Command) {
       const context = new PipelabContext({ userDataPath: userData || getDefaultUserDataPath() });
       const observed = new Map<string, string>();
       const started = Date.now();
+      const human = !events && !json;
+      let announced = false;
+      let previousSettled: number | undefined;
       while (true) {
         const run = await getRun(history, id);
+        if (human && !announced) {
+          console.log(`${ink(runName(run), "bold")}  ${ink(run.id, "dim")}`);
+          announced = true;
+        }
+        let changed = false;
         for (const step of run.steps) {
           const phases = step.phases?.map(({ id, status }) => ({ id, status }));
           const signature = JSON.stringify([step.status, phases]);
           if (observed.get(step.id) === signature) continue;
           observed.set(step.id, signature);
+          changed = true;
           if (events)
             writeJson({ runId: id, stepId: step.id, status: step.status, phases }, "step");
-          else if (!json && (!compact || step.status === "running" || step.status === "failed"))
+          else if (human && (!compact || step.status === "running" || step.status === "failed"))
             console.log(
-              `${step.status.padEnd(10)} ${step.id}${phases?.length ? `  ${phases.map(({ id, status }) => `${id}=${status}`).join(" ")}` : ""}`,
+              `  ${statusLabel(step.status)}  ${step.id}${phases?.length ? ink(`  ${phases.map(({ id, status }) => `${id}=${status}`).join("  ")}`, "dim") : ""}`,
             );
+        }
+        if (human && changed) {
+          const settled = run.steps.filter(
+            ({ status }) => status !== "pending" && status !== "running",
+          ).length;
+          if (settled !== previousSettled) {
+            printWatchProgress(settled, run.totalSteps);
+            previousSettled = settled;
+          }
         }
         if (run.status !== "running") {
           if (events || json) writeJson(terminalSummary(run));
-          else printSummary(run);
+          else {
+            console.log();
+            printSummary(run);
+          }
           setExitStatus(run, exitStatus);
           return;
         }
@@ -263,7 +344,7 @@ export function registerRunCommands(program: Command) {
         run.status === "running" && (await requestWorkflowCancellation(context, id));
       if (!requested) throw new CliError("RUN_NOT_ACTIVE", `Run "${id}" is not active.`);
       if (json) writeJson({ id, cancellationRequested: true });
-      else console.log(`Cancellation requested for ${id}.`);
+      else console.log(ink(`Cancellation requested for ${id}.`, "cyan"));
     });
 
   runs
@@ -280,7 +361,7 @@ export function registerRunCommands(program: Command) {
         throw new CliError("RUN_ACTIVE", "Wait for the run to finish before deleting it.");
       await history.deleteWithArtifacts(id, run.projectId);
       if (json) writeJson({ id, deleted: true });
-      else console.log(`Deleted run ${id}.`);
+      else console.log(ink(`Deleted run ${id}.`, "green"));
     });
 
   runs
@@ -293,8 +374,14 @@ export function registerRunCommands(program: Command) {
       if (json) writeJson(artifacts);
       else if (!artifacts.length) console.log("No artifacts found.");
       else
-        for (const artifact of artifacts)
-          console.log(`${artifact.id}  ${artifact.artifact}  ${artifact.availability}`);
+        printTable(
+          ["AVAILABILITY", "ARTIFACT ID", "ARTIFACT"],
+          artifacts.map((artifact) => [
+            statusLabel(artifact.availability),
+            ink(artifact.id, "dim"),
+            artifact.artifact,
+          ]),
+        );
     });
 
   runs
@@ -364,6 +451,11 @@ export function registerRunCommands(program: Command) {
         }
       }
       if (json) writeJson(copied);
+      else if (process.stdout.isTTY)
+        printTable(
+          ["ARTIFACT ID", "DOWNLOADED TO"],
+          copied.map(({ id, path }) => [ink(id, "dim"), ink(path, "green")]),
+        );
       else for (const artifact of copied) console.log(artifact.path);
     });
 

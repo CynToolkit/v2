@@ -1,4 +1,4 @@
-import { createWriteStream } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir as mkdirP, writeFile, stat, readdir } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import type { Readable } from "node:stream";
@@ -25,10 +25,15 @@ export const ensure = async (filesPath: string, defaultContent = "{}") => {
 /**
  * Extracts a .tar.gz archive.
  */
-export async function extractTarGz(archivePath: string, destinationDir: string): Promise<void> {
+export async function extractTarGz(
+  archivePath: string,
+  destinationDir: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  signal?.throwIfAborted();
   await mkdirP(destinationDir, { recursive: true });
   await tar.x({
-    file: archivePath,
+    ...(signal ? { input: createReadStream(archivePath, { signal }) } : { file: archivePath }),
     cwd: destinationDir,
   });
 }

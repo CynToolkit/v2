@@ -1,14 +1,27 @@
 import * as p from "@clack/prompts";
 import { createPipelabCloudAuthClient, PipelabContext } from "@pipelab/core-node";
 import { loginToPoki, loginToSteam } from "@pipelab/providers";
+import { isSupabaseAvailable } from "@pipelab/shared";
 import type { Command } from "commander";
 import { Option } from "commander";
 import { CliError, writeJson } from "../output";
+import { ink } from "../terminal";
 import { getDefaultUserDataPath } from "../paths";
 import type { UserDataOptions } from "./options.types";
 
 const contextFor = (userDataPath?: string) =>
   new PipelabContext({ userDataPath: userDataPath || getDefaultUserDataPath() });
+
+const cloudClientFor = (userData: string | undefined, json?: boolean) => {
+  const client =
+    json && !isSupabaseAvailable() ? undefined : createPipelabCloudAuthClient(contextFor(userData));
+  if (!client)
+    throw new CliError(
+      "CLOUD_UNAVAILABLE",
+      "Pipelab Cloud is not configured for this installation.",
+    );
+  return client;
+};
 
 const userDataOption = () => new Option("--user-data <path>", "Custom user-data directory");
 
@@ -57,7 +70,9 @@ export const registerSettingsCommands = (program: Command) => {
           console.log("Check your email to verify the account before uploading to Pipelab Cloud.");
           return;
         }
-        console.log(`Signed in to Pipelab Cloud as ${data.user.email ?? email.trim()}.`);
+        console.log(
+          ink(`Signed in to Pipelab Cloud as ${data.user.email ?? email.trim()}.`, "green"),
+        );
         console.log("Your local session is stored in the operating system credential store.");
       } catch (error) {
         console.error(errorMessage(error));
@@ -71,18 +86,15 @@ export const registerSettingsCommands = (program: Command) => {
     .addOption(userDataOption())
     .action(async (_options, command) => {
       const { userData, json } = command.optsWithGlobals();
-      const client = createPipelabCloudAuthClient(contextFor(userData));
-      if (!client)
-        throw new CliError(
-          "CLOUD_UNAVAILABLE",
-          "Pipelab Cloud is not configured for this installation.",
-        );
+      const client = cloudClientFor(userData, json);
       const { data, error } = await client.auth.getUser();
       const user = !error && data.user && !data.user.is_anonymous ? data.user : undefined;
       if (json) writeJson({ signedIn: Boolean(user), email: user?.email });
       else if (user)
-        console.log(`Signed in to Pipelab Cloud as ${user.email ?? "your Pipelab account"}.`);
-      else console.log("Not signed in to Pipelab Cloud.");
+        console.log(
+          ink(`Signed in to Pipelab Cloud as ${user.email ?? "your Pipelab account"}.`, "green"),
+        );
+      else console.log(ink("Not signed in to Pipelab Cloud.", "dim"));
     });
 
   cloud
@@ -91,16 +103,11 @@ export const registerSettingsCommands = (program: Command) => {
     .addOption(userDataOption())
     .action(async (_options, command) => {
       const { userData, json } = command.optsWithGlobals();
-      const client = createPipelabCloudAuthClient(contextFor(userData));
-      if (!client)
-        throw new CliError(
-          "CLOUD_UNAVAILABLE",
-          "Pipelab Cloud is not configured for this installation.",
-        );
+      const client = cloudClientFor(userData, json);
       const { error } = await client.auth.signOut({ scope: "local" });
       if (error) throw error;
       if (json) writeJson({ signedIn: false });
-      else console.log("Signed out of Pipelab Cloud on this device.");
+      else console.log(ink("Signed out of Pipelab Cloud on this device.", "green"));
     });
 
   integrations
@@ -115,7 +122,7 @@ export const registerSettingsCommands = (program: Command) => {
       try {
         const context = contextFor(options.userData);
         await loginToPoki({ thirdPartyPath: context.getThirdPartyPath(), account });
-        console.log("Poki login saved. No build was uploaded.");
+        console.log(ink("Poki login saved. No build was uploaded.", "green"));
       } catch (error) {
         console.error(errorMessage(error));
         process.exitCode = 1;
@@ -149,7 +156,7 @@ export const registerSettingsCommands = (program: Command) => {
       try {
         const context = contextFor(options.userData);
         await loginToSteam(context, username);
-        console.log("SteamCMD login saved. No build was uploaded.");
+        console.log(ink("SteamCMD login saved. No build was uploaded.", "green"));
       } catch (error) {
         console.error(errorMessage(error));
         process.exitCode = 1;

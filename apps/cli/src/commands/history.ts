@@ -1,7 +1,7 @@
 import { PipelabContext, BuildHistoryStorage } from "@pipelab/core-node";
 import { getDefaultUserDataPath } from "../paths";
-import type { BuildHistoryEntry } from "@pipelab/shared";
 import { CliError, writeJson } from "../output";
+import { formatElapsed, ink, printTable, statusLabel } from "../terminal";
 import type { HistoryCommandOptions } from "./history.types";
 
 export async function historyCommand(
@@ -31,13 +31,15 @@ export async function historyCommand(
     const recentEntries = entries.slice(-limit);
     if (options.json) writeJson(recentEntries);
     else if (recentEntries.length > 0) {
-      const formatted = recentEntries.map((e: BuildHistoryEntry) => ({
-        ID: e.id,
-        Status: e.status,
-        "Start Time": new Date(e.startTime).toLocaleString(),
-        Duration: e.duration ? `${(e.duration / 1000).toFixed(2)}s` : "N/A",
-      }));
-      console.table(formatted);
+      printTable(
+        ["STATUS", "RUN ID", "STARTED (UTC)", "DURATION"],
+        recentEntries.map((entry) => [
+          statusLabel(entry.status),
+          ink(entry.id, "dim"),
+          new Date(entry.startTime).toISOString().replace("T", " ").slice(0, 19),
+          entry.duration === undefined ? "—" : formatElapsed(entry.duration),
+        ]),
+      );
     } else {
       console.log(`No workflow history found for project "${projectId}".`);
     }

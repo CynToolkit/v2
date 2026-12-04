@@ -273,7 +273,8 @@ describe("CLI release dry-run", () => {
       );
 
       const listed = await runCLI(["workflow", "list", "--user-data", sandbox.paths.userData]);
-      expect(listed.stdout).toContain("Command workflow (workflow-command-test)");
+      expect(listed.stdout).toContain("WORKFLOW ID");
+      expect(listed.stdout).toMatch(/workflow-command-test[^\n]*Command workflow/);
 
       const dryRun = await runCLI([
         "workflow",
