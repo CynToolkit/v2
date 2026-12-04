@@ -530,6 +530,7 @@ describe("workflow CLI result output", () => {
         receivedEvents.push(event.type);
         options?.onEvent?.(event);
       };
+      options?.logger?.info("Downloading Node.js v24.14.1 · 50%");
       emit({ type: "step.started", stepId, uses: "filesystem:copy", timestamp: 1 });
       emit({ type: "phase.started", stepId, phaseId: "prepare", title: "Prepare", timestamp: 2 });
       emit({
@@ -579,6 +580,7 @@ describe("workflow CLI result output", () => {
       "step.completed",
     ]);
     const rendered = renderedOutput.join("");
+    expect(rendered).toContain("Runtime ready");
     expect(rendered).toContain("Prepare");
     expect(rendered).toContain("Install");
     expect(rendered).toContain("Package");

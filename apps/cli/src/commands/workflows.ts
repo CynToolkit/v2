@@ -34,12 +34,12 @@ import { workflowStepTitle } from "./workflow-task-title";
 import { createWorkflowTaskOutputBuffer, workflowTaskOutputLines } from "./workflow-task-output";
 import type { RunWorkflowCommandOptions, RunCompletion, WorkflowLogs } from "./workflows.types";
 import { CliError, writeJson } from "../output";
+import { formatElapsed, ink, printTable, statusLabel } from "../terminal";
 import { startWorkflowWorker, type WorkflowWorkerRequest } from "./workflow-worker";
 import type { UserDataOptions } from "./options.types";
 import type { ForcedUserDataOptions } from "./options.types";
 
-export const formatWorkflowStepElapsed = (durationMs: number) =>
-  durationMs < 1_000 ? `${Math.round(durationMs)} ms` : `${(durationMs / 1_000).toFixed(2)} s`;
+export const formatWorkflowStepElapsed = formatElapsed;
 
 const workflowTaskOutputLineLimit = 1;
 const workflowPhaseOutputLine = (line: string) => {
@@ -57,6 +57,7 @@ export const createWorkflowListr = (
   execution: Promise<unknown>,
   onWorkflowTask: (task: WorkflowListrTask) => void = () => undefined,
   onExecutionFailure: (error: unknown) => void = () => undefined,
+  preparationTask?: ListrTask,
 ) => {
   void execution.catch(onExecutionFailure);
   return new Listr(
@@ -67,6 +68,7 @@ export const createWorkflowListr = (
           onWorkflowTask(task);
           return task.newListr(
             [
+              ...(preparationTask ? [preparationTask] : []),
               {
                 title: "Workflow steps",
                 task: (_ctx: unknown, steps: WorkflowListrTask) =>
@@ -112,6 +114,8 @@ export const createWorkflowListr = (
     {
       concurrent: true,
       exitOnError: true,
+      // Let the workflow engine handle Ctrl+C so it can finish writing run history.
+      registerSignalListeners: false,
       rendererOptions: {
         collapseErrors: false,
         collapseSubtasks: false,
@@ -298,6 +302,15 @@ const loadWorkflowFile = async (path: string): Promise<ReleaseConfig> => {
   return config;
 };
 
+const providerLabel = (id?: string) => {
+  const segments = id?.split("/");
+  return (
+    segments?.find((part) => part.startsWith("plugin-"))?.slice("plugin-".length) ??
+    segments?.at(-1) ??
+    "—"
+  );
+};
+
 export async function listWorkflowsCommand(options: UserDataOptions = {}) {
   const context = contextFor(options.userData);
   const entries = await workflowEntries(context);
@@ -318,12 +331,15 @@ export async function listWorkflowsCommand(options: UserDataOptions = {}) {
   if (options.json) writeJson(workflows);
   else if (!workflows.length) console.log("No workflows found.");
   else
-    for (const flow of workflows) {
-      console.log(`${flow.name || "Unnamed workflow"} (${flow.id})`);
-      console.log(`   Source: ${flow.source || "None"}`);
-      console.log(`   Destinations: ${flow.destinations.join(", ") || "None"}`);
-      console.log(`   Last modified: ${flow.lastModified || "Unknown"}`);
-    }
+    printTable(
+      ["WORKFLOW ID", "LAST MODIFIED", "SOURCE → DESTINATIONS", "WORKFLOW"],
+      workflows.map((flow) => [
+        ink(flow.id, "dim"),
+        flow.lastModified || "—",
+        `${providerLabel(flow.source)} → ${flow.destinations.map(providerLabel).join(", ") || "—"}`,
+        flow.name || "Unnamed workflow",
+      ]),
+    );
 }
 
 export async function deleteWorkflowCommand(id: string, options: ForcedUserDataOptions) {
@@ -332,7 +348,7 @@ export async function deleteWorkflowCommand(id: string, options: ForcedUserDataO
   const persistence = new ReleasePersistence(context);
   await persistence.delete(id);
   if (options.json) writeJson({ id, deleted: true });
-  else console.log(`Deleted workflow "${id}".`);
+  else console.log(ink(`Deleted workflow "${id}".`, "green"));
 }
 
 /** The version the project source declares, when the workflow allows prefilling from it. */
@@ -428,11 +444,23 @@ export async function viewWorkflowCommand(
         : "ready";
     if (options.json) writeJson({ id: config.id, status, checks });
     else {
-      console.log(`Readiness for ${config.name || config.id}: ${status}`);
-      for (const { destination, result } of checks)
-        console.log(
-          `  ${destination}: ${result.status}${result.status === "failed" ? ` (${result.message})` : result.status === "unverifiable" ? ` (${result.reason})` : ""}`,
+      console.log(`${statusLabel(status)}  ${ink(config.name || config.id, "bold")}`);
+      if (checks.length) {
+        printTable(
+          ["STATUS", "DESTINATION", "DETAIL"],
+          checks.map(({ destination, result }) => [
+            statusLabel(result.status),
+            destination,
+            result.status === "failed"
+              ? result.message
+              : result.status === "unverifiable"
+                ? result.reason
+                : "—",
+          ]),
         );
+      } else {
+        console.log(ink("No provider checks configured.", "dim"));
+      }
     }
     if (status === "failed") process.exitCode = 1;
     return;
@@ -459,18 +487,28 @@ export async function viewWorkflowCommand(
   };
   if (options.json) writeJson(summary);
   else {
-    console.log(`${config.name || config.id} (${config.id})`);
-    console.log(`Source: ${summary.source}`);
-    for (const build of summary.builds)
-      console.log(`  Build ${build.id}: ${build.targets.join(", ")}`);
-    for (const destination of summary.destinations)
+    console.log(`${ink(config.name || config.id, "bold")}  ${ink(config.id, "dim")}`);
+    console.log(ink(`Project ${config.project}${file ? `  ·  ${file}` : ""}`, "dim"));
+    console.log();
+    printTable(
+      ["STAGE", "NAME", "DETAIL"],
+      [
+        ["Source", providerLabel(summary.source), summary.source],
+        ...summary.builds.map((build) => ["Build", build.id, build.targets.join(", ")]),
+        ...summary.destinations.map((destination) => [
+          "Destination",
+          destination.id,
+          destination.enabled ? destination.provider : statusLabel("disabled"),
+        ]),
+      ],
+    );
+    if (summary.requiredEnvironmentVariables.length)
+      console.log(`
+${ink("Environment", "bold")}  ${summary.requiredEnvironmentVariables.join(", ")}`);
+    if (summary.connectionRequirements.length)
       console.log(
-        `  Destination ${destination.id}: ${destination.provider}${destination.enabled ? "" : " (disabled)"}`,
+        `${ink("Connections", "bold")}  ${summary.connectionRequirements.map(({ alias }) => alias).join(", ")}`,
       );
-    for (const variable of summary.requiredEnvironmentVariables)
-      console.log(`  Environment: ${variable}`);
-    for (const connection of summary.connectionRequirements)
-      console.log(`  Connection: ${connection.alias}`);
   }
 }
 
@@ -529,8 +567,18 @@ async function runSelectedWorkflow(
       });
     } else {
       console.log(
-        `Dry run for ${label}: ${flow.builds.length} build profile(s), ${flow.destinations.length} destination(s)`,
+        ink(
+          `Dry run for ${label}: ${flow.builds.length} build profile(s), ${flow.destinations.length} destination(s)`,
+          "bold",
+        ),
       );
+      if (process.stdout.isTTY && prepared.workflow.steps.length) {
+        console.log();
+        printTable(
+          ["STEP", "ACTION"],
+          prepared.workflow.steps.map(({ id, uses }) => [id, uses]),
+        );
+      }
       if (checks.length)
         console.log(
           `A real run checks these destinations first (not checked in a dry run): ${checks.join(", ")}`,
@@ -541,6 +589,7 @@ async function runSelectedWorkflow(
   if (options.detach) {
     const runId = await startWorkflowWorker({ config: flow, options });
     if (options.json) writeJson({ runId, status: "started" });
+    else if (process.stdout.isTTY) console.log(`${statusLabel("running")}  ${ink(runId, "bold")}`);
     else console.log(runId);
     return;
   }
@@ -728,6 +777,10 @@ async function runWithRenderer(
   const taskTimers = new Map<string, ReturnType<typeof setInterval>>();
   const workflowTitle = flow.name || "Workflow";
   let workflowTaskControl: WorkflowListrTask | undefined;
+  let preparationControl: WorkflowListrTask | undefined;
+  let preparationTitle = "Preparing runtime";
+  let runtimeStarted = false;
+  const preparationReady = Promise.withResolvers<void>();
   const workflowStartedAt = performance.now();
   const updateWorkflowTitle = (durationMs = performance.now() - workflowStartedAt) => {
     if (workflowTaskControl) {
@@ -871,7 +924,7 @@ async function runWithRenderer(
   };
   const printWorkflowLogs = () => {
     if (!options.verbose || workflowLogs.length === 0) return;
-    console.log("\nWorkflow logs:");
+    console.log(`\n${ink("Workflow logs", "bold")}`);
     for (const { stepTitle, message } of workflowLogs) {
       for (const line of workflowTaskOutputLines(message)) console.log(`[${stepTitle}] ${line}`);
     }
@@ -962,11 +1015,19 @@ async function runWithRenderer(
     {
       ...engineOptions,
       logger: {
-        info: () => undefined,
+        info: (...args) => {
+          if (runtimeStarted) return;
+          preparationTitle = `Preparing runtime · ${args.join(" ")}`;
+          if (preparationControl) preparationControl.title = preparationTitle;
+        },
         warn: (...args) => console.warn(...args),
         error: (...args) => console.error(...args),
       },
       onEvent: (event: WorkflowEvent) => {
+        if (!runtimeStarted) {
+          runtimeStarted = true;
+          preparationReady.resolve();
+        }
         if (event.type === "step.started") {
           startTaskTimer(event.stepId);
           updateTask(event.stepId, ListrTaskState.STARTED);
@@ -1101,6 +1162,8 @@ async function runWithRenderer(
       console.debug = originalConsoleDebug;
     })
     .catch(() => undefined);
+  const preparation = Promise.race([preparationReady.promise, execution.then(() => undefined)]);
+  void preparation.catch(() => undefined);
   const listr = createWorkflowListr(
     workflowTitle,
     taskGroups,
@@ -1132,6 +1195,15 @@ async function runWithRenderer(
         settledSteps.add(step.id);
         completion.get(step.id)?.resolve();
       }
+    },
+    {
+      title: "Preparing runtime",
+      task: async (_context: unknown, task: WorkflowListrTask) => {
+        preparationControl = task;
+        task.title = preparationTitle;
+        await preparation;
+        task.title = "Runtime ready";
+      },
     },
   );
   const listRun = listr.run();

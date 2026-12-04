@@ -27,7 +27,7 @@ describe("CLI run management", () => {
         {
           cwd: root,
           stdio: ["ignore", stdoutFile.fd, stderrFile.fd],
-          env: { ...process.env, TEST: "true" },
+          env: { ...process.env, TEST: "true", SUPABASE_URL: "", SUPABASE_PUBLISHABLE_KEY: "" },
         },
       );
       const timer = setTimeout(() => child.kill("SIGKILL"), 45_000);
@@ -135,6 +135,7 @@ describe("CLI run management", () => {
 
     const started = await cli("workflow", "run", file, "--json");
     const { runId } = JSON.parse(started.stdout).data;
+    expect(runId).toMatch(/^[a-zA-Z0-9_][a-zA-Z0-9_-]*$/);
     const listed = await cli(
       "run",
       "list",
@@ -145,8 +146,21 @@ describe("CLI run management", () => {
       "--json",
     );
     expect(JSON.parse(listed.stdout).data).toMatchObject([{ id: runId, status: "completed" }]);
+    const terminalList = await cli("run", "list", "--workflow", config.id);
+    expect(terminalList.stdout).toContain("RUN ID");
+    expect(terminalList.stdout).toContain("✓ Completed");
+    expect(terminalList.stdout).toContain(runId);
+
     const viewed = await cli("run", "view", runId, "--json", "--exit-status");
     expect(JSON.parse(viewed.stdout).data.deliveries).toMatchObject([{ status: "completed" }]);
+    const terminalWatch = await cli("run", "watch", runId, "--compact");
+    expect(terminalWatch.stdout).toContain("✓ Completed");
+    expect(terminalWatch.stdout).not.toContain("schemaVersion");
+    const finalWatch = await cli("run", "watch", runId, "--json");
+    expect(JSON.parse(finalWatch.stdout)).toMatchObject({
+      type: "result",
+      data: { id: runId, status: "completed" },
+    });
     const watched = await cli("run", "watch", runId, "--events");
     const events = watched.stdout
       .trim()
@@ -259,6 +273,21 @@ describe("CLI run management", () => {
     });
     activeRun = undefined;
   }, 60_000);
+
+  test("omits startup notices from JSON output even when stdout and stderr are combined", async () => {
+    sandbox = await createSandbox("cli-json-workflow-list");
+    const { stdout, stderr } = await cli("workflow", "ls", "--json");
+    expect(JSON.parse(stdout + stderr)).toEqual({ schemaVersion: 1, type: "result", data: [] });
+  });
+
+  test("reports unconfigured Cloud as a JSON error without a startup warning", async () => {
+    sandbox = await createSandbox("cli-json-cloud-status");
+    await expect(cli("settings", "cloud", "status", "--json")).rejects.toMatchObject({
+      code: 1,
+      stdout: expect.stringContaining('"code":"CLOUD_UNAVAILABLE"'),
+      stderr: "",
+    });
+  });
 
   test("emits parseable errors for bad arguments", async () => {
     await fixture();

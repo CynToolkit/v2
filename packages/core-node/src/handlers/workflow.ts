@@ -11,7 +11,7 @@ import {
   type Logger as WorkflowLogger,
   type WorkflowResult,
 } from "@pipelab/workflow-runtime";
-import { nanoid } from "nanoid";
+import { customAlphabet, nanoid } from "nanoid";
 import { mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -53,6 +53,12 @@ import { applyRetention } from "../release/apply-retention";
 import { dispatchRunNotifications } from "../release/notifications";
 import { PreflightFailedError, runPreflights, type PreflightOutcome } from "../release/preflight";
 import type { ExecuteWorkflowOptionsRelease } from "./workflow.types";
+
+// Run IDs are positional CLI arguments, so they cannot start with a hyphen.
+const newRunId = customAlphabet(
+  "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz",
+  21,
+);
 
 const host = () => ({ platform: process.platform, architecture: process.arch });
 const registry = () => buildCoreReleaseRegistry();
@@ -387,7 +393,7 @@ const executeWorkflowInternal = async (
     build.beforeBuild?.some((hook) => hook.enabled),
   );
   const { logger } = useLogger();
-  const buildId = nanoid();
+  const buildId = newRunId();
   const history = new BuildHistoryStorage(context);
   const persistHistory = options.persist !== false;
   const startTime = Date.now();
@@ -562,9 +568,10 @@ const executeWorkflowInternal = async (
         })
       : context;
     options.signal?.throwIfAborted();
-    const node = await ensureNodeJS(workflowContext);
+    const runtimeOptions = { signal: options.signal, onProgress: options.logger?.info };
+    const node = await ensureNodeJS(workflowContext, undefined, runtimeOptions);
     options.signal?.throwIfAborted();
-    const pnpm = await ensurePNPM(workflowContext);
+    const pnpm = await ensurePNPM(workflowContext, undefined, runtimeOptions);
     options.signal?.throwIfAborted();
     const services: ProviderServices = {
       context: workflowContext,

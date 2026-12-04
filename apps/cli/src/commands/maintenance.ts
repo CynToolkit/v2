@@ -1,5 +1,6 @@
 import { PipelabContext, BuildHistoryStorage } from "@pipelab/core-node";
 import { CliError, writeJson } from "../output";
+import { ink, printTable } from "../terminal";
 import { getDefaultUserDataPath } from "../paths";
 
 import type { UserDataOptions } from "./options.types";
@@ -22,16 +23,19 @@ export async function usageCommand(options: UserDataOptions) {
   const info = await storage.getStorageInfo();
 
   if (options.json) return writeJson(info);
-  console.log("Build History Storage Usage:");
-  console.table({
-    "Total Entries": info.totalEntries,
-    "Workflow History Files": info.numberOfProjects,
-    "Total Size": formatBytes(info.totalSize),
-    "Oldest Entry": info.oldestEntry ? new Date(info.oldestEntry).toLocaleString() : "N/A",
-    "Newest Entry": info.newestEntry ? new Date(info.newestEntry).toLocaleString() : "N/A",
-    "User Data Path": info.userDataPath,
-    "Cache Path": context.getBuildHistoryPath(),
-  });
+  console.log(ink("Build history storage", "bold"));
+  printTable(
+    ["METRIC", "VALUE"],
+    [
+      ["Run records", String(info.totalEntries)],
+      ["Workflow history files", String(info.numberOfProjects)],
+      ["Total size", formatBytes(info.totalSize)],
+      ["Oldest entry", info.oldestEntry ? new Date(info.oldestEntry).toISOString() : "—"],
+      ["Newest entry", info.newestEntry ? new Date(info.newestEntry).toISOString() : "—"],
+      ["User data", info.userDataPath],
+      ["History path", context.getBuildHistoryPath()],
+    ],
+  );
 }
 
 export async function purgeCommand(projectId: string | undefined, options: ForcedUserDataOptions) {
@@ -49,10 +53,10 @@ export async function purgeCommand(projectId: string | undefined, options: Force
   if (projectId) {
     await storage.clearByProject(projectId);
     if (!options.json)
-      console.log(`Successfully purged workflow history for project: ${projectId}`);
+      console.log(ink(`Successfully purged workflow history for project ${projectId}.`, "green"));
   } else {
     await storage.clear();
-    if (!options.json) console.log("Successfully purged all build history.");
+    if (!options.json) console.log(ink("Successfully purged all build history.", "green"));
   }
   if (options.json) writeJson({ projectId: projectId ?? null, purged: true });
 }

@@ -49,6 +49,8 @@ do not need a saved workflow index entry or a local Connection registry.
 Relative provider file and directory settings in a JSON workflow resolve from
 the workflow file's directory. The `workflows` group alias is accepted.
 
+The CLI shows a **Preparing runtime** row before workflow steps start. On a fresh profile it shows Node.js download progress, extraction, and pnpm preparation. Press Ctrl+C to request cancellation and let the CLI finish recording the run.
+
 In an interactive terminal, running workflow tasks show a live elapsed timer
 and the one live output line below the running task or active phase. After the
 workflow steps finish, a final **Finalizing** row shows elapsed time while
@@ -152,6 +154,8 @@ pipelab workflow rm <id>
 | `run download <id>`       | Copies or downloads artifacts to `--dir`. Use `--name` with artifact IDs or names to select outputs. Each copy gets its own directory.                                                                                                                        |
 | `run rerun <id>`          | Starts a linked attempt using the recorded workflow fingerprint. `--failed` rebuilds dependencies for unsuccessful or unreached destinations. Use `--step <id>` to target one destination step. Supports `--dry-run`, `--detach`, and `--confirm-deliveries`. |
 | `run delete <id> --force` | Deletes a finished run and its managed files.                                                                                                                                                                                                                 |
+
+Run lists, run details, and watch progress use labeled statuses and color when supported by the terminal. Set `NO_COLOR=1` for monochrome output. Watch emits terminal text by default, a final JSON result with `--json`, or live JSON Lines with `--events`. For an older run ID beginning with a hyphen, place it after `--`, as in `pipelab run view --json -- "$run_id"`.
 
 These commands accept `--user-data` and `--json`. The latter also works with workflow list, inspect, check and run, legacy history and usage, and Cloud status. See [Automate workflow runs](/cli/automation) for examples.
 

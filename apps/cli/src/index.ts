@@ -25,6 +25,7 @@ import { PostHog } from "posthog-node";
 import { buildCommandTelemetry } from "./telemetry";
 import { registerRunCommands } from "./commands/runs";
 import { CliError, protectMachineStdout, reportError } from "./output";
+import { ink } from "./terminal";
 import { workflowWorkerArgument, type WorkflowWorkerRequest } from "./commands/workflow-worker";
 
 // Desktop bundles this program as CommonJS, where import.meta is unavailable but __dirname is.
@@ -36,7 +37,7 @@ process.env.PIPELAB_CLI_DIR ||= cliDirname;
 if (isDev) {
   const envPath = join(cliDirname, "../../../.env");
   if (existsSync(envPath)) {
-    config({ path: envPath });
+    config({ path: envPath, quiet: true });
   }
 }
 
@@ -61,6 +62,11 @@ program
   .version(version)
   .option("--json", "Write a versioned JSON result to stdout for supported commands")
   .option("--no-prompt", "Disable terminal prompts")
+  .configureHelp({
+    styleTitle: (value) => ink(value, "bold"),
+    styleCommandText: (value) => ink(value, "cyan"),
+    styleOptionText: (value) => ink(value, "cyan"),
+  })
   .exitOverride();
 const args = process.argv.slice(2);
 const flags = args.includes("--") ? args.slice(0, args.indexOf("--")) : args;
@@ -68,16 +74,18 @@ const machine = flags.includes("--json") || (flags.includes("watch") && flags.in
 if (machine) program.configureOutput({ writeErr: () => undefined });
 program.hook("preAction", (_root, command) => {
   const { json, events, prompt } = command.optsWithGlobals();
-  if (json || events) protectMachineStdout();
+  if (json || events || command.name() === "schema") {
+    protectMachineStdout();
+  } else if (!isSupabaseAvailable()) {
+    console.warn(
+      `${ink("Warning", "yellow", process.stderr)}: Authentication is currently disabled (Cloud services not configured).`,
+    );
+  }
   if ((json || events || prompt === false) && ["login", "setup"].includes(command.name()))
     throw new CliError("INTERACTION_REQUIRED", "This command requires an interactive terminal.");
   if (json && command.name() === "serve")
     throw new CliError("INVALID_ARGUMENTS", "Use the server's readiness protocol with serve.");
 });
-
-if (!isSupabaseAvailable()) {
-  console.warn("Warning: Authentication is currently disabled (Cloud services not configured).");
-}
 
 program
   .command("serve")

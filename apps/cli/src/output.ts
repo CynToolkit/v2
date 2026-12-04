@@ -1,4 +1,5 @@
 import { CommanderError } from "commander";
+import { ink } from "./terminal";
 
 export class CliError extends Error {
   constructor(
@@ -21,7 +22,9 @@ export function reportError(error: unknown, machine: boolean) {
   if (error instanceof CommanderError && error.exitCode === 0) return;
   process.exitCode = error instanceof CommanderError ? error.exitCode : 1;
   if (!machine) {
-    if (!(error instanceof CommanderError)) console.error(error);
+    if (error instanceof CliError)
+      console.error(`${ink("Error", "red", process.stderr)}: ${error.message}`);
+    else if (!(error instanceof CommanderError)) console.error(error);
     return;
   }
   const message = error instanceof Error ? error.message : String(error);

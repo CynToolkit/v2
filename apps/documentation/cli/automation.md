@@ -26,7 +26,7 @@ pipelab run watch "$run_id" --compact --exit-status
 pipelab run view "$run_id" --json
 ```
 
-For machine-readable progress, use `pipelab run watch "$run_id" --events --exit-status`. Each line is a JSON object with `schemaVersion`, `type`, and `data`. Step records include the latest observed step and phase states, followed by a final `result` record. Watch reads saved snapshots, so quick transitions between checks may be coalesced. With `--json` alone, watch emits just the final record. `--timeout <seconds>` stops waiting without cancelling the run.
+The default watch view prints terminal progress and a final summary. For machine-readable progress, use `pipelab run watch "$run_id" --events --exit-status`. Each line is a JSON object with `schemaVersion`, `type`, and `data`. Step records include the latest observed step and phase states, followed by a final `result` record. Watch reads saved snapshots, so quick transitions between checks may be coalesced. With `--json` alone, watch emits just the final record. `--timeout <seconds>` stops waiting without cancelling the run.
 
 Use `pipelab run cancel "$run_id"` to request cancellation. Watch reports the eventual outcome. Detached runs require persistence, and `--skip-persistence` runs cannot be watched from another process. A worker depends on its host staying online.
 
@@ -39,6 +39,6 @@ pipelab run artifacts "$run_id" --json
 pipelab run download "$run_id" --name my-artifact --dir ./downloads --json
 ```
 
-JSON commands write a single `result` or `error` object to stdout. Diagnostics go to stderr. Read `data.code` and `data.message` for command errors. A completed workflow with failed steps can return a result and still exit nonzero. `--no-fail-on-error` applies to that result only. `--json` skips CLI metadata prompts. Use `--no-prompt` to skip them with human-readable output.
+JSON commands write a single `result` or `error` object to stdout. Machine-readable modes omit the startup Cloud configuration notice. Runtime diagnostics go to stderr. Read `data.code` and `data.message` for command errors. A completed workflow with failed steps can return a result and still exit nonzero. `--no-fail-on-error` applies to that result only. `--json` skips CLI metadata prompts. Use `--no-prompt` to skip them with human-readable output.
 
 Inspect destination outcomes before retrying. `pipelab run rerun "$run_id" --failed --dry-run --json` previews a retry of unsuccessful or unreached destinations and their dependencies. A real retry requires `--confirm-deliveries`. A failed attempt can have side effects at the destination before it reports an error. Check the destination before retrying. Retries use the original workflow definition if its fingerprint still matches, and require any original connection overrides and custom release notes to be supplied again.
