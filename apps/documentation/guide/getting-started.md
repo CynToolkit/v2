@@ -4,10 +4,33 @@ This guide creates a project and a Release workflow.
 
 ## Create a project
 
-1. Start Pipelab. Navigation appears immediately; wait for the dashboard's
-   project data to load before creating or editing projects.
-2. Create a project and give it a name.
-3. Select the project before creating a workflow.
+1. Start Pipelab. Navigation appears immediately; wait for the project data
+   to load.
+2. Pipelab starts with no projects. On first launch, the **Welcome to Pipelab**
+   dialog asks you to name your first project; it stays open until you create
+   one.
+3. Leave **Show me a guided tour of the app** checked to be walked through
+   your first workflow. A bar at the bottom of the window explains each step,
+   and the control to use is highlighted while the rest of the app is dimmed
+   and locked. After a short welcome, it explains what a project is and shows
+   the sidebar. Most steps then continue once you do the action in the app:
+   open **Workflows**, choose **New workflow**, complete the wizard, then see
+   where the new workflow's game comes from and where it goes, and what
+   **Ship** does. Close the bar and confirm to leave the tour. Replay it from **Help
+   & Support → Take the guided tour**, or reset it in Settings.
+4. Some pages have a hands-on walkthrough. A small blue dot sits on the page's
+   main button (for example Add connection) and gives a faint, rare ping while the
+   walkthrough is new to you; it never opens anything by itself. Hover it to see
+   what it teaches, and click it to be walked through the real task. A quiet dot
+   on the sidebar entry or workflow tab that leads to such a page tells you
+   where to find them: **Connections** (add an account), **Builds** (add a build, see that it is
+   unused until a destination reads it, then wire one up), a workflow's
+   **Configuration** (add a destination and choose its output), plus short
+   orientation tours of the **Dashboard** and of a workflow's **Runs** once it
+   has one. Once you have seen a walkthrough, or declined the guided tour, its dot disappears. You can also
+   start a page's walkthrough from **Help & Support → Tour this page**.
+5. Create more projects from the project selector's **New project** button, and
+   select the project before creating a workflow.
 
 A project groups Release workflows. Project deletion is unavailable while the
 project still contains workflows.

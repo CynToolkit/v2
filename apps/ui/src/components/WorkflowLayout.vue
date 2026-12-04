@@ -23,6 +23,7 @@
           v-for="tab in tabs"
           :key="tab.id"
           :ref="(el) => setTabRef(tab.id, el)"
+          v-tour="`tab-${tab.id}`"
           :to="tab.to"
           :aria-current="active === tab.id ? 'page' : undefined"
         >
@@ -57,6 +58,7 @@
 </template>
 
 <script setup lang="ts">
+import { vTour } from "@renderer/tour";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch, provide } from "vue";
 import { isRecord } from "@pipelab/shared";
 import { onBeforeRouteLeave, RouterLink, RouterView, useRoute } from "vue-router";

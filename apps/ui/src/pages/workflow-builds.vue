@@ -20,7 +20,12 @@
         size="small"
         @click="save().catch(() => {})"
       />
-      <Button :label="$t('workflow-builds.add-build')" icon="pi pi-plus" @click="openAddBuild" />
+      <Button
+        v-tour="'builds-add'"
+        :label="$t('workflow-builds.add-build')"
+        icon="pi pi-plus"
+        @click="openAddBuild"
+      />
     </Teleport>
 
     <main class="builds-page" :aria-busy="!flow && !loadError && agent.isReady.value">
@@ -166,6 +171,7 @@
             <article
               v-for="(build, index) in flow.builds"
               :key="build.id"
+              v-tour="build.id === lastAddedBuildId ? 'builds-new' : undefined"
               class="build-row"
               :class="{
                 'build-invalid': buildIssues(build, index).length,
@@ -176,7 +182,7 @@
                 <div class="build-icon">
                   <i :class="producerIcon(build.engine)" aria-hidden="true" />
                 </div>
-                <div class="build-copy">
+                <div v-tour="index === 0 ? 'builds-first' : undefined" class="build-copy">
                   <strong>{{ buildLabel(build) }}</strong>
                   <span
                     >{{ buildTypeLabel(build.type) }} · {{ engineLabel(build.engine) }} ·
@@ -246,7 +252,7 @@
     :header="$t('workflow-builds.add-build')"
     :style="dialogStyle"
   >
-    <div class="settings-grid">
+    <div v-tour="'add-build-dialog'" class="settings-grid">
       <div class="release-field">
         <label for="new-build-type">{{ $t("workflow-builds.type") }}</label>
         <Select
@@ -300,7 +306,7 @@
     @show="focusSettingsIssue"
     @hide="discardBuildSettings"
   >
-    <div v-if="draftBuild" class="settings-grid">
+    <div v-if="draftBuild" v-tour="'build-settings-dialog'" class="settings-grid">
       <div v-if="settingsIssuePath" class="build-issue-context" role="status">
         <strong>{{ $t("workflow-builds.configuration-needs-setting") }}</strong>
         <span>{{ settingsIssueMessage }}</span>
@@ -526,6 +532,7 @@
 </template>
 
 <script setup lang="ts">
+import { vTour } from "@renderer/tour";
 import { useRouteReadiness } from "@renderer/composables/useRouteReadiness";
 import { computed, nextTick, onScopeDispose, onUnmounted, ref, toRaw, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -1299,7 +1306,10 @@ watch(
   { flush: "sync" },
 );
 
+// The build the person just added, so a tour can point at it.
+const lastAddedBuildId = ref<string>();
 const openAddBuild = () => {
+  lastAddedBuildId.value = undefined;
   newBuildType.value = undefined;
   newBuildEngine.value = undefined;
   addVisible.value = true;
@@ -1321,6 +1331,7 @@ const addBuild = () => {
   );
   if (!build) return;
   flow.value.builds.push(build);
+  lastAddedBuildId.value = build.id;
   addVisible.value = false;
   // A multi-input build starts with no inputs, so its configuration opens to choose them.
   if (multiInput) openBuildSettings(build);

@@ -1,5 +1,9 @@
 <template>
-  <nav class="runs-switch" :aria-label="$t('workflow-layout.runs-and-artifacts')">
+  <nav
+    v-tour="'runs-switch'"
+    class="runs-switch"
+    :aria-label="$t('workflow-layout.runs-and-artifacts')"
+  >
     <RouterLink :to="base" :aria-current="active === 'runs' ? 'page' : undefined">{{
       $t("workflow-layout.runs")
     }}</RouterLink>
@@ -13,6 +17,7 @@
 </template>
 
 <script setup lang="ts">
+import { vTour } from "@renderer/tour";
 import { computed } from "vue";
 import type { WorkflowRunsSwitchProps } from "./WorkflowRunsSwitch.types";
 import { RouterLink } from "vue-router";

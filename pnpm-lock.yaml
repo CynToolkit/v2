@@ -305,9 +305,6 @@ importers:
       date-fns:
         specifier: 4.4.0
         version: 4.4.0
-      driver.js:
-        specifier: 1.14.0
-        version: 1.14.0
       elkjs:
         specifier: 0.12.1
         version: 0.12.1
@@ -5153,9 +5150,6 @@ packages:
     resolution: {integrity: sha512-89FAA1xchzK2mxVWdr5F/0rldwiueXs6zJM86rO66EzekR1iBdiXRthyG+m5GvkJaFH3C2LESzamTkgndmLT2A==}
     engines: {node: '>=12'}
     hasBin: true
-
-  driver.js@1.14.0:
-    resolution: {integrity: sha512-BnCFuNU8QO2rrYiDra43Ortx6D6chqMvEMF1q3fWQfsC3xNyCX4T1P1vZDTXTxGdtcXh2v5r11hxSpNLF3DJVw==}
 
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
@@ -12409,8 +12403,6 @@ snapshots:
   dotenv@16.6.1: {}
 
   dotenv@18.0.10: {}
-
-  driver.js@1.14.0: {}
 
   dts-resolver@3.0.0(oxc-resolver@11.24.2):
     optionalDependencies:

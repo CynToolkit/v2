@@ -39,7 +39,6 @@
     "@vue-flow/core": "1.48.2",
     "@vueuse/core": "15.0.0",
     "date-fns": "4.4.0",
-    "driver.js": "1.14.0",
     "elkjs": "0.12.1",
     "klona": "2.0.6",
     "mutative": "2.0.2",

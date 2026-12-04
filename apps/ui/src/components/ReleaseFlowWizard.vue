@@ -16,6 +16,7 @@
     </div>
     <Stepper
       v-model:value="step"
+      v-tour="'new-workflow-wizard'"
       :linear="!isBrowser"
       :inert="catalogLoading || (!isBrowser && (!isReady || Boolean(catalogError)))"
     >
@@ -253,6 +254,7 @@
 </template>
 
 <script setup lang="ts">
+import { vTour } from "@renderer/tour";
 import { computed, onBeforeUnmount, ref, toRaw, watch } from "vue";
 import { nanoid } from "nanoid";
 import { useI18n } from "vue-i18n";

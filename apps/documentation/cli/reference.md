@@ -25,13 +25,13 @@ pipelab serve
 
 Starts the standalone HTTP/WebSocket server used by the UI and provider handlers.
 
-| Option                      | Default                      | Behavior                                                                                                            |
-| --------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `-p, --port <port>`         | `33753`                      | Port to listen on.                                                                                                  |
-| `--host <host>`             | `127.0.0.1`                  | Interface to bind.                                                                                                  |
-| `--auth-token <token>`      | `PIPELAB_AUTH_TOKEN`, if set | Bearer or `?token=` secret. Required beyond loopback; when set, also enforced on loopback.                          |
-| `--allowed-origin <origin>` | —                            | Adds one browser origin to the built-in localhost development origins. This option is not registered as repeatable. |
-| `--user-data <path>`        | Platform default             | Use a custom user-data directory.                                                                                   |
+| Option                      | Default                                                | Behavior                                                                                                            |
+| --------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `-p, --port <port>`         | `33753`                                                | Port to listen on.                                                                                                  |
+| `--host <host>`             | `127.0.0.1`                                            | Interface to bind.                                                                                                  |
+| `--auth-token <token>`      | `PIPELAB_AUTH_TOKEN`, if set                           | Bearer or `?token=` secret. Required beyond loopback; when set, also enforced on loopback.                          |
+| `--allowed-origin <origin>` | —                                                      | Adds one browser origin to the built-in localhost development origins. This option is not registered as repeatable. |
+| `--user-data <path>`        | `PIPELAB_USER_DATA`, if set, else the platform default | Use a custom user-data directory.                                                                                   |
 
 The standalone CLI default is loopback-only on `127.0.0.1:33753`. Desktop bundles the CLI server and runs it as a supervised child process on port `0` (letting the OS choose a port); it loads the UI once the server reports ready, and kills anything the crashed server left running and restarts it (reloading the window).
 

@@ -28,6 +28,18 @@ To run the standalone UI and CLI backend, use:
 mise run dev
 ```
 
+To see Pipelab as a new user would (no projects, the welcome dialog and the
+guided tour) without touching your own data, run:
+
+```sh
+mise run dev:fresh
+```
+
+It starts the same task with its user data in `.pipelab-data` at the
+repository root (ignored by Git) and prints the path. Delete that folder to
+start over from the first-run state. Set `PIPELAB_USER_DATA=<path>` to use
+another folder, either with `dev:fresh` or with `mise run dev`.
+
 Private environment tooling can supply the same variables by launching the task with them already set. For direct website development, put the local Supabase URL and publishable key in `apps/website/.env` or provide them in the process environment.
 
 Billing is available in every Editor build. To validate billing locally, use
@@ -168,6 +180,33 @@ script checks that exhaustive contract. Add a behavioral test that runs both
 host paths against the shared engine. Document deliberate differences in that
 contract, such as environment source, connection identity, and CLI-only
 terminal options.
+
+## Add a guided tour
+
+Guided tours live in `apps/ui/src/tour/`. A tour is a list of steps; the library
+handles the card, the highlight, and locking the app so only the highlighted
+control works. Native `inert` does the locking, so dialogs opened on top of the
+app stay usable without any special cases.
+
+1. Give each control the tour points at an anchor with the `v-tour` directive:
+   `<Button v-tour="'new-workflow'" />`. Tours never look elements up by class
+   or id.
+2. Describe the steps with `createTour` in `apps/ui/src/tour/tours/`. A step
+   names its anchors and, when the person has to act, an `isDone` check on the
+   route or on which anchors are on screen. `isUndone` sends the tour back when
+   they undo the previous step. A step without `isDone` shows a Next button.
+   `first-workflow.ts` is a complete example.
+3. Add the step copy to every locale under `<i18n prefix>.step-<id>-title` and
+   `-body`. The shared labels (Next, Skip, the exit confirmation) are under
+   `tour`.
+4. Mount `<TourHost :tour="myTour" />` once, inside the router, and call
+   `myTour.start()`. Use `onFinish` to remember that the tour was seen.
+
+Only one tour runs at a time; starting one closes the other. A walkthrough of a
+single page never opens by itself: give it `appliesTo` and add it to
+`tours/pages.ts`. `TourBeacon` then shows a small blue dot on the control named by
+`beacon` (until the tour is recorded in `settings.tours.seen`), and
+Help & Support → Tour this page starts it too.
 
 ## Package the desktop app
 

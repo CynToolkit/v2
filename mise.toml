@@ -14,6 +14,14 @@ description = "Run the standalone UI and CLI backend; cloud features turn on whe
 run = "pnpm exec turbo run dev:remote --filter=@pipelab/cli --filter=@pipelab/ui"
 depends = ["install"]
 
+[tasks."dev:fresh"]
+description = "Run `dev` with user data in ./.pipelab-data (or PIPELAB_USER_DATA) instead of your real profile"
+run = '''
+dir="${PIPELAB_USER_DATA:-$PWD/.pipelab-data}"
+echo "Pipelab user data: $dir"
+PIPELAB_USER_DATA="$dir" mise run dev
+'''
+
 [tasks.desktop]
 description = "Run the desktop app"
 run = "pnpm dev"

@@ -9,16 +9,10 @@ import {
 } from "./migrators";
 
 describe("fileRepoMigrations", () => {
-  it("creates the default project index", () => {
+  it("starts with an empty project index", () => {
     expect(defaultFileRepo).toStrictEqual({
       version: "1.0.0",
-      projects: [
-        {
-          id: "main",
-          name: "Default project",
-          description: "The initial default project",
-        },
-      ],
+      projects: [],
       workflows: [],
     });
   });
@@ -44,6 +38,15 @@ describe("appSettingsMigrator", () => {
     const persisted = { ...older, plugins: ["legacy"] };
     const migrated = await appSettingsMigrator.migrate(persisted);
     expect(migrated).toStrictEqual(defaultAppSettings);
+  });
+
+  it("keeps the list of page tours already shown", async () => {
+    const persisted = {
+      ...defaultAppSettings,
+      tours: { ...defaultAppSettings.tours, seen: ["page-dashboard"] },
+    };
+    const migrated = await appSettingsMigrator.migrate(persisted);
+    expect(migrated.tours.seen).toEqual(["page-dashboard"]);
   });
 
   it("rejects settings that do not match the current schema", async () => {
