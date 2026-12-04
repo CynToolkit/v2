@@ -1,5 +1,23 @@
 # @pipelab/cli
 
+## 2.0.0-beta.49
+
+### Minor Changes
+
+- [#117](https://github.com/CynToolkit/v2/pull/117) [`34bf7aa`](https://github.com/CynToolkit/v2/commit/34bf7aa58b2baa99cbf531a2e6fe45de5a598be9) Thanks [@Armaldio](https://github.com/Armaldio)! - Add run listing, inspection, live watch, cancellation, artifact retrieval, and retries. Add structured JSON output, non-interactive execution, workflow inspection, and destination readiness checks.
+
+### Patch Changes
+
+- [#119](https://github.com/CynToolkit/v2/pull/119) [`55c888a`](https://github.com/CynToolkit/v2/commit/55c888adc0f2875ebe73d52439b19fd90067eb9a) Thanks [@Armaldio](https://github.com/Armaldio)! - Omit the Cloud configuration startup warning from machine-readable CLI commands.
+
+- [#119](https://github.com/CynToolkit/v2/pull/119) [`55c888a`](https://github.com/CynToolkit/v2/commit/55c888adc0f2875ebe73d52439b19fd90067eb9a) Thanks [@Armaldio](https://github.com/Armaldio)! - Improve terminal output with colored statuses, aligned tables, and human-readable workflow watch progress. Make newly generated run IDs usable as CLI arguments without escaping a leading hyphen.
+
+- [#119](https://github.com/CynToolkit/v2/pull/119) [`55c888a`](https://github.com/CynToolkit/v2/commit/55c888adc0f2875ebe73d52439b19fd90067eb9a) Thanks [@Armaldio](https://github.com/Armaldio)! - Show Node.js and pnpm setup progress during foreground workflow runs and record interrupted runs before exiting.
+- Updated dependencies [[`d9f7bd0`](https://github.com/CynToolkit/v2/commit/d9f7bd0ef8ef45888b3ac1404df2940beb3f239c), [`34bf7aa`](https://github.com/CynToolkit/v2/commit/34bf7aa58b2baa99cbf531a2e6fe45de5a598be9)]:
+  - @pipelab/shared@1.0.0-beta.36
+  - @pipelab/core-node@1.0.0-beta.45
+  - @pipelab/providers@1.0.0-beta.4
+
 ## 2.0.0-beta.48
 
 ### Patch Changes
