@@ -39,7 +39,7 @@
     "@pipelab/providers": "workspace:*",
     "@pipelab/shared": "workspace:*",
     "@pipelab/workflow-runtime": "workspace:*",
-    "@supabase/supabase-js": "2.119.2",
+    "@supabase/supabase-js": "2.120.0",
     "archiver": "8.0.0",
     "check-disk-space": "4.0.0",
     "nanoid": "6.0.2",
@@ -47,9 +47,9 @@
     "semver": "^7.8.6",
     "serve-handler": "6.1.8",
     "slash": "5.1.0",
-    "tar": "8.0.2",
+    "tar": "8.1.2",
     "valibot": "1.5.0",
-    "ws": "8.23.0",
+    "ws": "8.23.1",
     "yauzl": "3.4.0"
   },
   "devDependencies": {

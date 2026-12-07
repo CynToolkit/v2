@@ -43,12 +43,12 @@
     "@pipelab/constants": "workspace:*",
     "@pipelab/migration": "workspace:*",
     "@pipelab/workflow-runtime": "workspace:*",
-    "@supabase/supabase-js": "2.119.2",
+    "@supabase/supabase-js": "2.120.0",
     "@types/node": "^24.12.2",
     "nanoid": "6.0.2",
     "tslog": "5.5.0",
     "valibot": "1.5.0",
-    "ws": "8.23.0"
+    "ws": "8.23.1"
   },
   "devDependencies": {
     "@pipelab/tsconfig": "workspace:*",

@@ -58,7 +58,7 @@
     "electron": "45.4.1",
     "electron-builder": "26.18.0",
     "electron-updater": "6.8.11",
-    "posthog-node": "6.0.5",
+    "posthog-node": "6.4.2",
     "semver": "7.8.6",
     "tsx": "4.23.15",
     "typescript": "5.8.3",

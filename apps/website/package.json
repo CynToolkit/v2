@@ -14,16 +14,16 @@
   },
   "dependencies": {
     "@primevue/themes": "^4.5.4",
-    "@supabase/supabase-js": "^2.119.2",
+    "@supabase/supabase-js": "^2.120.0",
     "date-fns": "^4.4.0",
     "pinia": "^4.1.0",
     "primeflex": "^4.0.0",
-    "primeicons": "^8.0.2",
-    "primevue": "^5.0.5",
-    "supabase": "^3.2.0",
-    "vue": "^3.5.46",
+    "primeicons": "^8.1.0",
+    "primevue": "^5.0.6",
+    "supabase": "^3.5.0",
+    "vue": "^3.5.47",
     "vue-confetti-explosion": "^1.0.2",
-    "vue-router": "^5.5.1"
+    "vue-router": "^5.6.1"
   },
   "devDependencies": {
     "@iconify-json/line-md": "^1.2.11",
