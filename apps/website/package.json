@@ -28,21 +28,21 @@
   "devDependencies": {
     "@iconify-json/line-md": "^1.2.11",
     "@iconify-json/mdi": "^1.2.3",
-    "@iconify-json/simple-icons": "^1.2.103",
+    "@iconify-json/simple-icons": "^1.2.105",
     "@iconify/vue": "^5.0.5",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@tsconfig/node20": "^20.1.11",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^24.10.1",
-    "@vitejs/plugin-vue": "^6.0.11",
+    "@vitejs/plugin-vue": "^6.1.1",
     "@vue/test-utils": "^2.6.0",
     "@vue/tsconfig": "^0.9.1",
     "jsdom": "^31.0.1",
     "sass": "^1.108.2",
     "typescript": "~5.9.3",
     "unplugin-icons": "^24.0.0",
-    "vite": "^8.3.8",
-    "vitest": "^5.1.1",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2",
     "vue-tsc": "^3.1.5"
   }
 }

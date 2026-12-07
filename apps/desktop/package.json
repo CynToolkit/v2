@@ -51,18 +51,18 @@
     "@pipelab/plugin-core": "workspace:*",
     "@pipelab/shared": "workspace:*",
     "@pipelab/tsconfig": "workspace:*",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@types/node": "24.12.2",
     "@types/semver": "7.8.0",
     "cross-env": "10.1.0",
-    "electron": "45.4.1",
+    "electron": "45.6.1",
     "electron-builder": "26.18.0",
     "electron-updater": "6.8.11",
     "posthog-node": "6.0.5",
     "semver": "7.8.6",
     "tsx": "4.23.15",
     "typescript": "5.8.3",
-    "vite": "8.3.8",
-    "vitest": "5.1.1"
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
   }
 }
