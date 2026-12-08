@@ -15,14 +15,15 @@ const availability = (
     ?.isAvailable?.({ platform, architecture: "x64" })?.available;
 
 describe("host build matrix", () => {
-  it("builds Electron macOS only on a macOS host and everything else anywhere", () => {
-    expect(availability(electron, "macos-arm64", hosts.linux)).toBe(false);
-    expect(availability(electron, "macos-arm64", hosts.win32)).toBe(false);
-    expect(availability(electron, "macos-arm64", hosts.darwin)).toBe(true);
-    for (const host of Object.values(hosts)) {
-      expect(availability(electron, "windows-x64", host)).toBe(true);
-      expect(availability(electron, "linux-x64", host)).toBe(true);
-    }
+  it("builds every Electron target, macOS included, on any host", () => {
+    const electronTargets = electron.release?.producers
+      ?.flatMap((producer) => producer.targets)
+      .map((target) => target.id);
+    expect(electronTargets).toEqual(expect.arrayContaining(["macos-arm64", "macos-x64"]));
+    for (const host of Object.values(hosts))
+      for (const target of electronTargets ?? [])
+        // No host rule at all: an unsigned macOS package does not need a Mac.
+        expect(availability(electron, target, host)).toBeUndefined();
   });
 
   it("builds Tauri only for the host's own platform", () => {

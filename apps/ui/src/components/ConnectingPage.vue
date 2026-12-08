@@ -26,18 +26,8 @@
       </transition>
 
       <!-- Thin progress shimmer -->
-      <div class="progress-track">
+      <div class="progress-track" role="progressbar" :aria-label="startupMessage">
         <div class="progress-fill" />
-      </div>
-
-      <!-- Rolling step log -->
-      <div class="steps" aria-live="polite">
-        <transition name="step" mode="out-in">
-          <div :key="currentStep.id" class="step">
-            <i class="step-icon mdi mdi-loading mdi-spin" />
-            <span>{{ currentStep.message }}</span>
-          </div>
-        </transition>
       </div>
     </div>
   </div>
@@ -58,16 +48,7 @@ const api = useAPI();
 const settingsStore = useAppSettings();
 const { t } = useI18n();
 
-interface Step {
-  id: number;
-  message: string;
-}
-
-let stepCounter = 0;
-const currentStep = ref<Step>({
-  id: stepCounter++,
-  message: t("app.initialising-environment"),
-});
+const startupMessage = ref(t("app.initialising-environment"));
 const version = ref<string | null>(null);
 
 const theme = computed(() =>
@@ -79,7 +60,7 @@ let unbind: (() => void) | undefined;
 onMounted(async () => {
   unbind = on("startup:progress", (event: Events<"startup:progress">) => {
     if (event.type === "progress") {
-      currentStep.value = { id: stepCounter++, message: event.data.message };
+      startupMessage.value = event.data.message;
     }
   });
 
@@ -307,57 +288,6 @@ const isElectron = computed(
   .light-theme & {
     background: linear-gradient(90deg, transparent, #5b52f4, transparent);
   }
-}
-
-/* ─── Steps ─────────────────────────────────────────────── */
-.steps {
-  min-height: 2.2rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.step {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.55rem;
-  font-size: 0.78rem;
-  line-height: 1.4;
-  color: rgba(255, 255, 255, 0.88);
-  transition: color 0.3s ease;
-
-  .light-theme & {
-    color: rgba(15, 23, 42, 0.7);
-  }
-}
-
-.step-icon {
-  flex-shrink: 0;
-  font-size: 0.8rem;
-  width: 14px;
-  text-align: center;
-  color: #7c6af7;
-
-  .light-theme & {
-    color: #5b52f4;
-  }
-}
-
-/* ─── Transitions ────────────────────────────────────────── */
-.step-enter-active {
-  transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.step-leave-active {
-  transition: all 0.2s ease;
-}
-.step-enter-from {
-  opacity: 0;
-  transform: translateY(6px);
-}
-.step-leave-to {
-  opacity: 0;
-  transform: translateY(-4px);
 }
 
 .fade-up-enter-active {

@@ -15,6 +15,8 @@ import {
 import {
   parseReleaseConfig,
   ReleaseConfigParseError,
+  RELEASE_BEFORE_BUILD_TASK_ID,
+  RELEASE_HOOK_TASK_ID,
   type BuildHistoryEntry,
   type ReleaseConfig,
   type ReleaseFieldDefinition,
@@ -673,6 +675,18 @@ export async function rerunWorkflow(
 ) {
   if (run.status === "running")
     throw new CliError("RUN_ACTIVE", "Wait for the run to finish before retrying it.");
+  if (
+    run.steps.some(
+      (step) =>
+        (step.uses === RELEASE_BEFORE_BUILD_TASK_ID || step.uses === RELEASE_HOOK_TASK_ID) &&
+        (step.status === "failed" || step.phases?.some((phase) => phase.warnings.length > 0)),
+    )
+  ) {
+    throw new CliError(
+      "REPLAY_UNAVAILABLE",
+      "This run had a failed hook. Fix the command and start a new workflow run.",
+    );
+  }
   const replay = run.metadata?.replay;
   if (
     !replay ||

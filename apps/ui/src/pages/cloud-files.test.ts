@@ -242,7 +242,9 @@ describe("Cloud Files page", () => {
     );
     const loadingRoot = mountPage();
     await settle();
-    expect(loadingRoot.querySelector('[role="status"]')?.textContent).toContain("Loading");
+    const loadingStatus = loadingRoot.querySelector('[role="status"]');
+    expect(loadingStatus?.getAttribute("aria-label")).toContain("Loading");
+    expect(loadingStatus?.textContent).toBe("");
     resolveList(jsonResponse(overview([])));
     await settle();
     expect(loadingRoot.textContent).toContain("No hosted artifacts yet");

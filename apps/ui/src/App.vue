@@ -4,9 +4,8 @@
     <Layout v-show="!showStartupScreen" :inert="showStartupScreen" :aria-hidden="showStartupScreen">
       <RouterView v-slot="{ Component }">
         <component :is="Component" v-if="Component" />
-        <div v-else class="route-loading" role="status">
+        <div v-else class="route-loading" role="status" :aria-label="$t('app.loading')">
           <i class="mdi mdi-loading mdi-spin" aria-hidden="true" />
-          <span>{{ $t("app.loading") }} Pipelab…</span>
         </div>
       </RouterView>
     </Layout>

@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import { reactive, toRaw, watch } from "vue";
+import { reactive } from "vue";
 import {
   addCompatibleBuild,
   buildEnginesFor,
   buildUsesExplicitInput,
   bundleCandidateOutputs,
   createBundleBuild,
+  bundleInputPath,
   setBuildInputs,
+  setBundleInputPath,
   dashboardShipIntentAction,
   buildProfileSummary,
   buildTargetsFor,
@@ -30,13 +32,13 @@ import {
   missingRequiredFieldIssues,
   duplicateBuildProfile,
   planOutputOptions,
+  planBuildInputOptions,
   outputReferenceChangeImpact,
   outputReferenceConsumers,
-  plannerAcceptsBuildInput,
   plannerAcceptsBuildCandidate,
   plannedBuildInputLabel,
-  probeBuildInputCandidates,
   probeCompatibleBuildCandidates,
+  deploymentIdentity,
   deploymentSlotLabel,
   readinessLabel,
   releaseCanRun,
@@ -377,6 +379,17 @@ describe("release flow model", () => {
     expect(buildTargetsFor(catalog, "engine-a", "web").map((target) => target.id)).toEqual(["web"]);
   });
 
+  it("does not offer a hidden engine when creating a build", () => {
+    const withHidden: ReleaseCatalog = {
+      ...catalog,
+      producers: catalog.producers.map((producer) =>
+        producer.id === "engine-b" ? { ...producer, hidden: true } : producer,
+      ),
+    };
+    expect(buildEnginesFor(withHidden, "desktop").map((engine) => engine.id)).toEqual(["engine-a"]);
+    expect(createBuildProfile(withHidden, "desktop", "engine-b", "build")).toBeUndefined();
+  });
+
   it("creates independent profiles for repeated build types", () => {
     const first = createBuildProfile(catalog, "desktop", "engine-a", "desktop-one");
     const second = createBuildProfile(catalog, "desktop", "engine-a", "desktop-two");
@@ -481,107 +494,15 @@ describe("release flow model", () => {
     ]);
   });
 
-  it("hides a single input and preserves an explicit chained input during discovery", async () => {
-    const buildA = {
-      id: "build-a",
-      type: "desktop",
-      engine: "engine-a",
-      config: {},
-      targets: [{ id: "windows", config: {} }],
-    };
-    const buildB = {
-      id: "build-b",
-      type: "desktop",
-      engine: "engine-a",
-      input: { buildId: "build-a", targetId: "windows" },
-      config: {},
-      targets: [{ id: "windows", config: {} }],
-    };
-    const workflow = reactive<ReleaseConfig>({ ...config, builds: [buildA, buildB] });
-    const before = structuredClone(toRaw(workflow));
-    const persist = vi.fn();
-    const stopWatching = watch(workflow, persist, { deep: true, flush: "sync" });
-    const candidates = [
-      { value: "source", label: "Source", ref: { source: true as const } },
-      {
-        value: "build-a:windows",
-        label: "Build A — Windows",
-        ref: { buildId: "build-a", targetId: "windows" },
-      },
-      {
-        value: "build-b:windows",
-        label: "Build B — Windows",
-        ref: { buildId: "build-b", targetId: "windows" },
-      },
-    ];
-    const options = await probeBuildInputCandidates(
-      workflow,
-      "build-b",
-      candidates,
-      async (draft) =>
-        draft.builds[1].input && "buildId" in draft.builds[1].input
-          ? partialDouble<ReleasePlan>({
-              outputs: [],
-              producers: [{ id: "build-b" }],
-              destinations: [],
-              issues: [],
-              graph: { nodes: [], edges: [] },
-            })
-          : partialDouble<ReleasePlan>({
-              outputs: [],
-              producers: [],
-              destinations: [],
-              issues: [
-                {
-                  code: "release.build.input.missing",
-                  message: "No compatible input",
-                  severity: "error",
-                  path: "builds.1.input",
-                },
-              ],
-              graph: { nodes: [], edges: [] },
-            }),
-    );
+  it("shows a single planned source without setting an explicit input", () => {
+    const build = { id: "desktop", type: "desktop", engine: "engine-a", config: {}, targets: [] };
+    const workflow = { ...config, builds: [build] };
+    const plan = partialDouble<ReleasePlan>({ buildInputChoices: { desktop: [{ source: true }] } });
 
-    expect(options.map((option) => option.value)).toEqual(["build-a:windows"]);
-    expect(buildInputSelectionMode(options)).toBe("hidden");
+    const options = planBuildInputOptions(workflow, plan, catalog, build.id);
     expect(buildInputControlVisible(options, [])).toBe(false);
-    expect(workflow).toEqual(before);
-    expect(workflow.builds[1].input).toEqual({ buildId: "build-a", targetId: "windows" });
-    expect(persist).not.toHaveBeenCalled();
-    stopWatching();
-  });
-
-  it("leaves an implicit single input unset", async () => {
-    const workflow: ReleaseConfig = {
-      ...config,
-      builds: [
-        {
-          id: "build-b",
-          type: "desktop",
-          engine: "engine-a",
-          config: {},
-          targets: [{ id: "windows", config: {} }],
-        },
-      ],
-    };
-    const options = await probeBuildInputCandidates(
-      workflow,
-      "build-b",
-      [{ value: "source", label: "Source", ref: { source: true } }],
-      async () =>
-        partialDouble<ReleasePlan>({
-          outputs: [],
-          producers: [{ id: "build-b" }],
-          destinations: [],
-          issues: [],
-          graph: { nodes: [], edges: [] },
-        }),
-    );
-
-    expect(buildInputSelectionMode(options)).toBe("hidden");
-    expect(compatibleBuildInputLabel(options)).toBe("Source");
-    expect(workflow.builds[0].input).toBeUndefined();
+    expect(compatibleBuildInputLabel(options)).toBe("Source — Project");
+    expect(workflow.builds[0]).toEqual(build);
   });
 
   it("shows ambiguous inputs with no implicit Source selection and persists an explicit choice", () => {
@@ -608,121 +529,24 @@ describe("release flow model", () => {
     expect(releaseOutputRefValue(build.input)).toBe("build-a:windows");
   });
 
-  it("does not replace a stale explicit input during candidate discovery", async () => {
-    const build = {
-      id: "build-b",
+  it("shows a valid alternative when an explicit input is stale", () => {
+    const staleInput = { buildId: "deleted-build", targetId: "output" };
+    const build: ReleaseBuildProfileConfig = {
+      id: "desktop",
       type: "desktop",
       engine: "engine-a",
-      input: { buildId: "deleted-build", targetId: "output" },
+      input: staleInput,
       config: {},
       targets: [{ id: "windows", config: {} }],
     };
-    const workflow: ReleaseConfig = { ...config, builds: [build] };
-    const before = structuredClone(workflow);
-    const issuePlan = {
-      outputs: [],
-      producers: [],
-      destinations: [],
-      issues: [
-        {
-          code: "release.build.input.missing",
-          message: "No compatible input",
-          severity: "error" as const,
-          path: "builds.0.input",
-        },
-      ],
-      graph: { nodes: [], edges: [] },
-    } as ReleasePlan;
-    const options = await probeBuildInputCandidates(
-      workflow,
-      "build-b",
-      [{ value: "source", label: "Source", ref: { source: true } }],
-      async () => issuePlan,
-    );
+    const workflow = { ...config, builds: [build] };
+    const plan = partialDouble<ReleasePlan>({ buildInputChoices: { desktop: [{ source: true }] } });
+    const options = planBuildInputOptions(workflow, plan, catalog, build.id);
 
-    expect(options).toEqual([]);
-    expect(buildInputSelectionMode(options)).toBe("missing");
-    expect(buildInputControlVisible(options, issuePlan.issues)).toBe(true);
-    expect(workflow).toEqual(before);
-    expect(workflow.builds[0].input).toEqual({ buildId: "deleted-build", targetId: "output" });
-  });
-
-  it("shows the selector for one valid candidate when the explicit input is stale", async () => {
-    const build = {
-      id: "build-b",
-      type: "desktop",
-      engine: "engine-a",
-      input: { buildId: "deleted-build", targetId: "output" },
-      config: {},
-      targets: [{ id: "windows", config: {} }],
-    };
-    const workflow: ReleaseConfig = { ...config, builds: [build] };
-    const staleInput = structuredClone(build.input);
-    const persistedPlan = {
-      outputs: [],
-      producers: [],
-      destinations: [],
-      issues: [
-        {
-          code: "release.build.input.missing",
-          message: "Referenced build is missing",
-          severity: "error" as const,
-          path: "builds.0.input",
-        },
-      ],
-      graph: { nodes: [], edges: [] },
-    } as ReleasePlan;
-    const inputIssues = issuesForPath(persistedPlan.issues, "builds.0.input");
-    const options = await probeBuildInputCandidates(
-      workflow,
-      "build-b",
-      [{ value: "source", label: "Source", ref: { source: true } }],
-      async () =>
-        partialDouble<ReleasePlan>({
-          outputs: [],
-          producers: [{ id: "build-b" }],
-          destinations: [],
-          issues: [],
-          graph: { nodes: [], edges: [] },
-        }),
-    );
-
-    expect(options).toHaveLength(1);
-    expect(buildInputControlVisible(options, inputIssues)).toBe(true);
-    expect(buildInputSelectionMode(options, inputIssues)).toBe("select");
-    expect(build.input).toEqual(staleInput);
-
+    expect(buildInputControlVisible(options, [], build.input)).toBe(true);
+    expect(build.input).toBe(staleInput);
     selectBuildInput(build, options, "source");
     expect(build.input).toEqual({ source: true });
-  });
-
-  it("accepts planner-resolved build inputs and rejects missing or invalid inputs", () => {
-    const plan = partialDouble<ReleasePlan>({
-      outputs: [],
-      producers: [{ id: "build" }],
-      destinations: [],
-      issues: [],
-      graph: { nodes: [], edges: [] },
-    });
-    expect(plannerAcceptsBuildInput(plan, "build", 0)).toBe(true);
-    expect(
-      plannerAcceptsBuildInput(
-        {
-          ...plan,
-          issues: [
-            {
-              code: "release.build.input.missing",
-              message: "No compatible input",
-              severity: "error",
-              path: "builds.0.input",
-            },
-          ],
-        },
-        "build",
-        0,
-      ),
-    ).toBe(false);
-    expect(plannerAcceptsBuildInput(plan, "missing-build", 0)).toBe(false);
   });
 
   it("shows the planner-resolved source when a build input is implicit", () => {
@@ -1091,40 +915,6 @@ describe("release flow model", () => {
     expect(choices).toEqual([]);
   });
 
-  it("discards a build-input probe result when its request becomes stale", async () => {
-    const workflow: ReleaseConfig = {
-      ...config,
-      builds: [
-        {
-          id: "build-a",
-          type: "desktop",
-          engine: "engine-a",
-          config: {},
-          targets: [{ id: "windows", config: {} }],
-        },
-      ],
-    };
-    let current = true;
-    const options = await probeBuildInputCandidates(
-      workflow,
-      "build-a",
-      [{ value: "source", label: "Source", ref: { source: true } }],
-      async () => {
-        current = false;
-        return partialDouble<ReleasePlan>({
-          outputs: [],
-          producers: [{ id: "build-a" }],
-          destinations: [],
-          issues: [],
-          graph: { nodes: [], edges: [] },
-        });
-      },
-      () => current,
-    );
-
-    expect(options).toEqual([]);
-  });
-
   it("maps planner diagnostics to the relevant field", () => {
     const issues: ValidationIssue[] = [
       {
@@ -1283,6 +1073,26 @@ describe("release flow model", () => {
     ).toBe("Windows build");
     expect(deploymentSlotLabel({ id: "opaque", enabled: true, config: {} }, 1)).toBe(
       "Deployment 2",
+    );
+    const slot = { id: "a", enabled: true, config: { depotId: " 1234 ", dir: "/out" } };
+    const steam = {
+      folder: false,
+      slotFields: [
+        { key: "dir", type: "directory" as const, label: "Output folder" },
+        { key: "depotId", type: "text" as const, label: "Depot ID" },
+      ],
+    };
+    expect(deploymentIdentity(slot, 0, steam)).toBe("Depot ID 1234");
+    expect(deploymentIdentity({ ...slot, config: {} }, 0, steam)).toBeUndefined();
+    const folderSlot = { id: "f", enabled: true, config: { outputDir: "/out/" } };
+    expect(deploymentIdentity(folderSlot, 1, { folder: true })).toBe("/out/Deployment 2");
+    expect(deploymentIdentity({ ...folderSlot, name: "Out/put" }, 1, { folder: true })).toBe(
+      "/out/Out-put",
+    );
+    expect(deploymentIdentity({ ...folderSlot, config: {} }, 1, { folder: true })).toBeUndefined();
+    expect(deploymentSlotLabel(slot, 0, undefined, "Depot ID 1234")).toBe("Depot ID 1234");
+    expect(deploymentSlotLabel({ ...slot, name: "Mine" }, 0, undefined, "Depot ID 1234")).toBe(
+      "Mine",
     );
   });
 
@@ -1801,10 +1611,10 @@ describe("multi-input builds", () => {
       "bundle-b:zip",
     ]);
     expect(options.map((option) => option.label)).toEqual([
-      "Electron · windows-x64",
-      "Electron · linux-x64",
-      "Desktop shell · windows-x64",
-      "Desktop shell · linux-x64",
+      "Electron · Windows (x64)",
+      "Electron · Linux (x64)",
+      "Desktop shell · Windows (x64)",
+      "Desktop shell · Linux (x64)",
       "Bundle · zip",
     ]);
     expect(options[0]?.ref).toEqual({ buildId: "electron-win", targetId: "windows-x64" });
@@ -1817,6 +1627,52 @@ describe("multi-input builds", () => {
     ]);
     const linuxRef = { buildId: "electron-win", targetId: "linux-x64" };
     expect(setBuildInputs(workflow, "bundle-a", [linuxRef])).toBe(false);
+  });
+
+  it("stores the folder of a bundle input and drops it when emptied", () => {
+    const workflow = workflowWith([bundleBuild("bundle-a", [])]);
+    const build = workflow.builds[0]!;
+    expect(bundleInputPath(build, "mac:x64")).toBe("");
+
+    setBundleInputPath(build, "mac:x64", " intel ");
+    setBundleInputPath(build, "mac:arm64", "/");
+    expect(build.config).toMatchObject({ paths: { "mac:x64": "intel", "mac:arm64": "/" } });
+    expect(bundleInputPath(build, "mac:x64")).toBe("intel");
+
+    setBundleInputPath(build, "mac:x64", "");
+    setBundleInputPath(build, "mac:arm64", "  ");
+    expect(build.config).not.toHaveProperty("paths");
+  });
+
+  it("keeps an already chosen input listed when this host cannot build it", () => {
+    const hostCatalog: ReleaseCatalog = {
+      ...bundleCatalog,
+      producers: bundleCatalog.producers.map((producer) =>
+        producer.id === "electron"
+          ? {
+              ...producer,
+              targets: producer.targets.map((target) =>
+                target.id === "linux-x64"
+                  ? { ...target, availability: { available: false as const, reason: "no" } }
+                  : target,
+              ),
+            }
+          : producer,
+      ),
+    };
+    const workflow = workflowWith([
+      electronBuild("electron-win", ["windows-x64", "linux-x64"]),
+      bundleBuild("bundle-a", []),
+    ]);
+    const linuxRef = { buildId: "electron-win", targetId: "linux-x64" };
+    expect(
+      bundleCandidateOutputs(workflow, hostCatalog, "bundle-a").map((option) => option.value),
+    ).toEqual(["electron-win:windows-x64"]);
+
+    workflow.builds[1]!.inputs = [linuxRef];
+    expect(
+      bundleCandidateOutputs(workflow, hostCatalog, "bundle-a").map((option) => option.value),
+    ).toEqual(["electron-win:windows-x64", "electron-win:linux-x64"]);
   });
 
   it("returns no candidates for an unknown build", () => {
@@ -1887,7 +1743,7 @@ describe("multi-input builds", () => {
       ]),
     ]);
     expect(plannedBuildInputLabel(workflow, undefined, bundleCatalog, "bundle-a")).toBe(
-      "Desktop shell — windows-x64, Electron — windows-x64",
+      "Desktop shell — Windows (x64), Electron — Windows (x64)",
     );
 
     const planned = partialDouble<ReleasePlan>({
@@ -1907,7 +1763,7 @@ describe("multi-input builds", () => {
       bundleBuild("bundle-a", []),
     ]);
     expect(plannedBuildInputLabel(empty, planned, bundleCatalog, "bundle-a")).toBe(
-      "Electron — windows-x64, Source — Project",
+      "Electron — Windows (x64), Source — Project",
     );
     expect(plannedBuildInputLabel(empty, undefined, bundleCatalog, "bundle-a")).toBeUndefined();
   });

@@ -67,6 +67,7 @@ export const useAppStore = defineStore("app", () => {
   const bundledProviders: RendererProviderMetadata[] = browserProviderSpecs.providers;
   const providerDefinitions = ref<Array<RendererProviderMetadata>>([...bundledProviders]);
   const releaseCatalog = ref<ReleaseCatalog>(browserProviderSpecs.catalog);
+  const releaseCatalogLoaded = ref(false);
 
   const channel = ref<ReleaseChannel>("stable");
   const version = ref<string>("");
@@ -91,6 +92,7 @@ export const useAppStore = defineStore("app", () => {
         providerPromise = undefined;
         catalogPromise = undefined;
         releaseCatalog.value = browserProviderSpecs.catalog;
+        releaseCatalogLoaded.value = false;
         runtimeStatus.value = "idle";
         providerDefinitions.value = [...bundledProviders];
         providerStatus.value = "ready";
@@ -158,6 +160,7 @@ export const useAppStore = defineStore("app", () => {
   let providerAgentGeneration = -1;
   const loadReleaseCatalog = () => {
     if (!agent.isReady.value) return Promise.resolve(browserProviderSpecs.catalog);
+    if (releaseCatalogLoaded.value) return Promise.resolve(releaseCatalog.value);
     if (catalogPromise) return catalogPromise;
     const requestGeneration = generation;
     catalogPromise = (async () => {
@@ -167,6 +170,7 @@ export const useAppStore = defineStore("app", () => {
         if (requestGeneration !== generation || !agent.isReady.value)
           return browserProviderSpecs.catalog;
         releaseCatalog.value = mergeReleaseCatalog(browserProviderSpecs.catalog, result.result);
+        releaseCatalogLoaded.value = true;
         return releaseCatalog.value;
       } catch (error) {
         if (requestGeneration === generation)
@@ -200,6 +204,7 @@ export const useAppStore = defineStore("app", () => {
 
     providerDefinitions,
     releaseCatalog,
+    releaseCatalogLoaded,
     channel,
     version,
     runtimeStatus,

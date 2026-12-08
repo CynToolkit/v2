@@ -185,6 +185,37 @@ describe("release descriptors", () => {
     );
   });
 
+  it("validates destination hook defaults and slot hook modes", () => {
+    const config = {
+      version: "3.1.0",
+      id: "workflow",
+      project: "project",
+      name: "Workflow",
+      source: { provider: "source", config: {} },
+      builds: [],
+      destinations: [
+        {
+          id: "destination",
+          provider: "destination",
+          enabled: true,
+          config: {},
+          beforeDeploy: [{ id: "prepare", command: "", enabled: true }],
+          slots: [{ id: "slot", enabled: true, config: {}, beforeDeployMode: "append" }],
+        },
+      ],
+    };
+    expect(validateReleaseConfigShape(config)).toEqual([
+      expect.objectContaining({
+        code: "release.hooks.command",
+        path: "destinations.0.beforeDeploy.0",
+      }),
+      expect.objectContaining({
+        code: "release.hooks.before-deploy-mode",
+        path: "destinations.0.slots.0.beforeDeployMode",
+      }),
+    ]);
+  });
+
   it("rejects empty Build Profile hook commands and malformed hook IDs", () => {
     const config = {
       version: "3.1.0",

@@ -27,7 +27,7 @@
       <div class="connection-field">
         <Select
           :id="inputId"
-          :model-value="connectionBinding"
+          :model-value="connectionBinding || null"
           :options="options"
           optionLabel="label"
           optionValue="value"
@@ -132,8 +132,10 @@
         :options="options"
         optionLabel="label"
         optionValue="value"
+        :loading="optionsPending"
+        :disabled="optionsPending && !options.length"
         :placeholder="
-          options.length
+          options.length || optionsPending
             ? t('release-fields.select', { label: field.label.toLowerCase() })
             : t('release-fields.none-found')
         "

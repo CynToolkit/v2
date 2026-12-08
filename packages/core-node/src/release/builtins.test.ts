@@ -72,6 +72,7 @@ describe("core Release filesystem providers", () => {
       "@pipelab/core/bundle",
       "@pipelab/plugin-construct/producer",
       "@pipelab/plugin-electron/producer",
+      "@pipelab/plugin-electron/prebuilt",
       "@pipelab/plugin-tauri/producer",
       "@pipelab/plugin-godot/producer",
     ]);

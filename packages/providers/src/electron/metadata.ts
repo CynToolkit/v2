@@ -4,7 +4,6 @@ import type {
   ReleaseProducerDescriptor,
   RendererProviderMetadata,
 } from "@pipelab/shared";
-import { requiresMacHostForMacTargets } from "../host-matrix";
 import { electronProviderLogo } from "../provider-icons";
 
 export const electronTargetInputs = (targetId: string): DesktopTargetInputs => {
@@ -15,7 +14,7 @@ export const electronTargetInputs = (targetId: string): DesktopTargetInputs => {
   return { platform, arch: supportedArch };
 };
 
-const electronTargetDescriptor = (id: string) => {
+export const electronTargetDescriptor = (id: string) => {
   const inputs = electronTargetInputs(id);
   return {
     kind: "application" as const,
@@ -33,17 +32,51 @@ export const electronProducerDescriptor: ReleaseProducerDescriptor = {
   planning: { mode: "build" },
   supportsBeforeBuildHooks: true,
   accepts: { kind: "application", platform: "web", container: "directory" },
-  targets: ["windows-x64", "windows-arm64", "linux-x64", "linux-arm64", "macos-arm64"].map(
-    (id) => ({
-      id,
-      label: id,
-      buildType: "desktop",
-      output: electronTargetDescriptor(id),
-      createDefaultConfig: () => ({}),
-      isAvailable: (host) =>
-        requiresMacHostForMacTargets(electronTargetDescriptor(id).platform, host),
-    }),
-  ),
+  targets: [
+    "windows-x64",
+    "windows-arm64",
+    "linux-x64",
+    "linux-arm64",
+    "macos-x64",
+    "macos-arm64",
+  ].map((id) => ({
+    id,
+    label: id,
+    buildType: "desktop",
+    output: electronTargetDescriptor(id),
+    createDefaultConfig: () => ({}),
+  })),
+  createDefaultConfig: () => ({}),
+};
+
+/**
+ * Puts the web app into a prebuilt Electron package published as a GitHub release asset, the same
+ * for every project, and makes it the project's own without running Electron Forge. Hidden from
+ * the build picker: it is written into the workflow with the repository and release to use. No
+ * target needs a particular host.
+ */
+export const electronPrebuiltProducerDescriptor: ReleaseProducerDescriptor = {
+  id: "@pipelab/plugin-electron/prebuilt",
+  label: "Electron (prebuilt)",
+  description:
+    "Places the web app and settings into a prebuilt Electron package from a GitHub release instead of building one.",
+  hidden: true,
+  planning: { mode: "build" },
+  accepts: { kind: "application", platform: "web", container: "directory" },
+  targets: [
+    "windows-x64",
+    "windows-arm64",
+    "linux-x64",
+    "linux-arm64",
+    "macos-x64",
+    "macos-arm64",
+  ].map((id) => ({
+    id,
+    label: id,
+    buildType: "desktop",
+    output: electronTargetDescriptor(id),
+    createDefaultConfig: () => ({}),
+  })),
   createDefaultConfig: () => ({}),
 };
 
@@ -54,5 +87,5 @@ export const electronMetadata = {
   description: "Pipelab provider for packaging apps with Electron",
   icon: { type: "image", image: electronProviderLogo },
   isOfficial: true,
-  release: { producers: [electronProducerDescriptor] },
+  release: { producers: [electronProducerDescriptor, electronPrebuiltProducerDescriptor] },
 } satisfies RendererProviderMetadata;

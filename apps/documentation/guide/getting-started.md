@@ -23,12 +23,17 @@ This guide creates a project and a Release workflow.
    walkthrough is new to you; it never opens anything by itself. Hover it to see
    what it teaches, and click it to be walked through the real task. A quiet dot
    on the sidebar entry or workflow tab that leads to such a page tells you
-   where to find them: **Connections** (add an account), **Builds** (add a build, see that it is
-   unused until a destination reads it, then wire one up), a workflow's
+   where to find them: **Connections** (add an account), **Builds** (recognize the build engine
+   by its icon in the profile list and Build settings, add a build, then wire
+   it to a destination), a workflow's
    **Configuration** (add a destination and choose its output), plus short
    orientation tours of the **Dashboard** and of a workflow's **Runs** once it
    has one. Once you have seen a walkthrough, or declined the guided tour, its dot disappears. You can also
    start a page's walkthrough from **Help & Support → Tour this page**.
+   On the **Builds** tab, hover an orange status dot to see what needs attention.
+   Destination settings can define default preparation hooks for all inheriting slots.
+   To run shell commands around packaging or publishing, see the
+   [release hooks guide](./release-workflows.md#release-hooks).
 5. Create more projects from the project selector's **New project** button, and
    select the project before creating a workflow.
 
@@ -38,9 +43,28 @@ project still contains workflows.
 While the interface files download, the Pipelab logo and loading animation appear
 using the last confirmed theme on this device. Navigation opens before the current
 screen finishes loading. Fonts and screen data load independently, and dialogs
-load when you open them.
+load when you open them. The editor uses inline spinners or skeletons when it
+needs to show that data is still loading.
+
+The editor can load sidebar page code while idle so the first switch is faster.
+Each page loads its data when you open it.
+
+Workflow tabs and the **New workflow** wizard share the provider catalog for
+the current agent connection.
+
+**Connections** uses the same searchable card list as **Workflows**. Search by
+connection name or provider. To create a connection, use **Add connection** and
+search for an integration. Expand a provider card to choose its connection type. Select a saved row or its **Edit** button to open the
+connection settings. Both dialogs use the same fields for the selected connection
+type. Use **Test connection** to check credentials before saving when the
+provider supports testing. The row menu lets
+you test a saved connection or delete it. Test results appear on the row for the current page visit.
 
 ## Create and run a workflow
+
+Use the workflow tab bar to switch between **Configuration**, **Builds**, **Plan**,
+**Runs**, and workflow settings. With keyboard focus on the tab bar, use the arrow
+keys to move between tabs and Enter or Space to open one.
 
 1. Choose **New workflow**. In **Name & description**, enter a workflow name
    and description.

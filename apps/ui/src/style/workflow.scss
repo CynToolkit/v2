@@ -137,6 +137,18 @@
   color: var(--pl-muted);
 }
 
+.pl-row-card {
+  border: 1px solid var(--pl-border);
+  border-radius: var(--pl-radius);
+  background: var(--pl-card);
+  box-shadow: var(--pl-shadow-xs);
+}
+
+.pl-row-card:hover {
+  border-color: var(--pl-border-strong);
+  box-shadow: var(--pl-shadow-sm);
+}
+
 /* Dialogs */
 .p-dialog-mask {
   background: rgb(9 9 11 / 0.42);

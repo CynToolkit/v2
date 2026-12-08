@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RendererProviderMetadata } from "@pipelab/shared";
-import { buildIntegrationTargets } from "./integration-targets";
+import { buildIntegrationGroups, filterIntegrationGroups } from "./integration-targets";
 
 const provider: RendererProviderMetadata = {
   id: "@pipelab/plugin-steam",
@@ -14,36 +14,54 @@ const provider: RendererProviderMetadata = {
   ],
 };
 
-describe("integration targets", () => {
-  it("uses shipped metadata without an installed/enabled setting", () => {
-    expect(buildIntegrationTargets([provider])).toEqual([
-      {
-        pluginName: "@pipelab/plugin-steam",
-        integrationName: "Steam Account",
-        displayName: "Steam",
-        icon: provider.icon,
-        fields: provider.integrations![0]!.fields,
-        testable: false,
-      },
-    ]);
+describe("integration picker groups", () => {
+  it("uses shipped metadata and keeps a single integration in its provider group", () => {
+    const [group] = buildIntegrationGroups([provider]);
+    expect(group).toMatchObject({
+      label: "Steam",
+      icon: provider.icon,
+      targets: [
+        {
+          pluginName: provider.id,
+          integrationName: "Steam Account",
+          fields: provider.integrations![0]!.fields,
+          testable: false,
+          iconClass: "mdi mdi-account-outline",
+        },
+      ],
+    });
   });
+
   it("omits providers without credential integrations", () => {
-    expect(buildIntegrationTargets([{ ...provider, integrations: undefined }])).toEqual([]);
+    expect(buildIntegrationGroups([{ ...provider, integrations: undefined }])).toEqual([]);
   });
-  it("distinguishes multiple integrations while preserving the provider ID", () => {
-    const targets = buildIntegrationTargets([
+
+  it("matches the provider or an integration while retaining the category", () => {
+    const groups = buildIntegrationGroups([
       {
         ...provider,
         integrations: [
-          { name: "First", fields: [] },
-          { name: "Second", fields: [] },
+          { name: "First", fields: [{ key: "path", label: "Executable", type: "file" }] },
+          { name: "Second", fields: [{ key: "path", label: "Profile", type: "directory" }] },
         ],
       },
     ]);
-    expect(targets.map((target) => target.displayName)).toEqual([
-      "Steam - First",
-      "Steam - Second",
+    expect(filterIntegrationGroups(groups, " STeam ")).toEqual(groups);
+    expect(filterIntegrationGroups(groups, "Steam second")).toMatchObject([
+      {
+        label: "Steam",
+        targets: [
+          {
+            pluginName: provider.id,
+            integrationName: "Second",
+            iconClass: "mdi mdi-folder-account-outline",
+          },
+        ],
+      },
     ]);
-    expect(targets.map((target) => target.pluginName)).toEqual([provider.id, provider.id]);
+    expect(filterIntegrationGroups(groups, "first")[0]?.targets).toMatchObject([
+      { iconClass: "mdi mdi-file-cog-outline" },
+    ]);
+    expect(filterIntegrationGroups(groups, "unrelated")).toEqual([]);
   });
 });

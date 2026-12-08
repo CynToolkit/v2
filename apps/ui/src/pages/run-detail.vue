@@ -384,10 +384,11 @@
       <Message v-if="error" severity="error" :closable="false" role="alert"
         >{{ error }} <Button :label="$t('run-detail.back-to-runs')" text @click="backToRuns"
       /></Message>
-      <div v-else class="loading-state" aria-busy="true">
-        <template v-if="agent.isReady.value"
-          ><i class="mdi mdi-loading" />{{ $t("run-detail.loading-run") }}</template
-        >
+      <div v-else class="loading-state">
+        <LoadingIndicator
+          v-if="agent.status.value !== 'offline'"
+          :aria-label="$t('run-detail.loading-run')"
+        />
         <span v-else role="status">{{ $t("run-detail.disconnected") }}</span>
       </div>
     </main>
@@ -395,6 +396,7 @@
 </template>
 
 <script setup lang="ts">
+import LoadingIndicator from "../components/LoadingIndicator.vue";
 import { useRouteReadiness } from "@renderer/composables/useRouteReadiness";
 import { computed, nextTick, onUnmounted, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -1475,9 +1477,6 @@ onUnmounted(() => {
   gap: 9px;
   padding: 70px;
   color: var(--pl-muted);
-}
-.loading-state i {
-  animation: spin 1s linear infinite;
 }
 .run-error {
   margin-top: 12px;

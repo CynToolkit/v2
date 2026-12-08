@@ -7,14 +7,19 @@ export type { ArtifactDescriptor, ArtifactKind } from "@pipelab/workflow-runtime
 export const RELEASE_CONFIG_VERSION = "3.1.0" as const;
 
 export const RELEASE_BEFORE_BUILD_TASK_ID = "@pipelab/core/release/before-build" as const;
+export const RELEASE_HOOK_TASK_ID = "@pipelab/core/release/hook" as const;
+export const RELEASE_HOOK_COMMAND_PHASE = { id: "command", title: "Run hook command" } as const;
+
+export type ReleaseHookStage = "beforeBuild" | "afterBuild" | "beforeDeploy" | "afterDeploy";
 
 export type ReleaseConfigVersion = typeof RELEASE_CONFIG_VERSION;
 
-export interface ReleaseBeforeBuildHook {
+export interface ReleaseHook {
   id: string;
   enabled: boolean;
   command: string;
 }
+export type ReleaseBeforeBuildHook = ReleaseHook;
 
 export interface ArtifactConstraint {
   kind?: string | string[];
@@ -74,6 +79,7 @@ export interface ReleaseBuildProfileConfig {
   config: Record<string, unknown>;
   targets: ReleaseBuildTargetConfig[];
   beforeBuild?: ReleaseBeforeBuildHook[];
+  afterBuild?: ReleaseHook[];
   name?: string;
 }
 
@@ -89,7 +95,13 @@ export interface ReleaseDestinationSlot {
   enabled: boolean;
   input?: ReleaseOutputRef;
   config: Record<string, unknown>;
+  beforeDeploy?: ReleaseHook[];
+  /** Without a mode, an existing slot hook list takes precedence over destination defaults. */
+  beforeDeployMode?: ReleaseBeforeDeployMode;
 }
+
+export const RELEASE_BEFORE_DEPLOY_MODES = ["inherit", "custom", "skip"] as const;
+export type ReleaseBeforeDeployMode = (typeof RELEASE_BEFORE_DEPLOY_MODES)[number];
 
 export interface ResolvedReleaseDestinationSlot extends Omit<ReleaseDestinationSlot, "input"> {
   input?: ArtifactRef;
@@ -106,6 +118,8 @@ export interface ReleaseDestinationConfig {
   enabled: boolean;
   config: Record<string, unknown>;
   slots: ReleaseDestinationSlot[];
+  beforeDeploy?: ReleaseHook[];
+  afterDeploy?: ReleaseHook[];
 }
 
 /** What makes a notification target fire. A destination trigger names a destination of the workflow. */
@@ -136,6 +150,8 @@ export interface ReleaseRetentionPolicy {
 
 /** Workflow-wide options. Every field is optional; an absent field takes its documented default. */
 export interface ReleaseWorkflowSettings {
+  /** Wait for all after-build and before-deployment hooks before publishing. Default: false. */
+  holdUploadsForHooks?: boolean;
   /** Check destination accounts before the first step starts. Default: true. */
   checkDestinations?: boolean;
   /** Keep what a failed run's completed steps produced. Default: true. */
@@ -208,6 +224,10 @@ export interface ReleaseProviderContext {
   host: ReleaseHostContext;
   sourceConfig?: Record<string, unknown>;
   [key: string]: unknown;
+}
+
+export interface ReleaseSourceInspectionContext extends ReleaseProviderContext {
+  refreshOptions?: boolean;
 }
 
 export interface ReleaseCompileContext extends ReleaseProviderContext {
@@ -292,11 +312,15 @@ export interface ReleaseSourceDescriptor {
   createDefaultConfig(): Record<string, unknown>;
 }
 
+export interface ReleaseSourceInspectionContext extends ReleaseProviderContext {
+  refreshOptions?: boolean;
+}
+
 export interface ReleaseSourceImplementation {
   validate(config: Record<string, unknown>): ValidationIssue[];
   inspect?(
     config: Record<string, unknown>,
-    context: ReleaseProviderContext,
+    context: ReleaseSourceInspectionContext,
   ): Promise<SourceInspection>;
   compile(config: Record<string, unknown>, context: ReleaseCompileContext): CompiledSource;
 }
@@ -325,10 +349,14 @@ export interface ReleaseProducerDescriptor {
   label: string;
   description?: string;
   icon?: IconType;
+  /** Not offered when creating a build; a saved workflow can still use it. */
+  hidden?: boolean;
   fields?: ReleaseFieldDefinition[];
   accepts: ArtifactConstraint;
   planning: ReleaseProducerPlanning;
   supportsBeforeBuildHooks?: boolean;
+  /** Label after-build hooks as export hooks when the producer exports a project. */
+  outputStage?: "export";
   /**
    * `many` lets a build consume several explicit inputs (`ReleaseBuildProfileConfig.inputs`).
    * `accepts` then applies to each input. Such producers implement `compileMany`; `compile` is not used.
@@ -344,7 +372,7 @@ export interface ReleaseProducerImplementation {
   validate(config: ReleaseProducerConfig, context: ReleaseValidationContext): ValidationIssue[];
   inspect?(
     config: ReleaseProducerConfig,
-    context: ReleaseProviderContext,
+    context: ReleaseSourceInspectionContext,
   ): Promise<ProducerInspection>;
   /** Single-input compilation. Multi-input producers (`inputs: "many"`) never reach it and may throw. */
   compile(
@@ -508,10 +536,14 @@ export interface ReleaseCatalogProducer {
   label: string;
   description?: string;
   icon?: IconType;
+  /** Not offered when creating a build; a saved workflow can still use it. */
+  hidden?: boolean;
   fields?: ReleaseFieldDefinition[];
   accepts: ArtifactConstraint;
   planning: ReleaseProducerPlanning;
   supportsBeforeBuildHooks?: boolean;
+  /** Label after-build hooks as export hooks when the producer exports a project. */
+  outputStage?: "export";
   inputs?: "many";
   defaultConfig: Record<string, unknown>;
   targets: ReleaseCatalogTarget[];
@@ -576,6 +608,8 @@ export interface ReleasePlan {
   destinations: ResolvedReleaseDestinationConfig[];
   issues: ValidationIssue[];
   graph: ReleasePlanGraph;
+  buildInputChoices?: Record<string, ReleaseOutputRef[]>;
+  buildInspections?: Record<string, Pick<ProducerInspection, "issues" | "fieldOptions">>;
 }
 
 export interface ArtifactRefSource {

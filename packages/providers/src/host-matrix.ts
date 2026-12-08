@@ -34,10 +34,3 @@ export const requiresHostOfSamePlatform = (
         },
         reason: `${PLATFORM_LABEL[platform] ?? platform} builds need a ${PLATFORM_LABEL[platform] ?? platform} host; this one is ${HOST_LABEL[host.platform] ?? host.platform}.`,
       };
-
-/** macOS packaging needs a macOS host; every other target builds anywhere. */
-export const requiresMacHostForMacTargets = (
-  platform: string,
-  host: ReleaseHostContext,
-): Availability =>
-  platform === "macos" ? requiresHostOfSamePlatform(platform, host) : { available: true };

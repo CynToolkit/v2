@@ -10,24 +10,21 @@
       <p>{{ t("upgrade.subtitle") }}</p>
     </div>
 
-    <p v-if="auth.subscriptionStatus !== 'ready'" role="status">
-      {{
-        auth.subscriptionStatus === "error"
-          ? t("upgrade.unable-current-plan")
-          : t("upgrade.checking-current-plan")
-      }}
-      <button
-        v-if="auth.isAuthTransportReady && auth.subscriptionStatus === 'error'"
-        @click="auth.fetchSubscription()"
-      >
+    <p v-if="auth.subscriptionStatus === 'error'" role="status">
+      {{ t("upgrade.unable-current-plan") }}
+      <button v-if="auth.isAuthTransportReady" @click="auth.fetchSubscription()">
         {{ t("upgrade.retry-plan-check") }}
       </button>
     </p>
+    <LoadingIndicator
+      v-else-if="auth.subscriptionStatus !== 'ready'"
+      :aria-label="t('upgrade.checking-current-plan')"
+    />
 
     <div class="plans-container">
       <!-- Loading state -->
       <div v-if="isLoading" class="loading-state">
-        <p>{{ t("upgrade.loading-plans") }}</p>
+        <LoadingIndicator :aria-label="t('upgrade.loading-plans')" />
       </div>
 
       <!-- Error state -->
@@ -77,6 +74,7 @@
 </template>
 
 <script lang="ts" setup>
+import LoadingIndicator from "./LoadingIndicator.vue";
 import { ref, watch } from "vue";
 import { useAuth } from "@renderer/store/auth";
 import type { BillingPlan } from "@renderer/types/billing";
@@ -145,10 +143,7 @@ const isPlanDisabled = (plan: Plan) => {
 };
 
 const getPlanButtonText = (plan: Plan) => {
-  if (auth.subscriptionStatus !== "ready")
-    return auth.subscriptionStatus === "error"
-      ? t("upgrade.plan-unavailable")
-      : t("upgrade.checking-plan");
+  if (auth.subscriptionStatus === "error") return t("upgrade.plan-unavailable");
   if (isCurrentPlan(plan)) {
     return t("upgrade.current-plan");
   }

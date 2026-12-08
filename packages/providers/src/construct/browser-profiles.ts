@@ -399,20 +399,18 @@ const discoverSafari = async (): Promise<BrowserProfileCandidate[]> => {
   try {
     return (await readdir(root, { withFileTypes: true }))
       .filter((entry) => entry.isDirectory())
-      .map(
-        (entry): BrowserProfileCandidate => ({
-          browser: "Safari",
-          profileName: entry.name,
-          path: join(root, entry.name),
-          isDefault: false,
-          addonCount: null,
-          authStatus: "unknown",
-          lastUpdatedAt: null,
-          score: null,
-          usable: false,
-          reason: "Safari automation cannot access normal browsing storage",
-        }),
-      );
+      .map((entry): BrowserProfileCandidate => ({
+        browser: "Safari",
+        profileName: entry.name,
+        path: join(root, entry.name),
+        isDefault: false,
+        addonCount: null,
+        authStatus: "unknown",
+        lastUpdatedAt: null,
+        score: null,
+        usable: false,
+        reason: "Safari automation cannot access normal browsing storage",
+      }));
   } catch {
     return [];
   }

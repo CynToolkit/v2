@@ -1,17 +1,16 @@
 <template>
   <div class="workflow-page">
     <Teleport v-if="actionsTarget" :to="actionsTarget">
-      <span v-if="flow" class="autosave-state" :class="`state-${saveState}`">
+      <LoadingIndicator
+        v-if="flow && saveState === 'saving'"
+        :aria-label="$t('workflow-builds.saving')"
+      />
+      <span v-else-if="flow" class="autosave-state" :class="`state-${saveState}`">
         <i
-          :class="
-            saveState === 'saving'
-              ? 'pi pi-spin pi-spinner'
-              : saveState === 'error'
-                ? 'pi pi-exclamation-circle'
-                : 'pi pi-check-circle'
-          "
+          :class="saveState === 'error' ? 'pi pi-exclamation-circle' : 'pi pi-check-circle'"
+          aria-hidden="true"
         />
-        {{ saveStateLabel }}
+        {{ $t(saveState === "error" ? "workflow-builds.save-failed" : "workflow-builds.saved") }}
       </span>
       <Button
         v-if="saveState === 'error'"
@@ -36,10 +35,12 @@
           <Button :label="$t('home.retry')" text size="small" @click="loadWorkflow" />
         </div>
       </Message>
-      <p v-else-if="!flow" class="inline-state" role="status" :aria-busy="agent.isReady.value">
-        {{
-          agent.isReady.value ? $t("workflow-builds.loading") : $t("workflow-builds.disconnected")
-        }}
+      <LoadingIndicator
+        v-else-if="!flow && agent.status.value !== 'offline'"
+        :aria-label="$t('workflow-builds.loading')"
+      />
+      <p v-else-if="!flow" class="inline-state" role="status">
+        {{ $t("workflow-builds.disconnected") }}
       </p>
       <template v-else-if="flow">
         <Message v-if="plannerError" severity="error" role="alert">
@@ -113,9 +114,10 @@
               />
             </div>
           </Message>
-          <p v-else-if="compatibleChecking" class="inline-state" aria-live="polite">
-            {{ $t("workflow-builds.checking-choices") }}
-          </p>
+          <LoadingIndicator
+            v-else-if="compatibleChecking"
+            :aria-label="$t('workflow-builds.checking-choices')"
+          />
           <div v-else-if="compatibleSlot && compatibleCandidates.length" class="choice-list">
             <article
               v-for="choice in compatibleCandidates"
@@ -174,41 +176,56 @@
               v-tour="build.id === lastAddedBuildId ? 'builds-new' : undefined"
               class="build-row"
               :class="{
-                'build-invalid': buildIssues(build, index).length,
+                'build-invalid': buildIssues(index).length,
               }"
               role="listitem"
             >
               <div class="build-header">
-                <div class="build-icon">
-                  <i :class="producerIcon(build.engine)" aria-hidden="true" />
+                <div v-tour="index === 0 ? 'builds-first' : undefined" class="build-summary">
+                  <div class="build-icon" aria-hidden="true">
+                    <img
+                      v-if="providerIconImage(engineIcon(build.engine))"
+                      :src="providerIconImage(engineIcon(build.engine))"
+                      alt=""
+                    />
+                    <i
+                      v-else
+                      :class="providerIconClass(engineIcon(build.engine), 'mdi mdi-hammer-wrench')"
+                    />
+                  </div>
+                  <div class="build-copy">
+                    <strong>{{ buildLabel(build) }}</strong>
+                    <span
+                      >{{ buildTypeLabel(build.type) }} · {{ engineLabel(build.engine) }} ·
+                      {{
+                        usedTargetLabels(build).join(", ") || $t("workflow-builds.not-used")
+                      }}</span
+                    >
+                    <small>
+                      {{
+                        isManyInputEngine(catalog, build.engine)
+                          ? $t("workflow-builds.inputs-label")
+                          : $t("workflow-builds.input-label")
+                      }}
+                      {{
+                        plannedBuildInputLabel(flow, plan, catalog, build.id) ||
+                        (isManyInputEngine(catalog, build.engine)
+                          ? $t("workflow-builds.none-selected")
+                          : $t("workflow-builds.no-compatible-input"))
+                      }}
+                      {{
+                        buildUsesExplicitInput(build) ||
+                        !plannedBuildInputLabel(flow, plan, catalog, build.id)
+                          ? ""
+                          : $t("workflow-builds.automatic-parenthetical")
+                      }}
+                    </small>
+                  </div>
                 </div>
-                <div v-tour="index === 0 ? 'builds-first' : undefined" class="build-copy">
-                  <strong>{{ buildLabel(build) }}</strong>
-                  <span
-                    >{{ buildTypeLabel(build.type) }} · {{ engineLabel(build.engine) }} ·
-                    {{ usedTargetLabels(build).join(", ") || $t("workflow-builds.not-used") }}</span
-                  >
-                  <small>
-                    {{
-                      isManyInputEngine(catalog, build.engine)
-                        ? $t("workflow-builds.inputs-label")
-                        : $t("workflow-builds.input-label")
-                    }}
-                    {{
-                      plannedBuildInputLabel(flow, plan, catalog, build.id) ||
-                      (isManyInputEngine(catalog, build.engine)
-                        ? $t("workflow-builds.none-selected")
-                        : $t("workflow-builds.no-compatible-input"))
-                    }}
-                    {{
-                      buildUsesExplicitInput(build) ||
-                      !plannedBuildInputLabel(flow, plan, catalog, build.id)
-                        ? ""
-                        : $t("workflow-builds.automatic-parenthetical")
-                    }}
-                  </small>
-                </div>
-                <ReleaseStatus :label="buildReadiness(build, index)" />
+                <ReleaseStatus
+                  :label="buildReadiness(build, index)"
+                  :detail="buildIssueDetail(index)"
+                />
                 <Button
                   text
                   rounded
@@ -225,19 +242,12 @@
                   severity="secondary"
                   size="small"
                   icon="pi pi-pencil"
+                  :loading="requestedSettings?.buildId === build.id"
                   v-tooltip.top="$t('workflow-builds.edit-build-settings')"
                   :aria-label="$t('workflow-builds.configure-named', { name: buildLabel(build) })"
                   @click="openBuildSettings(build)"
                 />
               </div>
-              <ul v-if="buildIssues(build, index).length" class="build-issues">
-                <li
-                  v-for="issue in buildIssues(build, index)"
-                  :key="`${issue.code}:${issue.path}:${issue.severity}:${issue.message}`"
-                >
-                  {{ issueText(issue) }}
-                </li>
-              </ul>
             </article>
           </div>
         </section>
@@ -302,22 +312,49 @@
     :closable="!hasUnappliedBuildChanges"
     :close-on-escape="!hasUnappliedBuildChanges"
     :header="$t('workflow-builds.build-settings')"
-    :style="wideDialogStyle"
+    :style="buildSettingsDialogStyle"
     @show="focusSettingsIssue"
     @hide="discardBuildSettings"
   >
-    <div v-if="draftBuild" v-tour="'build-settings-dialog'" class="settings-grid">
+    <div
+      v-if="draftBuild"
+      v-tour="'build-settings-dialog'"
+      class="settings-grid"
+      :aria-busy="producerInspectionChecking"
+    >
       <div v-if="settingsIssuePath" class="build-issue-context" role="status">
         <strong>{{ $t("workflow-builds.configuration-needs-setting") }}</strong>
         <span>{{ settingsIssueMessage }}</span>
         <code>{{ settingsIssuePath }}</code>
       </div>
-      <p v-if="producerInspectionChecking" class="inline-state" role="status">
-        {{ $t("workflow-builds.checking-provider-settings") }}
-      </p>
-      <div class="release-field wide build-engine">
-        <span class="field-label">{{ $t("workflow-builds.engine") }}</span>
-        <strong>{{ engineLabel(draftBuild.engine) }}</strong>
+      <div class="build-engine">
+        <div class="build-icon" aria-hidden="true">
+          <img
+            v-if="providerIconImage(engineIcon(draftBuild.engine))"
+            :src="providerIconImage(engineIcon(draftBuild.engine))"
+            alt=""
+          />
+          <i
+            v-else
+            :class="providerIconClass(engineIcon(draftBuild.engine), 'mdi mdi-hammer-wrench')"
+          />
+        </div>
+        <div class="build-copy">
+          <span class="field-label">{{ $t("workflow-builds.engine") }}</span>
+          <strong>{{ engineLabel(draftBuild.engine) }}</strong>
+          <small v-if="!isManyInputDraft && !showDraftInputControl" class="field-note">
+            {{
+              $t(
+                draftBuild.input
+                  ? "workflow-builds.input-selected"
+                  : "workflow-builds.input-automatic",
+                {
+                  input: draftBuildInputLabel || $t("workflow-builds.compatible-input"),
+                },
+              )
+            }}
+          </small>
+        </div>
       </div>
 
       <div v-if="isManyInputDraft" class="release-field wide">
@@ -346,52 +383,49 @@
           >{{ issueText(issue) }}</small
         >
       </div>
-      <div v-if="!isManyInputDraft" class="release-field wide">
-        <template
-          v-if="
-            buildInputChecking ||
-            buildInputControlVisible(draftBuildInputOptions, [], draftBuild.input)
-          "
+      <div v-if="isManyInputDraft && draftBundleSelectedInputs.length" class="release-field wide">
+        <span class="field-label">{{ $t("workflow-builds.input-folders") }}</span>
+        <small class="field-note">{{ $t("workflow-builds.input-folders-hint") }}</small>
+        <div
+          v-for="option in draftBundleSelectedInputs"
+          :key="option.value"
+          class="bundle-folder-row"
         >
-          <label :for="`settings-input-${draftBuild.id}`">{{ $t("workflow-builds.input") }}</label>
-          <Select
-            :id="`settings-input-${draftBuild.id}`"
-            :class="{
-              'issue-focus': isSettingsIssueControl(`settings-input-${draftBuild.id}`),
-            }"
-            :model-value="releaseOutputRefValue(draftBuild.input)"
-            :options="draftBuildInputOptions"
-            optionLabel="label"
-            optionValue="value"
-            :placeholder="$t('workflow-builds.select-compatible-input')"
-            :loading="buildInputChecking"
-            :disabled="!draftBuildInputOptions.length || buildInputChecking"
-            @update:model-value="setDraftBuildInput"
+          <span class="bundle-folder-name">{{ option.label }}</span>
+          <InputText
+            :model-value="bundleInputPath(draftBuild, option.value)"
+            :placeholder="$t('workflow-builds.input-folder-placeholder')"
+            :aria-label="$t('workflow-builds.input-folder-label', { input: option.label })"
+            @update:model-value="setDraftBundleInputPath(option.value, $event)"
           />
-          <small v-if="buildInputError" class="field-issue field-issue-error">{{
-            buildInputError
-          }}</small>
-          <small v-else-if="buildInputChecking" class="field-note">{{
-            $t("workflow-builds.checking-compatible-inputs")
-          }}</small>
-          <small v-else-if="!draftBuildInputOptions.length" class="field-note">
-            {{ $t("workflow-builds.no-compatible-output") }}
-          </small>
-        </template>
-        <small v-else class="field-note">
-          {{
-            draftBuild.input
-              ? $t("workflow-builds.input-selected", {
-                  input:
-                    compatibleBuildInputLabel(draftBuildInputOptions, draftBuild.input) ||
-                    $t("workflow-builds.compatible-input"),
-                })
-              : $t("workflow-builds.input-automatic", {
-                  input:
-                    compatibleBuildInputLabel(draftBuildInputOptions, draftBuild.input) ||
-                    $t("workflow-builds.compatible-input"),
-                })
-          }}
+        </div>
+        <small
+          v-for="issue in draftBundleFolderIssues"
+          :key="`${issue.code}:${issue.path}`"
+          class="field-issue field-issue-error"
+          >{{ issueText(issue) }}</small
+        >
+      </div>
+      <div v-if="showDraftInputControl && !isManyInputDraft" class="release-field wide">
+        <label :for="`settings-input-${draftBuild.id}`">{{ $t("workflow-builds.input") }}</label>
+        <Select
+          :id="`settings-input-${draftBuild.id}`"
+          :class="{
+            'issue-focus': isSettingsIssueControl(`settings-input-${draftBuild.id}`),
+          }"
+          :model-value="releaseOutputRefValue(draftBuild.input)"
+          :options="draftBuildInputOptions"
+          optionLabel="label"
+          optionValue="value"
+          :placeholder="$t('workflow-builds.select-compatible-input')"
+          :disabled="!draftBuildInputOptions.length"
+          @update:model-value="setDraftBuildInput"
+        />
+        <small v-if="buildInputError" class="field-issue field-issue-error">{{
+          buildInputError
+        }}</small>
+        <small v-else-if="draftBuildInputOptions.length === 0" class="field-note">
+          {{ $t("workflow-builds.no-compatible-output") }}
         </small>
       </div>
 
@@ -455,14 +489,19 @@
           />
         </template>
       </template>
-      <ReleaseBeforeBuildHooks
+      <ReleaseHooks
         v-if="
           producerDefinition(draftBuild.engine)?.supportsBeforeBuildHooks ||
           draftBuild.beforeBuild?.length
         "
-        :hooks="draftBuild.beforeBuild || []"
+        v-model="draftBuild.beforeBuild"
+        stage="beforeBuild"
         :supported="Boolean(producerDefinition(draftBuild.engine)?.supportsBeforeBuildHooks)"
-        @update:hooks="draftBuild.beforeBuild = $event"
+      />
+      <ReleaseHooks
+        v-model="draftBuild.afterBuild"
+        stage="afterBuild"
+        :exporter="producerDefinition(draftBuild.engine)?.outputStage === 'export'"
       />
     </div>
     <template #footer>
@@ -475,19 +514,21 @@
           severity="danger"
           @click="removeBuild(draftBuild)"
         />
-        <span class="settings-footer-spacer" />
-        <Button
-          :label="
-            hasUnappliedBuildChanges ? $t('workflow-builds.discard-changes') : $t('base.cancel')
-          "
-          text
-          @click="requestDiscardBuildSettings"
-        />
-        <Button
-          :label="$t('workflow-builds.apply-changes')"
-          :disabled="!canApplyBuildSettings"
-          @click="applyBuildSettings"
-        />
+        <div class="settings-footer-actions">
+          <Button
+            :label="
+              hasUnappliedBuildChanges ? $t('workflow-builds.discard-changes') : $t('base.cancel')
+            "
+            text
+            severity="secondary"
+            @click="requestDiscardBuildSettings"
+          />
+          <Button
+            :label="$t('workflow-builds.apply-changes')"
+            :disabled="!canApplyBuildSettings"
+            @click="applyBuildSettings"
+          />
+        </div>
       </div>
     </template>
   </Dialog>
@@ -532,21 +573,31 @@
 </template>
 
 <script setup lang="ts">
+import LoadingIndicator from "../components/LoadingIndicator.vue";
 import { vTour } from "@renderer/tour";
 import { useRouteReadiness } from "@renderer/composables/useRouteReadiness";
-import { computed, nextTick, onScopeDispose, onUnmounted, ref, toRaw, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onDeactivated,
+  onScopeDispose,
+  onUnmounted,
+  ref,
+  toRaw,
+  watch,
+} from "vue";
 import { useI18n } from "vue-i18n";
 import { useValidationIssueText } from "../composables/useValidationIssueText";
 import { nanoid } from "nanoid";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
 import { useConfirm } from "primevue/useconfirm";
 import type {
-  IconType,
   ProducerInspection,
   ReleaseBuildProfileConfig,
   ReleaseConfig,
   ReleaseFieldDefinition,
   ReleaseFieldOption,
+  ReleasePlan,
   ValidationIssue,
 } from "@pipelab/shared";
 import { RELEASE_CONFIG_VERSION, plannedUsedTargetKeys, usedTargetKeys } from "@pipelab/shared";
@@ -560,6 +611,9 @@ import {
   addCompatibleBuild,
   applyProducerInspection,
   bundleCandidateOutputs,
+  bundleInputPath,
+  unavailableOutput,
+  setBundleInputPath,
   createBundleBuild,
   isManyInputEngine,
   setBuildInputs,
@@ -575,8 +629,7 @@ import {
   issuesForPath,
   outputReferenceChangeImpact,
   outputReferenceConsumers,
-  planOutputOptions,
-  probeBuildInputCandidates,
+  planBuildInputOptions,
   probeCompatibleBuildCandidates,
   releaseOutputRefValue,
   removeBuildProfile,
@@ -613,6 +666,11 @@ import {
   suggestUniqueConnectionBinding,
   workflowConnectionBindingValue,
 } from "../utils/release-connection-bindings";
+import {
+  providerIconClass,
+  providerIconImage,
+  providerMetadataIcon,
+} from "../utils/provider-icons";
 
 import Button from "primevue/button";
 import ConfirmDialog from "primevue/confirmdialog";
@@ -622,9 +680,10 @@ import Message from "primevue/message";
 import Select from "primevue/select";
 import ReleaseStatus from "../components/ReleaseStatus.vue";
 import ReleaseFieldControl from "../components/ReleaseFieldControl.vue";
-import ReleaseBeforeBuildHooks from "../components/ReleaseBeforeBuildHooks.vue";
+import ReleaseHooks from "../components/ReleaseHooks.vue";
 import type { ConnectionDraft } from "../utils/release-connection-bindings.types";
 import type { PendingFieldConnection } from "../utils/release-connection-bindings.types";
+import { targetDisplayLabel } from "../utils/target-display";
 
 const route = useRoute();
 const { t } = useI18n();
@@ -678,8 +737,10 @@ const producerInspectionOptions = ref<Record<string, ReleaseFieldOption[]>>({});
 const compatibleCandidates = ref<CompatibleBuildCandidate[]>([]);
 const compatibleChecking = ref(false);
 const compatibleError = ref("");
-const buildInputOptions = ref<Record<string, ReleaseOutputOption[]>>({});
-const buildInputChecking = ref(false);
+const draftBuildInputOptions = ref<ReleaseOutputOption[]>([]);
+const requestedSettings = ref<{ buildId: string; issuePath: string }>();
+const draftUsedTargets = ref(new Set<string>());
+const draftSettingsPlan = ref<ReleasePlan>();
 const buildInputError = ref("");
 const producerInspectionChecking = ref(false);
 const requestedBuildUnavailable = ref(false);
@@ -699,19 +760,12 @@ const connectionDraft = ref<ConnectionDraft>({
   values: {},
 });
 const dialogStyle = { width: "560px", maxWidth: "94vw" };
-const wideDialogStyle = { width: "760px", maxWidth: "94vw" };
+const buildSettingsDialogStyle = { width: "640px", maxWidth: "94vw" };
 const settingsIssueMessage = computed(
   () =>
-    [...(plan.value?.issues || []), ...producerInspectionIssues.value].find(
+    [...(draftSettingsPlan.value?.issues || []), ...producerInspectionIssues.value].find(
       (issue) => issue.path === settingsIssuePath.value,
     )?.message || t("workflow-builds.review-configuration"),
-);
-const saveStateLabel = computed(() =>
-  saveState.value === "saving"
-    ? t("workflow-builds.saving")
-    : saveState.value === "error"
-      ? t("workflow-builds.save-failed")
-      : t("workflow-builds.saved"),
 );
 const connections = computed(() => connectionsStore.connections?.connections || []);
 const localConnectionsConfig = computed(
@@ -889,17 +943,26 @@ const canCreateBuild = computed(() =>
     newBuildTargets.value.some(buildTargetIsAvailable),
   ),
 );
-const draftTargetSelectionSignature = computed(
-  () => draftBuild.value?.targets.map((target) => target.id).join(",") || "",
-);
 const producerInspectionSignature = computed(() => buildInspectionSignature(draftBuild.value));
 const canApplyBuildSettings = computed(() => Boolean(draftBuild.value));
-const draftBuildInputOptions = computed(() =>
-  draftBuild.value ? buildInputOptions.value[draftBuild.value.id] || [] : [],
-);
+const draftBuildInputLabel = computed(() => {
+  const build = draftBuild.value;
+  if (!build || !flow.value) return undefined;
+  return (
+    compatibleBuildInputLabel(draftBuildInputOptions.value, build.input) ||
+    plannedBuildInputLabel(flow.value, draftSettingsPlan.value, catalog.value, build.id)
+  );
+});
 const isManyInputDraft = computed(() =>
   Boolean(draftBuild.value && isManyInputEngine(catalog.value, draftBuild.value.engine)),
 );
+const showDraftInputControl = computed(() => {
+  const build = draftBuild.value;
+  if (!build) return false;
+  if (buildInputError.value || settingsIssueControlId.value === `settings-input-${build.id}`)
+    return true;
+  return buildInputControlVisible(draftBuildInputOptions.value, [], build.input);
+});
 // Copy of the workflow with the staged draft in place of the saved build, for planner checks.
 const configWithDraftBuild = (): ReleaseConfig | undefined => {
   if (!flow.value || !draftBuild.value) return undefined;
@@ -918,9 +981,26 @@ const draftBundleInputOptions = computed(() => {
 const draftBuildInputValues = computed(() =>
   (draftBuild.value?.inputs ?? []).map((ref) => releaseOutputRefValue(ref)),
 );
+const draftBundleSelectedInputs = computed(() =>
+  draftBuildInputValues.value.flatMap((value) => {
+    const option = draftBundleInputOptions.value.find((candidate) => candidate.value === value);
+    return option ? [option] : [];
+  }),
+);
+const draftBundleFolderIssues = computed(() => {
+  const index = flow.value?.builds.findIndex((build) => build.id === draftBuild.value?.id) ?? -1;
+  return index < 0 || !draftSettingsPlan.value
+    ? []
+    : issuesForPath(draftSettingsPlan.value.issues, `builds.${index}.config.paths`);
+});
 const draftBundleInputIssues = computed(() => {
   const index = flow.value?.builds.findIndex((build) => build.id === draftBuild.value?.id) ?? -1;
-  return index < 0 || !plan.value ? [] : issuesForPath(plan.value.issues, `builds.${index}.inputs`);
+  return index < 0 || !draftSettingsPlan.value
+    ? []
+    : issuesForPath(draftSettingsPlan.value.issues, `builds.${index}.inputs`).filter(
+        (issue) =>
+          issue.code !== "release.build.inputs.required" || !draftBuild.value?.inputs?.length,
+      );
 });
 const buildTypeLabel = (id: string) =>
   catalog.value.buildTypes.find((type) => type.id === id)?.label || id;
@@ -928,38 +1008,55 @@ const engineDefinition = (id: string) =>
   catalog.value.producers.find((producer) => producer.id === id);
 const producerDefinition = (id: string) => engineDefinition(id);
 const engineLabel = (id: string) => engineDefinition(id)?.label || id;
+const engineIcon = (id: string) =>
+  engineDefinition(id)?.icon ?? providerMetadataIcon(appStore.providerDefinitions, id);
 const targetDefinition = (engine: string, type: string, targetId: string) =>
   buildTargetsFor(catalog.value, engine, type).find((target) => target.id === targetId);
 // A target is "used" when a deployment or another build reads it; nothing else turns it on.
 // The plan is authoritative because it also wires builds that name no input; the configuration
 // is only a fallback while there is no plan yet.
 const usedKeys = () =>
-  plan.value
-    ? plannedUsedTargetKeys(plan.value)
-    : flow.value
-      ? usedTargetKeys(flow.value)
-      : new Set<string>();
+  new Set([
+    ...(plan.value ? plannedUsedTargetKeys(plan.value) : []),
+    // What the configuration reads counts too: the plan leaves out what this host cannot build.
+    ...(flow.value ? usedTargetKeys(flow.value) : []),
+  ]);
 const draftTargetUsed = (targetId: string) =>
-  Boolean(flow.value && draftBuild.value && usedKeys().has(`${draftBuild.value.id}:${targetId}`));
+  Boolean(draftBuild.value && draftUsedTargets.value.has(`${draftBuild.value.id}:${targetId}`));
 const usedTargetLabels = (build: ReleaseBuildProfileConfig) => {
   const used = usedKeys();
   return buildTargetsFor(catalog.value, build.engine, build.type)
     .filter((target) => used.has(`${build.id}:${target.id}`))
-    .map((target) => target.label);
+    .map(targetDisplayLabel);
 };
-const buildIssues = (build: ReleaseBuildProfileConfig, index: number) =>
+const buildIssues = (index: number) =>
   deduplicateValidationIssues([
     ...(plan.value ? issuesForPath(plan.value.issues, `builds.${index}`) : []),
     ...producerInspectionIssues.value.filter(
       (issue) => issue.path === `builds.${index}` || issue.path?.startsWith(`builds.${index}.`),
     ),
   ]);
+const buildIssueDetail = (index: number) => {
+  const issues = buildIssues(index);
+  const first = issues.find((issue) => issue.severity === "error") ?? issues[0];
+  return first ? issueText(first) : undefined;
+};
+// Used, but every output that is read needs something this host does not have (a macOS build on Linux).
+const buildUnavailableHere = (build: ReleaseBuildProfileConfig) => {
+  const used = usedKeys();
+  const targets = build.targets.filter((target) => used.has(`${build.id}:${target.id}`));
+  return (
+    flow.value !== undefined &&
+    targets.length > 0 &&
+    targets.every((target) => unavailableOutput(flow.value!, catalog.value, build.id, target.id))
+  );
+};
 const buildReadiness = (build: ReleaseBuildProfileConfig, index: number) => {
-  if (!plan.value || planning.value) return t("workflow-builds.status-checking");
-  if (buildIssues(build, index).some((issue) => issue.severity === "error"))
-    return t("workflow-builds.status-needs-attention");
-  if (!usedTargetLabels(build).length) return t("workflow-builds.status-not-used");
-  return t("workflow-builds.status-ready");
+  if (!plan.value || planning.value) return "Checking";
+  if (buildIssues(index).length) return "Needs attention";
+  if (!usedTargetLabels(build).length) return "Not used";
+  if (buildUnavailableHere(build)) return "Unavailable";
+  return "Ready";
 };
 const sourceFieldOptions = (field: ReleaseFieldDefinition) =>
   field.type === "connection"
@@ -994,7 +1091,6 @@ const setField = (config: Record<string, unknown>, key: string, value: unknown) 
 
 let loadGeneration = 0;
 let latestCompatibleRequest = 0;
-let latestBuildInputRequest = 0;
 let latestProducerInspectRequest = 0;
 let producerInspectTimer: ReturnType<typeof setTimeout> | undefined;
 let handledBuildIssueKey = "";
@@ -1106,7 +1202,7 @@ const loadWorkflow = async () => {
     if (appStore.providerStatus === "error")
       throw new Error(appStore.providerError || t("workflow-builds.unable-load-providers"));
     if (!plan.value && !planning.value) await refreshPlan();
-    if (generation === loadGeneration) await openRequestedBuildIssue();
+    if (generation === loadGeneration) openRequestedBuildIssue();
     if (generation === loadGeneration && compatibleRouteRequested.value)
       await refreshCompatibleBuilds();
   } catch (cause) {
@@ -1118,7 +1214,6 @@ const loadWorkflow = async () => {
 // Edits and plans can come from any tab; this page only reacts to the ones that matter to it.
 const stopWatchingEdits = workflowDoc.onEdit(() => {
   latestCompatibleRequest += 1;
-  latestBuildInputRequest += 1;
   if (compatibleRouteRequested.value) {
     compatibleCandidates.value = [];
     compatibleChecking.value = true;
@@ -1174,65 +1269,10 @@ const refreshCompatibleBuilds = async () => {
   }
 };
 
-const refreshBuildInputs = async () => {
-  if (!settingsVisible.value || !draftBuild.value || !flow.value || !plan.value) return;
-  // Multi-input builds choose their inputs from a list instead of one planner-probed input.
-  if (isManyInputEngine(catalog.value, draftBuild.value.engine)) {
-    latestBuildInputRequest += 1;
-    buildInputChecking.value = false;
-    return;
-  }
-  const requestId = ++latestBuildInputRequest;
-  const buildId = draftBuild.value.id;
-  const buildIndex = flow.value.builds.findIndex((build) => build.id === buildId);
-  if (buildIndex < 0) return;
-  const candidateConfig = structuredClone(toRaw(flow.value));
-  candidateConfig.builds[buildIndex] = structuredClone(toRaw(draftBuild.value));
-  const candidates = planOutputOptions(candidateConfig, plan.value, catalog.value);
-  buildInputChecking.value = true;
-  buildInputError.value = "";
-  try {
-    const options = await probeBuildInputCandidates(
-      candidateConfig,
-      buildId,
-      candidates,
-      async (config) => {
-        const result = await api.execute("release:plan", { config });
-        if (result.type === "error") throw new Error(result.ipcError);
-        return result.result;
-      },
-      () => requestId === latestBuildInputRequest && settingsVisible.value,
-    );
-    if (requestId === latestBuildInputRequest)
-      buildInputOptions.value = {
-        ...buildInputOptions.value,
-        [buildId]: options,
-      };
-  } catch (cause) {
-    if (requestId === latestBuildInputRequest)
-      buildInputError.value = cause instanceof Error ? cause.message : String(cause);
-  } finally {
-    if (requestId === latestBuildInputRequest) buildInputChecking.value = false;
-  }
-};
-watch(
-  [settingsVisible, () => draftBuild.value?.engine, draftTargetSelectionSignature, plan],
-  ([visible]) => {
-    if (visible) void refreshBuildInputs();
-    else {
-      latestBuildInputRequest += 1;
-      buildInputChecking.value = false;
-    }
-  },
-);
-
-const inspectDraftBuild = async () => {
-  if (!flow.value || !draftBuild.value) return;
-  const requestId = ++latestProducerInspectRequest;
-  const build = structuredClone(toRaw(draftBuild.value));
-  const sourceConfig = structuredClone(toRaw(flow.value.source.config));
-  const buildIndex = flow.value.builds.findIndex((candidate) => candidate.id === build.id);
-  if (buildIndex < 0) return;
+const inspectBuild = async (
+  build: ReleaseBuildProfileConfig,
+  sourceConfig: ReleaseConfig["source"]["config"],
+): Promise<ProducerInspection> => {
   const config = {
     id: build.id,
     provider: build.engine,
@@ -1240,71 +1280,72 @@ const inspectDraftBuild = async () => {
     config: build.config,
     targets: build.targets.map((target) => ({ ...target, enabled: true })),
   };
-  if (!shouldInspectReleaseProviderConfig({ sourceConfig, config })) {
-    producerInspectionChecking.value = false;
-    producerInspectionOptions.value = {};
-    producerInspectionIssues.value = [];
-    return;
-  }
-  const isCurrent = () =>
-    producerInspectionResponseIsCurrent(
-      requestId,
-      latestProducerInspectRequest,
-      settingsVisible.value,
-      build.id,
-      draftBuild.value?.id,
-    );
-  producerInspectionChecking.value = true;
+  if (!shouldInspectReleaseProviderConfig({ sourceConfig, config })) return { issues: [] };
+
   try {
     const result = await api.execute("release:producer:inspect", {
       provider: build.engine,
       sourceConfig,
       config,
     });
-    if (!isCurrent()) return;
     if (result.type === "error") throw new Error(result.ipcError);
-    const data = result.result;
-    const applied = applyProducerInspection(
-      build,
-      buildIndex,
-      { ...data, issues: data.issues || [] },
-      { applyFieldValues: false },
-    );
-    producerInspectionOptions.value = applied.options;
-    producerInspectionIssues.value = applied.issues;
+    return result.result;
   } catch (cause) {
-    if (!isCurrent()) return;
     const message = cause instanceof Error ? cause.message : String(cause);
-    producerInspectionOptions.value = {};
-    producerInspectionIssues.value = [
-      {
-        code: "release.producer.inspect",
-        message,
-        params: { message },
-        severity: "error",
-        path: `builds.${buildIndex}`,
-      },
-    ];
-  } finally {
-    if (isCurrent()) producerInspectionChecking.value = false;
+    return {
+      issues: [
+        { code: "release.producer.inspect", message, params: { message }, severity: "error" },
+      ],
+    };
   }
 };
 
-watch(
-  [settingsVisible, producerInspectionSignature],
-  ([visible]) => {
-    latestProducerInspectRequest += 1;
-    clearTimeout(producerInspectTimer);
-    producerInspectTimer = undefined;
+const applyDraftInspection = (
+  build: ReleaseBuildProfileConfig,
+  buildIndex: number,
+  inspection: ProducerInspection,
+) => {
+  const applied = applyProducerInspection(build, buildIndex, inspection, {
+    applyFieldValues: false,
+  });
+  producerInspectionOptions.value = applied.options;
+  producerInspectionIssues.value = applied.issues;
+};
+
+let initialInspection: ProducerInspection = { issues: [] };
+watch(producerInspectionSignature, (signature) => {
+  const requestId = ++latestProducerInspectRequest;
+  clearTimeout(producerInspectTimer);
+  producerInspectionChecking.value = false;
+  const build = draftBuild.value;
+  const workflow = flow.value;
+  if (!settingsVisible.value || !build || !workflow) return;
+  const buildIndex = workflow.builds.findIndex((candidate) => candidate.id === build.id);
+  if (signature === buildInspectionSignature(workflow.builds[buildIndex])) {
+    applyDraftInspection(build, buildIndex, initialInspection);
+    return;
+  }
+  if (!producerDefinition(build.engine)?.requiresAgentInspection) return;
+
+  const sourceConfig = structuredClone(toRaw(workflow.source.config));
+  const snapshot = structuredClone(toRaw(build));
+  producerInspectionChecking.value = true;
+  producerInspectTimer = setTimeout(async () => {
+    const inspection = await inspectBuild(snapshot, sourceConfig);
+    if (
+      !producerInspectionResponseIsCurrent(
+        requestId,
+        latestProducerInspectRequest,
+        settingsVisible.value,
+        build.id,
+        draftBuild.value?.id,
+      )
+    )
+      return;
+    applyDraftInspection(snapshot, buildIndex, inspection);
     producerInspectionChecking.value = false;
-    producerInspectionOptions.value = {};
-    producerInspectionIssues.value = [];
-    if (!visible || !draftBuild.value) return;
-    producerInspectionChecking.value = true;
-    producerInspectTimer = setTimeout(() => void inspectDraftBuild(), 250);
-  },
-  { flush: "sync" },
-);
+  }, 250);
+});
 
 // The build the person just added, so a tour can point at it.
 const lastAddedBuildId = ref<string>();
@@ -1359,7 +1400,7 @@ const createCompatibleBuild = (choice: CompatibleBuildCandidate) => {
   );
 };
 const clearCompatibleRoute = () => router.replace({ path: `${basePath.value}/builds` });
-const openRequestedBuildIssue = async () => {
+const openRequestedBuildIssue = () => {
   const routeKey = requestedBuildIssueKey.value;
   if (
     !routeKey ||
@@ -1380,7 +1421,7 @@ const openRequestedBuildIssue = async () => {
     return;
   }
   requestedBuildUnavailable.value = false;
-  await openBuildSettings(build, requestedIssuePath.value);
+  openBuildSettings(build, requestedIssuePath.value);
 };
 const dismissBuildIssueRequest = () => {
   requestedBuildUnavailable.value = false;
@@ -1411,30 +1452,68 @@ const focusSettingsIssue = () => {
     target.focus({ preventScroll: true });
   });
 };
-const openBuildSettings = (build: ReleaseBuildProfileConfig, issuePath = "") => {
+const showBuildSettings = (build: ReleaseBuildProfileConfig, issuePath: string) => {
   if (!flow.value) return;
+  const buildIndex = flow.value.builds.findIndex((candidate) => candidate.id === build.id);
+  if (buildIndex < 0) return;
+  const settingsPlan = plan.value;
+  const inspections = settingsPlan?.buildInspections;
+  initialInspection =
+    inspections && Object.hasOwn(inspections, build.id) ? inspections[build.id] : { issues: [] };
+  applyDraftInspection(build, buildIndex, initialInspection);
+  draftBuildInputOptions.value = planBuildInputOptions(
+    flow.value,
+    settingsPlan,
+    catalog.value,
+    build.id,
+  );
+  buildInputError.value = "";
+  draftSettingsPlan.value = settingsPlan;
+  draftUsedTargets.value = usedKeys();
   draftBuild.value = structuredClone(toRaw(build));
   settingsIssuePath.value = issuePath;
-  const buildIndex = flow.value.builds.findIndex((candidate) => candidate.id === build.id);
-  settingsIssueControlId.value =
-    issuePath && buildIndex >= 0 ? buildIssueControlId(build, buildIndex, issuePath) || "" : "";
-  producerInspectionIssues.value = [];
-  producerInspectionOptions.value = {};
-  buildInputError.value = "";
+  settingsIssueControlId.value = issuePath
+    ? buildIssueControlId(build, buildIndex, issuePath) || ""
+    : "";
   settingsVisible.value = true;
   void nextTick().then(focusSettingsIssue);
 };
+const openBuildSettings = (build: ReleaseBuildProfileConfig, issuePath = "") => {
+  if (
+    !agent.isReady.value ||
+    isManyInputEngine(catalog.value, build.engine) ||
+    (!planning.value && (plan.value || plannerError.value))
+  ) {
+    requestedSettings.value = undefined;
+    showBuildSettings(build, issuePath);
+    return;
+  }
+  requestedSettings.value = { buildId: build.id, issuePath };
+};
+
+watch([plan, planning, plannerError], () => {
+  const request = requestedSettings.value;
+  if (!request || planning.value || (!plan.value && !plannerError.value)) return;
+  requestedSettings.value = undefined;
+  const build = flow.value?.builds.find((candidate) => candidate.id === request.buildId);
+  if (build) showBuildSettings(build, request.issuePath);
+});
+
+onDeactivated(() => {
+  requestedSettings.value = undefined;
+});
+
 function discardBuildSettings() {
   settingsVisible.value = false;
   draftBuild.value = undefined;
   settingsIssuePath.value = "";
   settingsIssueControlId.value = "";
-  latestBuildInputRequest += 1;
   latestProducerInspectRequest += 1;
   clearTimeout(producerInspectTimer);
   producerInspectTimer = undefined;
   producerInspectionChecking.value = false;
-  buildInputChecking.value = false;
+  producerInspectionOptions.value = {};
+  producerInspectionIssues.value = [];
 }
 const requestDiscardBuildSettings = async () => {
   if (!hasUnappliedBuildChanges.value || (await confirmDiscardStagedBuild()))
@@ -1453,6 +1532,9 @@ const setDraftBuildInputs = (values: string[]) => {
   });
   if (!setBuildInputs(config, draft.id, refs)) return;
   draft.inputs = config.builds.find((build) => build.id === draft.id)?.inputs ?? [];
+};
+const setDraftBundleInputPath = (key: string, value: string | undefined) => {
+  if (draftBuild.value) setBundleInputPath(draftBuild.value, key, value ?? "");
 };
 const applyBuildSettings = () => {
   if (!flow.value || !draftBuild.value || !canApplyBuildSettings.value) return;
@@ -1498,13 +1580,6 @@ const removeBuild = (build: ReleaseBuildProfileConfig) => {
   });
 };
 
-const providerIcon = (icon: IconType | undefined) =>
-  icon?.type === "icon"
-    ? icon.icon.includes("mdi") || icon.icon.includes("pi-")
-      ? icon.icon
-      : `mdi ${icon.icon}`
-    : "mdi mdi-hammer-wrench";
-const producerIcon = (id: string) => providerIcon(engineDefinition(id)?.icon);
 // The field an inline "Add" was opened from, so the new Connection can be selected for it.
 let pendingFieldConnection: PendingFieldConnection | undefined;
 const openConnection = (
@@ -1608,6 +1683,7 @@ watch(
   { immediate: true },
 );
 watch([flowId, projectId], () => {
+  requestedSettings.value = undefined;
   loadGeneration++;
   loadError.value = "";
   if (agent.isReady.value) void loadWorkflow();
@@ -1623,9 +1699,9 @@ onUnmounted(() => {
     window.removeEventListener("beforeunload", beforeUnloadHandler);
     beforeUnloadRegistered = false;
   }
+  requestedSettings.value = undefined;
   loadGeneration += 1;
   latestCompatibleRequest += 1;
-  latestBuildInputRequest += 1;
   latestProducerInspectRequest += 1;
   clearTimeout(producerInspectTimer);
 });
@@ -1711,11 +1787,15 @@ onUnmounted(() => {
 .build-row.build-invalid {
   border-color: color-mix(in srgb, var(--p-orange-500, #f97316) 40%, var(--pl-border));
 }
-.build-header {
+.build-header,
+.build-summary {
   display: flex;
   align-items: center;
   gap: 14px;
   min-width: 0;
+}
+.build-summary {
+  flex: 1;
 }
 .build-icon {
   display: grid;
@@ -1733,6 +1813,11 @@ onUnmounted(() => {
   border-radius: 11px;
   box-shadow: var(--pl-shadow-xs);
   font-size: 18px;
+}
+.build-icon img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
 }
 .build-copy {
   display: grid;
@@ -1754,15 +1839,6 @@ onUnmounted(() => {
   color: var(--pl-muted);
   font-size: 0.72rem;
   overflow-wrap: anywhere;
-}
-.build-issues {
-  grid-column: 1 / -1;
-  margin: 0;
-  margin-top: 10px;
-  padding: 9px 0 0 74px;
-  border-top: 1px solid var(--pl-border);
-  color: var(--p-orange-700, #c2410c);
-  font-size: 0.75rem;
 }
 .compatible-section {
   padding: 18px;
@@ -1843,14 +1919,19 @@ onUnmounted(() => {
   outline: 2px solid var(--pl-focus);
   outline-offset: 3px;
 }
-.settings-footer {
+.settings-footer,
+.settings-footer-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+.settings-footer {
   width: 100%;
 }
-.settings-footer-spacer {
-  flex: 1;
+.settings-footer-actions {
+  justify-content: flex-end;
+  margin-inline-start: auto;
 }
 .settings-grid {
   display: grid;
@@ -1904,21 +1985,39 @@ onUnmounted(() => {
   text-align: right;
 }
 .build-engine {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
   padding: 12px 14px;
   background: var(--pl-sunken);
   border: 1px solid var(--pl-border);
-  border-radius: 10px;
+  border-radius: var(--pl-radius-sm);
 }
 .build-engine .field-label {
-  font-size: 0.7rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 0.72rem;
   color: var(--pl-muted);
+}
+.build-engine .field-note {
+  overflow-wrap: anywhere;
 }
 .field-note,
 .inline-state {
   color: var(--pl-muted);
   font-size: 0.72rem;
+}
+.bundle-folder-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+}
+.bundle-folder-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.82rem;
 }
 .field-issue-error {
   color: var(--p-red-500, #ef4444);
@@ -1940,18 +2039,11 @@ onUnmounted(() => {
   border-color: var(--pl-accent);
   background: var(--p-surface-800, #27272a);
 }
-:root.dark .build-issues {
-  border-color: var(--p-surface-700, #3f3f46);
-  color: var(--p-orange-300, #fdba74);
-}
 :root.dark .build-issue-context {
   border-color: var(--p-surface-700, #3f3f46);
   background: var(--p-surface-900, #18181b);
 }
 @media (max-width: 720px) {
-  .build-issues {
-    padding-left: 0;
-  }
   .section-heading {
     align-items: flex-start;
   }

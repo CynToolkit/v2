@@ -9,23 +9,22 @@
           :class="`state-${workflowReadinessState}`"
           role="status"
         >
-          <i :class="workflowReadinessIcon" aria-hidden="true" />{{ workflowReadinessLabel }}
-        </span>
-        <span
-          v-if="flow && saveState !== 'saved'"
-          class="autosave-state"
-          :class="`state-${saveState}`"
-          ><i
-            :class="
-              saveState === 'saving'
-                ? 'pi pi-spin pi-spinner'
-                : saveState === 'error'
-                  ? 'pi pi-exclamation-circle'
-                  : 'pi pi-check-circle'
-            "
+          <LoadingIndicator
+            v-if="workflowReadinessState === 'checking'"
+            :aria-label="workflowReadinessLabel"
           />
-          {{ saveStateLabel }}</span
-        >
+          <template v-else>
+            <i :class="workflowReadinessIcon" aria-hidden="true" />{{ workflowReadinessLabel }}
+          </template>
+        </span>
+        <LoadingIndicator
+          v-if="flow && saveState === 'saving'"
+          :aria-label="t('release-flow.saving')"
+        />
+        <span v-else-if="flow && saveState === 'error'" class="autosave-state state-error">
+          <i class="pi pi-exclamation-circle" aria-hidden="true" />
+          {{ t("release-flow.error") }}
+        </span>
         <SplitButton
           v-tour="'ship-button'"
           class="ship-button"
@@ -288,19 +287,26 @@
                   @update:model-value="slot.enabled = $event"
                   :aria-label="
                     t('release-flow.include-deployment-release', {
-                      label: deploymentSlotLabel(slot, slotIndex),
+                      label: deploymentSlotLabel(slot, slotIndex, destination),
                     })
                   "
                 />
                 <div class="deployment-main">
-                  <i class="mdi mdi-package-variant-closed" /><span
-                    ><strong>{{ deploymentSlotLabel(slot, slotIndex) }}</strong
+                  <OutputIcon
+                    :icon="slotProducerIcon(slot)"
+                    :badge="findOutputOption(slot.input)?.icon"
+                    v-tooltip.top="findOutputOption(slot.input)?.label"
+                  />
+                  <span
+                    ><strong>{{ deploymentSlotLabel(slot, slotIndex, destination) }}</strong
                     ><small
-                      >{{ artifactLabel(slot.input)
-                      }}<template v-if="slotDetail(destination, slot)">
-                        · {{ slotDetail(destination, slot) }}</template
-                      ><template v-if="folderDeployment(destination, slot, slotIndex)">
-                        · {{ folderDeployment(destination, slot, slotIndex)?.base
+                      ><template v-for="(part, partIndex) in slotSubtitleParts(destination, slot)"
+                        ><template v-if="partIndex"> · </template>{{ part }}</template
+                      ><template
+                        v-if="slot.name?.trim() && folderDeployment(destination, slot, slotIndex)"
+                      >
+                        <template v-if="slotSubtitleParts(destination, slot).length"> · </template
+                        >{{ folderDeployment(destination, slot, slotIndex)?.base
                         }}<strong>{{
                           folderDeployment(destination, slot, slotIndex)?.name
                         }}</strong>
@@ -338,7 +344,9 @@
                   optionValue="value"
                   :placeholder="t('release-flow.choose-output')"
                   :aria-label="
-                    t('release-flow.output-for', { label: deploymentSlotLabel(slot, slotIndex) })
+                    t('release-flow.output-for', {
+                      label: deploymentSlotLabel(slot, slotIndex, destination),
+                    })
                   "
                   @update:model-value="chooseSlotOutput(destination, slot, $event)"
                 />
@@ -351,7 +359,7 @@
                   v-tooltip.top="t('release-flow.edit-deployment-settings')"
                   :aria-label="
                     t('release-flow.edit-deployment', {
-                      label: deploymentSlotLabel(slot, slotIndex),
+                      label: deploymentSlotLabel(slot, slotIndex, destination),
                     })
                   "
                   @click="openSlotSettings(destination, slot)"
@@ -413,18 +421,17 @@
           ? t('home.dashboard-ship-load-failed-title')
           : flow
             ? t('home.dashboard-ship-blocked')
-            : t('home.dashboard-ship-loading-title')
+            : t('home.ship')
       "
       :style="dialogStyle"
       @update:visible="(visible) => !visible && emit('closeDashboard')"
     >
-      <p
+      <LoadingIndicator
         v-if="workflowLoading || sourceInspectionPending || planning || saveState === 'saving'"
-        role="status"
-        aria-busy="true"
-      >
-        {{ workflowLoading ? t("home.dashboard-ship-loading") : t("home.dashboard-ship-checking") }}
-      </p>
+        :aria-label="
+          workflowLoading ? t('home.dashboard-ship-loading') : t('home.dashboard-ship-checking')
+        "
+      />
       <Message v-else-if="loadError" severity="error" role="alert">
         <div class="planner-error">
           <span>{{ loadError }}</span>
@@ -596,6 +603,7 @@
             :value="fieldValue(flow.source.config, field.key)"
             :options="fieldOptions(field)"
             :input-id="`source-${field.key}`"
+            :options-pending="sourceInspectionPending && !inspectionOptions[field.key]"
             :issues="fieldIssues(`source.${field.key}`)"
             :connection-binding="connectionBindingFor(fieldValue(flow.source.config, field.key))"
             :connection-binding-suggestion="
@@ -611,18 +619,33 @@
           />
         </template>
       </div>
-      <template #footer
-        ><Button :label="t('release-flow.done')" @click="sourceSettingsVisible = false" /></template
-    ></Dialog>
+      <template #footer>
+        <Button
+          v-if="sourceDefinition?.requiresAgentInspection"
+          :label="t('home.refresh')"
+          icon="pi pi-refresh"
+          severity="secondary"
+          text
+          :loading="sourceInspectionPending"
+          :disabled="
+            !agent.isReady.value || !flow || !shouldInspectReleaseProviderConfig(flow.source.config)
+          "
+          @click="inspectSource(true)"
+        />
+        <Button :label="t('release-flow.done')" @click="sourceSettingsVisible = false" />
+      </template>
+    </Dialog>
     <Dialog
       class="pl-dialog"
       v-model:visible="destinationSettingsVisible"
       modal
       :style="dialogStyle"
     >
-      <template #header>
+      <template #header="{ headerId }">
         <div class="dialog-title-row">
-          <span class="p-dialog-title">{{ t("release-flow.edit-destination-short") }}</span
+          <span :id="headerId" class="p-dialog-title">{{
+            t("release-flow.edit-destination-short")
+          }}</span
           ><Tag
             v-if="settingsDestination && !settingsDestination.enabled"
             severity="secondary"
@@ -674,6 +697,12 @@
             "
             @add-connection="openConnection($event, settingsDestination.config, field)"
         /></template>
+        <ReleaseHooks
+          v-model="settingsDestination.beforeDeploy"
+          stage="beforeDeploy"
+          destination-defaults
+        />
+        <ReleaseHooks v-model="settingsDestination.afterDeploy" stage="afterDeploy" />
       </div>
       <template #footer>
         <div class="settings-footer">
@@ -690,9 +719,11 @@
       </template>
     </Dialog>
     <Dialog class="pl-dialog" v-model:visible="slotSettingsVisible" modal :style="dialogStyle">
-      <template #header>
+      <template #header="{ headerId }">
         <div class="dialog-title-row">
-          <span class="p-dialog-title">{{ t("release-flow.deployment-settings") }}</span
+          <span :id="headerId" class="p-dialog-title">{{
+            t("release-flow.deployment-settings")
+          }}</span
           ><Tag
             v-if="settingsSlot && !settingsSlot.enabled"
             severity="secondary"
@@ -708,7 +739,13 @@
           <InputText
             :id="`slot-${settingsSlot.id}-name`"
             :model-value="settingsSlot.name ?? ''"
-            :placeholder="t('release-flow.deployment-name')"
+            :placeholder="
+              deploymentSlotLabel(
+                settingsSlot,
+                settingsDestination.slots.indexOf(settingsSlot),
+                settingsDestination,
+              )
+            "
             @update:model-value="settingsSlot.name = $event?.trim() ? $event : undefined"
           />
         </div>
@@ -759,6 +796,11 @@
             @update:connection-binding="bindConnectionField(settingsSlot.config, field, $event)"
             @add-connection="openConnection($event, settingsSlot.config, field)"
         /></template>
+        <ReleaseHooks
+          v-model="settingsSlot.beforeDeploy"
+          v-model:before-deploy-mode="slotBeforeDeployMode"
+          stage="beforeDeploy"
+        />
       </div>
       <template #footer>
         <div class="settings-footer">
@@ -848,6 +890,7 @@
 </template>
 
 <script setup lang="ts">
+import LoadingIndicator from "../components/LoadingIndicator.vue";
 import { vTour } from "@renderer/tour";
 import { useRouteReadiness } from "@renderer/composables/useRouteReadiness";
 import { computed, onUnmounted, ref, toRaw, watch } from "vue";
@@ -858,6 +901,7 @@ import { availabilityText } from "../utils/validation-issue-text";
 import { useValidationIssueText } from "../composables/useValidationIssueText";
 import { useConfirm } from "primevue/useconfirm";
 import type {
+  ReleaseBeforeDeployMode,
   ReleaseConfig,
   ReleaseDestinationConfig,
   ReleaseDestinationSlot,
@@ -866,7 +910,12 @@ import type {
   ReleaseOutputRef,
   ValidationIssue,
 } from "@pipelab/shared";
-import { deploymentFolderName, deploymentFolderPath, isRecord } from "@pipelab/shared";
+import {
+  deploymentFolderName,
+  deploymentFolderPath,
+  isRecord,
+  releaseBeforeDeployMode,
+} from "@pipelab/shared";
 import { useAPI } from "../composables/api";
 import { useWorkflowTab } from "../composables/workflow-header-state";
 import { useWorkflowDocument } from "../composables/useWorkflowDocument";
@@ -889,6 +938,7 @@ import {
   dashboardShipIntentAction,
   blockerAtIndex,
   clampBlockerIndex,
+  deploymentIdentity,
   deploymentSlotLabel as modelDeploymentSlotLabel,
   issuesForPath,
   deduplicateValidationIssues,
@@ -930,7 +980,12 @@ import {
   workflowConnectionBindingValue,
 } from "../utils/release-connection-bindings";
 import { submitDesktopWorkflowExecution } from "../utils/workflow-execution-input";
-import { sourceIcon, providerIconClass, providerIconImage } from "../utils/provider-icons";
+import {
+  sourceIcon,
+  providerIconClass,
+  providerIconImage,
+  providerMetadataIcon,
+} from "../utils/provider-icons";
 import type {
   ReleaseFlowProps,
   ReleaseFlowEmits,
@@ -948,10 +1003,12 @@ import Select from "primevue/select";
 import Tag from "primevue/tag";
 import Textarea from "primevue/textarea";
 import ToggleSwitch from "primevue/toggleswitch";
+import ReleaseHooks from "../components/ReleaseHooks.vue";
 import ReleaseFieldControl from "../components/ReleaseFieldControl.vue";
 import ReleaseDestinationAccountPreview from "../components/ReleaseDestinationAccountPreview.vue";
 import NewBuildDialog from "../components/NewBuildDialog.vue";
 import NotificationTargets from "../components/NotificationTargets.vue";
+import OutputIcon from "../components/OutputIcon.vue";
 import ReleaseStatus from "../components/ReleaseStatus.vue";
 import type { ConnectionDraft } from "../utils/release-connection-bindings.types";
 import type { PendingFieldConnection } from "../utils/release-connection-bindings.types";
@@ -1100,6 +1157,12 @@ const dashboardRecoveryMessage = computed(() =>
 );
 const settingsDestination = ref<ReleaseDestinationConfig>();
 const settingsSlot = ref<ReleaseDestinationSlot>();
+const slotBeforeDeployMode = computed({
+  get: () => (settingsSlot.value ? releaseBeforeDeployMode(settingsSlot.value) : "inherit"),
+  set: (mode: ReleaseBeforeDeployMode | undefined) => {
+    if (settingsSlot.value) settingsSlot.value.beforeDeployMode = mode;
+  },
+});
 const LAST_RELEASE_VERSION_KEY = "pipelab:last-release-version";
 const releaseVersion = ref("1.0.0");
 const releaseDescription = ref("");
@@ -1113,13 +1176,6 @@ const connectionDraft = ref<ConnectionDraft>({
   values: {},
 });
 const dialogStyle = { width: "560px", maxWidth: "94vw" };
-const saveStateLabel = computed(() =>
-  saveState.value === "saving"
-    ? t("release-flow.saving")
-    : saveState.value === "error"
-      ? t("release-flow.error")
-      : t("release-flow.saved"),
-);
 // The header already shows an issue chip for plan errors; this chip covers the other states.
 const planErrorCount = computed(
   () => workflowDoc.plan.value?.issues.filter((issue) => issue.severity === "error").length ?? 0,
@@ -1147,11 +1203,9 @@ const workflowReadinessLabel = computed(() =>
 const workflowReadinessIcon = computed(() =>
   workflowReadinessState.value === "error"
     ? "pi pi-exclamation-circle"
-    : workflowReadinessState.value === "checking"
-      ? "pi pi-spin pi-spinner"
-      : workflowReadinessState.value === "attention"
-        ? "pi pi-exclamation-triangle"
-        : "pi pi-check-circle",
+    : workflowReadinessState.value === "attention"
+      ? "pi pi-exclamation-triangle"
+      : "pi pi-check-circle",
 );
 const canShip = computed(
   () =>
@@ -1690,11 +1744,29 @@ const sourcePath = computed(() => {
   );
   return field && flow.value ? fieldValue(flow.value.source.config, field.key) : "";
 });
-const deploymentSlotLabel = (slot: ReleaseDestinationSlot, index: number) =>
-  modelDeploymentSlotLabel(slot, index, translate);
+const deploymentSlotLabel = (
+  slot: ReleaseDestinationSlot,
+  index: number,
+  destination?: ReleaseDestinationConfig,
+) =>
+  modelDeploymentSlotLabel(
+    slot,
+    index,
+    translate,
+    (destination
+      ? deploymentIdentity(slot, index, {
+          folder: destination.provider === FOLDER_DESTINATION,
+          slotFields: destinationDefinition(destination.provider)?.slotFields,
+        })
+      : undefined) ?? findOutputOption(slot.input)?.targetLabel,
+  );
 const outputOptions = computed(() =>
   flow.value && plan.value ? planOutputOptions(flow.value, plan.value, catalog.value) : [],
 );
+const findOutputOption = (ref?: ReleaseOutputRef) =>
+  ref
+    ? outputOptions.value.find((output) => output.value === releaseOutputRefValue(ref))
+    : undefined;
 const availableDestinations = computed(() => catalog.value.destinations);
 // The destination the person just added, so a tour can point at it.
 const lastAddedDestinationId = ref<string>();
@@ -1707,7 +1779,7 @@ const addDestination = (provider: string) => {
   const definition = destinationDefinition(provider);
   if (definition) {
     const before = new Set(flow.value.destinations.map(({ id }) => id));
-    appendReleaseDestinationInstance(flow.value, definition, nanoid, catalog.value, translate);
+    appendReleaseDestinationInstance(flow.value, definition, nanoid, catalog.value);
     lastAddedDestinationId.value = flow.value.destinations.find(({ id }) => !before.has(id))?.id;
   }
   addDestinationVisible.value = false;
@@ -1769,7 +1841,7 @@ const destinationSummary = (destination: ReleaseDestinationConfig) => {
   if (!slots.length) return t("release-flow.no-deployments");
   const summary =
     slots.length === 1
-      ? artifactLabel(slots[0].input)
+      ? t("release-flow.deployment-count-one")
       : t("release-flow.deployment-count", { count: slots.length });
   const target = destinationTarget(destination);
   return target ? `${summary} · ${target}` : summary;
@@ -1778,7 +1850,6 @@ const addSlot = (destination: ReleaseDestinationConfig) => {
   expandedDestinations.value = new Set(expandedDestinations.value).add(destination.id);
   destination.slots.push({
     id: nanoid(),
-    name: t("release-flow.deployment-default", { index: destination.slots.length + 1 }),
     enabled: true,
     config: {},
   });
@@ -1801,7 +1872,9 @@ const removeSlot = (destination: ReleaseDestinationConfig, id: string) => {
       destinationDefinition(destination.provider)?.label || destination.provider;
     const output = artifactLabel(slot.input);
     confirmDestructiveChange(
-      t("release-flow.remove-deployment-confirm", { label: deploymentSlotLabel(slot, index) }),
+      t("release-flow.remove-deployment-confirm", {
+        label: deploymentSlotLabel(slot, index, destination),
+      }),
       slot.input
         ? t("release-flow.remove-deployment-message-output", {
             label: destinationLabel,
@@ -1875,12 +1948,38 @@ const folderDeployment = (
   return { base: path.slice(0, path.length - name.length), name };
 };
 const slotDetail = (destination: ReleaseDestinationConfig, slot: ReleaseDestinationSlot) => {
-  if (destination.provider === FOLDER_DESTINATION) return "";
   const field = destinationDefinition(destination.provider)?.slotFields?.[0];
   if (!field) return "";
   const value = String(slot.config[field.key] ?? "").trim();
-  if (value) return `${field.label}: ${value}`;
-  return field.required ? t("release-flow.field-missing", { label: field.label }) : "";
+  const missing = field.required ? t("release-flow.field-missing", { label: field.label }) : "";
+  // A folder's path is rendered next to the title, so only a missing one needs a message.
+  if (destination.provider === FOLDER_DESTINATION) return value ? "" : missing;
+  if (!value) return missing;
+  // Without a typed name, a text field is already the title.
+  const shownAsTitle = !slot.name?.trim() && (field.type === "text" || field.type === "number");
+  return shownAsTitle ? "" : `${field.label}: ${value}`;
+};
+/**
+ * Subtitle pieces for a deployment row. The engine and platform are in the icons and the folder
+ * path is appended separately, so this is only what still needs saying: a missing or invalid
+ * output, and the slot field when the title is not already showing it.
+ */
+const slotSubtitleParts = (destination: ReleaseDestinationConfig, slot: ReleaseDestinationSlot) =>
+  [
+    findOutputOption(slot.input) ? "" : artifactLabel(slot.input),
+    slotDetail(destination, slot),
+  ].filter(Boolean);
+/** Icon of what produced the output: the build's engine, or the source. */
+const slotProducerIcon = (slot: ReleaseDestinationSlot) => {
+  const ref = slot.input;
+  if (!ref) return undefined;
+  if ("source" in ref) return sourceIconFor(sourceDefinition.value);
+  const engine = flow.value?.builds.find((build) => build.id === ref.buildId)?.engine;
+  if (!engine) return undefined;
+  return (
+    catalog.value.producers.find((producer) => producer.id === engine)?.icon ??
+    providerMetadataIcon(appStore.providerDefinitions, engine)
+  );
 };
 const artifactLabel = (ref?: ReleaseOutputRef) =>
   ref
@@ -2068,7 +2167,7 @@ const createConnection = async () => {
     connectionSaving.value = false;
   }
 };
-const inspectSource = async () => {
+const inspectSource = async (refreshOptions = false) => {
   if (!flow.value || !agent.isReady.value) {
     sourceInspectionPending.value = false;
     return;
@@ -2085,14 +2184,17 @@ const inspectSource = async () => {
   }
   sourceInspectionPending.value = true;
   inspectionIssues.value = [];
-  inspectionOptions.value = {};
   inspectionVersion.value = undefined;
   const isCurrent = () =>
     requestId === latestSourceInspection &&
     flow.value?.source.provider === provider &&
     JSON.stringify(flow.value.source.config) === JSON.stringify(config);
   try {
-    const result = await api.execute("release:source:inspect", { provider, config });
+    const result = await api.execute("release:source:inspect", {
+      provider,
+      config,
+      refreshOptions,
+    });
     if (!isCurrent()) return;
     if (result.type === "error") {
       inspectionIssues.value = [
@@ -2733,25 +2835,17 @@ watch([flowId, projectId], () => {
   gap: 12px;
   min-width: 0;
 }
-.deployment-main > i {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--pl-border);
-  border-radius: 8px;
-  color: var(--pl-muted);
-  background: var(--pl-card);
-  font-size: 15px;
-}
 .deployment-main > span {
   display: grid;
   gap: 1px;
   min-width: 0;
 }
 .deployment-main strong {
+  overflow: hidden;
   font-size: 0.82rem;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .deployment-main small {
   overflow: hidden;

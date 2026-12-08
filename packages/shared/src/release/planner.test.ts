@@ -92,6 +92,48 @@ const config = (builds: ReleaseConfig["builds"]): ReleaseConfig => ({
 });
 
 describe("release planner", () => {
+  it("lists compatible inputs from the resolved plan without offering downstream outputs", () => {
+    const chained: ReleaseRegistry = {
+      ...registry,
+      producers: [...registry.producers, { ...registry.producers[0], id: "desktop", accepts: web }],
+    };
+    const profile = (
+      id: string,
+      engine: string,
+      input?: ReleaseOutputRef,
+    ): ReleaseBuildProfileConfig => ({
+      id,
+      engine,
+      type: "web",
+      input,
+      config: {},
+      targets: [{ id: "web", config: {} }],
+    });
+    const output = (buildId: string): ReleaseOutputRef => ({ buildId, targetId: "web" });
+    const workflow = config([
+      profile("first", "engine-a"),
+      profile("second", "engine-b"),
+      profile("desktop", "desktop", output("first")),
+      profile("downstream", "desktop", output("desktop")),
+      profile("broken", "desktop", output("missing")),
+    ]);
+    const host = { platform: "linux", architecture: "x64" };
+    const basePlan = planRelease(workflow, chained, { host });
+    const { buildInputChoices, ...plan } = planRelease(workflow, chained, {
+      host,
+      includeBuildInputChoices: true,
+    });
+
+    expect(plan).toEqual(basePlan);
+    expect(buildInputChoices?.desktop).toEqual([output("first"), output("second")]);
+    expect(buildInputChoices?.broken).toEqual([
+      output("first"),
+      output("desktop"),
+      output("downstream"),
+      output("second"),
+    ]);
+  });
+
   it("returns interpolation params on dynamic planner issues", () => {
     const plan = planRelease(
       {
@@ -256,11 +298,12 @@ describe("release planner", () => {
         },
       ]),
       zip,
-      { host: { platform: "linux", architecture: "x64" } },
+      { host: { platform: "linux", architecture: "x64" }, includeBuildInputChoices: true },
     );
     expect(plan.issues).toEqual([]);
     expect(plan.issues.map((issue) => issue.code)).not.toContain("release.build.input.ambiguous");
     expect(plan.producers.map((producer) => producer.provider)).toEqual(["extract", "engine-a"]);
+    expect(plan.buildInputChoices?.desktop).toEqual([{ source: true }]);
     const genericZip: ReleaseRegistry = {
       ...zip,
       sources: [
@@ -1138,13 +1181,16 @@ describe("release planner with multi-input producers", () => {
     ).toEqual(["win", "lin", "mac"]);
   });
 
-  it("requires at least one input for a multi-input build", () => {
-    expect(codes(plan([...threeEngines, bundleBuild(undefined)]))).toContain(
-      "release.build.inputs.required",
-    );
-    expect(codes(plan([...threeEngines, bundleBuild([])]))).toContain(
-      "release.build.inputs.required",
-    );
+  it("reports a missing input once per multi-input build", () => {
+    const result = plan([
+      ...threeEngines,
+      bundleBuild(undefined),
+      bundleBuild([], { id: "another-bundle" }),
+    ]);
+    expect(result.issues).toEqual([
+      expect.objectContaining({ code: "release.build.inputs.required", path: "builds.3.inputs" }),
+      expect.objectContaining({ code: "release.build.inputs.required", path: "builds.4.inputs" }),
+    ]);
   });
 
   it("rejects a singular input on a multi-input build", () => {

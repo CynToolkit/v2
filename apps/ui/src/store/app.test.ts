@@ -134,6 +134,30 @@ describe("built-in provider metadata", () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
+  it("reuses the catalog throughout a connection and retries after reconnect", async () => {
+    const store = useAppStore();
+    const bundled = structuredClone(toRaw(store.releaseCatalog));
+    execute
+      .mockResolvedValueOnce({ type: "success", result: bundled })
+      .mockResolvedValueOnce({ type: "error", ipcError: "catalog unavailable" })
+      .mockResolvedValueOnce({ type: "success", result: bundled });
+
+    await Promise.all([store.loadReleaseCatalog(), store.loadReleaseCatalog()]);
+    await store.loadReleaseCatalog();
+    expect(store.releaseCatalogLoaded).toBe(true);
+    expect(execute.mock.calls).toEqual([["release:catalog:get"]]);
+
+    availability.status!.value = "offline";
+    expect(store.releaseCatalogLoaded).toBe(false);
+    await store.loadReleaseCatalog();
+    availability.status!.value = "ready";
+    await expect(store.loadReleaseCatalog()).rejects.toThrow("catalog unavailable");
+    expect(store.releaseCatalogLoaded).toBe(false);
+    await store.loadReleaseCatalog();
+    expect(store.releaseCatalogLoaded).toBe(true);
+    expect(execute).toHaveBeenCalledTimes(3);
+  });
+
   it("uses runtime integration field schemas without advertising packaged-only fields", async () => {
     const store = useAppStore();
     const runtimeProvider = {

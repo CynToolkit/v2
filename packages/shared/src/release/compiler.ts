@@ -1,6 +1,11 @@
 import { planRelease } from "./planner";
+import { releaseBeforeDeployMode } from "./config";
 import { consumedOutputKeys } from "./usage";
-import { RELEASE_BEFORE_BUILD_TASK_ID } from "./types";
+import {
+  RELEASE_BEFORE_BUILD_TASK_ID,
+  RELEASE_HOOK_TASK_ID,
+  RELEASE_HOOK_COMMAND_PHASE,
+} from "./types";
 import type {
   ArtifactRef,
   CompiledArtifact,
@@ -21,6 +26,7 @@ import type {
   IsSourceRefResult,
   CompileErrorsPlan,
   CompileBeforeBuildHooksResult,
+  CompileReleaseHooksOptions,
 } from "./compiler.types";
 
 const provider = <T extends ProviderRef>(providers: T[], id: string, kind: string): T => {
@@ -105,6 +111,37 @@ export const compileReleasePlan = (
     })),
   });
   const buildProfiles = new Map(configuration.builds.map((item) => [item.id, item]));
+  const preparation: string[] = [];
+  let hookStepCount = 0;
+  const compileHooks = ({ stage, hooks, scope, artifact, needs }: CompileReleaseHooksOptions) => {
+    let output = artifact;
+    let dependencies = needs;
+    let copy = Boolean(artifact);
+    for (const hook of hooks ?? []) {
+      if (!hook.enabled) continue;
+      const id = `release-hook-${stage}-${++hookStepCount}`;
+      const step: WorkflowStep = {
+        id,
+        uses: RELEASE_HOOK_TASK_ID,
+        needs: output ? [output.reference.stepId] : dependencies,
+        with: { ...scope, stage, command: hook.command, hookId: hook.id, copy },
+        ...(output
+          ? {
+              artifactInputs: { input: output.reference },
+              artifacts: { output: { descriptor: output.descriptor } },
+            }
+          : { phases: [RELEASE_HOOK_COMMAND_PHASE] }),
+      };
+      steps.push(step);
+      if (output) {
+        output = { reference: { stepId: id, artifact: "output" }, descriptor: output.descriptor };
+        preparation.push(id);
+      }
+      dependencies = [id];
+      copy = false;
+    }
+    return output;
+  };
 
   const compileBeforeBuildHooks = (
     producerId: string,
@@ -223,7 +260,16 @@ export const compileReleasePlan = (
     steps.push(...compiledSteps);
     for (const [outputId, artifact] of Object.entries(compiled.artifacts)) {
       validateCompiledArtifact(artifact, steps, `producer ${producer.id}`);
-      artifacts.set(`${producer.id}:${outputId}`, artifact);
+      const key = `${producer.id}:${outputId}`;
+      const output = consumed.has(key)
+        ? compileHooks({
+            stage: "afterBuild",
+            hooks: buildProfiles.get(producer.id)?.afterBuild,
+            scope: { profileId: producer.id, targetId: outputId },
+            artifact,
+          })
+        : artifact;
+      artifacts.set(key, output ?? artifact);
     }
     states.set(producerId, "compiled");
   };
@@ -234,8 +280,10 @@ export const compileReleasePlan = (
       item.enabled && item.targets.some((target) => consumed.has(`${item.id}:${target.id}`)),
   ))
     compileProducer(producer.id);
+  const deliverySteps = new Set<string>();
   for (const destination of plan.destinations) {
     const definition = provider(registry.destinations, destination.provider, "destination");
+    const destinationSteps: string[] = [];
     for (const slot of destination.slots.filter((item) => item.enabled)) {
       if (!slot.input)
         throw new Error(
@@ -248,14 +296,55 @@ export const compileReleasePlan = (
         throw new Error(
           `Destination ${destination.id} references an unknown artifact ${isSourceRef(slot.input) ? "source" : `${slot.input.producerId}/${slot.input.outputId}`}.`,
         );
-      steps.push(
-        ...definition.compile(artifact, destination, slot, context).map(addArtifactDependencies),
-      );
+      const hookMode = releaseBeforeDeployMode(slot);
+      const prepared =
+        compileHooks({
+          stage: "beforeDeploy",
+          hooks:
+            hookMode === "inherit"
+              ? destination.beforeDeploy
+              : hookMode === "custom"
+                ? slot.beforeDeploy
+                : undefined,
+          scope: { destinationId: destination.id, slotId: slot.id },
+          artifact,
+        }) ?? artifact;
+      for (const step of definition.compile(prepared, destination, slot, context)) {
+        steps.push(
+          addArtifactDependencies({
+            ...step,
+            ...(prepared !== artifact
+              ? { needs: [...new Set([...(step.needs ?? []), prepared.reference.stepId])] }
+              : {}),
+          }),
+        );
+        destinationSteps.push(step.id);
+        deliverySteps.add(step.id);
+      }
+    }
+    if (destinationSteps.length) {
+      compileHooks({
+        stage: "afterDeploy",
+        hooks: destination.afterDeploy,
+        scope: { destinationId: destination.id },
+        needs: destinationSteps,
+      });
     }
   }
   // A destination that already shipped cannot be rolled back, so by default one failure does not
   // stop the independent steps that remain.
-  return { version: 1, steps, continueOnError: configuration.continueOnError ?? true };
+  return {
+    version: 1,
+    steps:
+      configuration.settings?.holdUploadsForHooks && preparation.length
+        ? steps.map((step) =>
+            deliverySteps.has(step.id)
+              ? { ...step, needs: [...new Set([...(step.needs ?? []), ...preparation])] }
+              : step,
+          )
+        : steps,
+    continueOnError: configuration.continueOnError ?? true,
+  };
 };
 
 export const compileWorkflow = (

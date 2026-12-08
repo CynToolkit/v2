@@ -41,22 +41,11 @@
         />
       </Message>
 
-      <section class="workflows-area" :aria-label="$t('home.your-workflows')">
-        <div class="workflows-toolbar">
-          <div class="header-right">
-            <IconField class="search-field">
-              <InputIcon class="pi pi-search" />
-              <InputText
-                v-model="searchQuery"
-                :placeholder="$t('home.search-workflows')"
-                :aria-label="$t('home.search-workflows')"
-                class="search-input"
-                size="small"
-              />
-            </IconField>
-          </div>
-        </div>
-
+      <EditorList
+        v-model="searchQuery"
+        :aria-label="$t('home.your-workflows')"
+        :search-label="$t('home.search-workflows')"
+      >
         <!-- Loading State -->
         <div v-if="!filesReady && !agent.isReady.value" class="inline-state" role="status">
           {{ $t("home.workflows-disconnected") }}
@@ -78,12 +67,12 @@
         </div>
 
         <!-- Empty State (No Workflows) -->
-        <div v-else-if="dashboardState === 'empty'" class="no-projects">
-          <i class="mdi mdi-folder-open-outline empty-icon"></i>
-          <div class="no-workflows-text">
+        <div v-else-if="dashboardState === 'empty'" class="editor-list-empty">
+          <i class="mdi mdi-folder-open-outline editor-list-empty-icon" aria-hidden="true"></i>
+          <div class="editor-list-empty-title">
             {{ $t("home.no-workflows-in-project") }}
           </div>
-          <p class="empty-hint">{{ $t("home.no-workflows-hint") }}</p>
+          <p class="editor-list-empty-hint">{{ $t("home.no-workflows-hint") }}</p>
           <Button
             :label="$t('home.new-workflow')"
             icon="mdi mdi-rocket-launch-outline"
@@ -93,9 +82,9 @@
         </div>
 
         <!-- No Search Results -->
-        <div v-else-if="dashboardState === 'search-empty'" class="no-search-results">
-          <i class="mdi mdi-magnify-close empty-icon"></i>
-          <div class="no-results-text">
+        <div v-else-if="dashboardState === 'search-empty'" class="editor-list-empty">
+          <i class="mdi mdi-magnify-close editor-list-empty-icon" aria-hidden="true"></i>
+          <div class="editor-list-empty-title">
             {{ $t("home.no-workflows-found", { query: searchQuery }) }}
           </div>
           <Button text severity="secondary" @click="searchQuery = ''">
@@ -103,76 +92,46 @@
           </Button>
         </div>
 
-        <div v-else class="workflows-list" :aria-busy="isLoading">
-          <article
+        <div v-else class="editor-list-items" :aria-busy="isLoading">
+          <EditorListItem
             v-for="flow in filteredWorkflowsEnhanced"
             :key="flow.id"
             class="workflow-row"
             :data-workflow-id="flow.id"
+            :name="flow.content.name"
+            :description="workflowRouteDescription(flow)"
+            :to="workflowPath(flow.id)"
+            :link-label="$t('home.open-workflow', { name: flow.content.name })"
+            :edit-label="$t('home.edit-workflow-named', { name: flow.content.name })"
+            :menu-label="$t('home.workflow-actions', { name: flow.content.name })"
+            @edit="openWorkflow(flow.id)"
+            @menu="toggleWorkflowMenu($event, flow)"
           >
-            <div class="workflow-icon">
+            <template #icon>
               <img
                 v-if="sourceIconImage(flow.content.source.provider)"
                 :src="sourceIconImage(flow.content.source.provider)"
                 alt=""
               />
-              <i v-else :class="sourceIconClass(flow.content.source.provider)" aria-hidden="true" />
-            </div>
-            <RouterLink
-              class="workflow-open-link"
-              :to="workflowPath(flow.id)"
-              :aria-label="$t('home.open-workflow', { name: flow.content.name })"
-            >
-              <div class="workflow-info">
-                <div class="workflow-title-row">
-                  <span class="workflow-name" :title="flow.content.name">{{
-                    flow.content.name
-                  }}</span>
-                </div>
-                <div class="workflow-desc" :title="workflowRouteDescription(flow)">
-                  {{ workflowRouteDescription(flow) }}
-                </div>
-              </div>
-            </RouterLink>
-            <div class="workflow-meta-actions">
+              <i v-else :class="sourceIconClass(flow.content.source.provider)" />
+            </template>
+            <template #metadata>
               <span v-if="flow.lastModified" class="workflow-updated">{{
-                $t("home.updated", {
-                  date: formatLastModified(flow.lastModified),
-                })
+                $t("home.updated", { date: formatLastModified(flow.lastModified) })
               }}</span>
-              <div class="row-actions">
-                <RouterLink
-                  class="p-button p-component p-button-text p-button-secondary p-button-sm"
-                  :to="workflowPath(flow.id, 'runs')"
-                  :aria-label="$t('home.view-workflow-runs', { name: flow.content.name })"
-                  v-tooltip.top="$t('home.view-workflow-runs', { name: flow.content.name })"
-                  ><i
-                    class="mdi mdi-history p-button-icon p-button-icon-left"
-                    aria-hidden="true"
-                  /><span class="p-button-label">{{ $t("home.runs") }}</span></RouterLink
-                >
-                <Button
-                  icon="mdi mdi-pencil"
-                  :label="$t('home.edit-short')"
-                  text
-                  size="small"
-                  severity="secondary"
-                  :aria-label="$t('home.edit-workflow-named', { name: flow.content.name })"
-                  v-tooltip.top="$t('home.edit-workflow-named', { name: flow.content.name })"
-                  @click="openWorkflow(flow.id)"
-                />
-                <Button
-                  icon="mdi mdi-dots-vertical"
-                  text
-                  size="small"
-                  severity="secondary"
-                  :aria-label="$t('home.workflow-actions', { name: flow.content.name })"
-                  v-tooltip.top="$t('home.workflow-actions', { name: flow.content.name })"
-                  @click="toggleWorkflowMenu($event, flow)"
-                />
-              </div>
-            </div>
-          </article>
+            </template>
+            <template #actions>
+              <RouterLink
+                class="workflow-runs-link p-button p-component p-button-text p-button-secondary p-button-sm"
+                :to="workflowPath(flow.id, 'runs')"
+                :aria-label="$t('home.view-workflow-runs', { name: flow.content.name })"
+                v-tooltip.top="$t('home.view-workflow-runs', { name: flow.content.name })"
+              >
+                <i class="mdi mdi-history p-button-icon p-button-icon-left" aria-hidden="true" />
+                <span class="p-button-label">{{ $t("home.runs") }}</span>
+              </RouterLink>
+            </template>
+          </EditorListItem>
           <div
             v-for="broken in brokenWorkflows"
             :key="broken.id"
@@ -192,7 +151,7 @@
             />
           </div>
         </div>
-      </section>
+      </EditorList>
     </PageShell>
     <Menu ref="workflowMenu" :model="workflowMenuItems" :popup="true" />
     <Dialog
@@ -255,8 +214,8 @@ import Dialog from "primevue/dialog";
 import InputText from "primevue/inputtext";
 import Skeleton from "primevue/skeleton";
 import Message from "primevue/message";
-import IconField from "primevue/iconfield";
-import InputIcon from "primevue/inputicon";
+import EditorList from "@renderer/components/EditorList.vue";
+import EditorListItem from "@renderer/components/EditorListItem.vue";
 import PageShell from "@renderer/components/PageShell.vue";
 import type { BrokenWorkflow } from "./workflow-load-state.types";
 
@@ -596,30 +555,6 @@ watch(
 </script>
 
 <style lang="scss" scoped>
-.workflow-icon {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  margin-right: 14px;
-  flex-shrink: 0;
-  border: 1px solid var(--pl-border);
-  border-radius: 12px;
-  color: var(--pl-accent);
-  background: linear-gradient(
-    145deg,
-    var(--pl-card),
-    color-mix(in srgb, var(--p-text-color) 5%, var(--pl-card))
-  );
-  box-shadow: var(--pl-shadow-xs);
-  font-size: 20px;
-
-  img {
-    width: 24px;
-    height: 24px;
-    object-fit: contain;
-  }
-}
 /* ─── Release workspace shell ───────────────────────────── */
 .index {
   width: 100%;
@@ -629,56 +564,6 @@ watch(
 
 .workspace-message {
   margin: -12px 0 0;
-}
-
-.workflows-area {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.workflows-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 20px;
-  margin-bottom: 18px;
-}
-
-.header-right {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 10px;
-  min-width: 0;
-}
-
-.search-field {
-  width: 230px;
-  flex: 0 1 230px;
-  min-width: 170px;
-
-  .search-input {
-    width: 100%;
-  }
-}
-
-.workflows-area :deep(.p-button:focus-visible),
-.workflows-area :deep(.p-inputtext:focus-visible) {
-  outline: 2px solid var(--pl-focus);
-  outline-offset: 2px;
-}
-
-.workflows-area :deep(a.p-button) {
-  text-decoration: none;
-}
-
-.workflows-area :deep(.p-button) {
-  transition:
-    border-color 140ms ease,
-    background-color 140ms ease,
-    box-shadow 140ms ease;
 }
 
 .visually-hidden {
@@ -691,75 +576,6 @@ watch(
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .workflows-area :deep(.p-button) {
-    transition: none;
-  }
-
-  .workflow-row {
-    transition: none;
-  }
-}
-
-/* ─── Workflows List ────────────────────────────────────── */
-.workflows-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  flex: 1;
-}
-
-.workflow-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 14px 12px 16px;
-  border: 1px solid var(--pl-border);
-  border-radius: var(--pl-radius);
-  background: var(--pl-card);
-  box-shadow: var(--pl-shadow-xs);
-  transition:
-    border-color 0.15s var(--pl-ease),
-    box-shadow 0.2s var(--pl-ease);
-
-  &:hover {
-    border-color: var(--pl-border-strong);
-    box-shadow: var(--pl-shadow-sm);
-  }
-}
-
-.workflow-open-link {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  min-width: 0;
-  color: inherit;
-  text-decoration: none;
-  border-radius: 6px;
-
-  &:focus-visible {
-    outline: 2px solid var(--pl-focus);
-    outline-offset: 3px;
-  }
-}
-
-.workflow-info {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-right: 16px;
-}
-
-.workflow-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
 }
 
 .rename-form {
@@ -779,99 +595,11 @@ watch(
   margin-top: 8px;
 }
 
-.workflow-name {
-  min-width: 0;
-  font-size: 0.92rem;
-  letter-spacing: -0.01em;
-  font-weight: 600;
-  color: var(--p-text-color);
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-  display: block;
-  flex: 0 1 auto;
-}
-
-.workflow-desc {
-  min-width: 0;
-  font-size: 0.8rem;
-  color: var(--p-text-muted-color);
-  line-height: 1.45;
-  white-space: normal;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow-wrap: anywhere;
-}
-
-/* ─── Workflow Meta & Actions ────────────────────────────── */
-.workflow-meta-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-shrink: 0;
-}
-
 .workflow-updated {
   font-size: 0.725rem;
   color: var(--p-text-muted-color);
   font-weight: 500;
   white-space: nowrap;
-}
-
-.row-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-
-  :deep(.p-button) {
-    flex-shrink: 0;
-  }
-}
-
-/* ─── Empty & Loading States ────────────────────────────── */
-.no-projects,
-.no-search-results {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  flex: 0 0 auto;
-  align-self: stretch;
-  box-sizing: border-box;
-  max-width: 100%;
-  padding: 64px 24px;
-  border: 1px dashed var(--pl-border-strong);
-  border-radius: var(--pl-radius);
-  background: var(--pl-sunken);
-
-  .empty-icon {
-    font-size: 2rem;
-    color: var(--p-text-muted-color);
-    opacity: 0.6;
-  }
-
-  .empty-hint {
-    max-width: 420px;
-    margin: -8px 0 4px;
-    color: var(--p-text-muted-color);
-    font-size: 0.875rem;
-    line-height: 1.5;
-    text-align: center;
-  }
-
-  .no-workflows-text,
-  .no-results-text {
-    font-size: 1.1rem;
-    font-weight: 600;
-    color: var(--p-text-muted-color);
-    text-align: center;
-  }
-
-  :deep(.p-button) {
-    max-width: 100%;
-  }
 }
 
 .workflow-row-error {
@@ -1031,72 +759,7 @@ watch(
 }
 
 /* ─── Responsive workspace ─────────────────────────────── */
-@media (max-width: 1120px) {
-  .workflows-toolbar {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .header-right {
-    width: 100%;
-    justify-content: space-between;
-  }
-
-  .search-field {
-    flex: 1 1 230px;
-  }
-}
-
 @media (max-width: 720px) {
-  .workflows-toolbar {
-    gap: 16px;
-  }
-
-  .header-right {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .search-field {
-    width: 100%;
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .workflow-row {
-    flex-wrap: wrap;
-    gap: 10px;
-    padding: 12px;
-  }
-
-  .workflow-icon {
-    margin-right: 0;
-  }
-
-  .workflow-info {
-    flex: 1 1 calc(100% - 60px);
-    padding-right: 0;
-  }
-
-  .workflow-open-link {
-    flex-basis: calc(100% - 52px);
-  }
-
-  .workflow-meta-actions {
-    flex: 1 1 100%;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .workflow-updated {
-    font-size: 0.7rem;
-  }
-
-  .row-actions {
-    margin-left: auto;
-  }
-
   .workflow-row-error {
     align-items: flex-start;
     gap: 8px;

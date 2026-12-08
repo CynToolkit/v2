@@ -5,6 +5,7 @@ import type { ValidationIssue } from "@pipelab/shared";
 export interface ReleaseFieldControlProps {
   field: ReleaseFieldDefinition;
   options: ReleaseFieldOption[];
+  optionsPending?: boolean;
   inputId: string;
   connectionBinding?: string;
   connectionBindingSuggestion?: ReleaseFieldOption;

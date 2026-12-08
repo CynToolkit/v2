@@ -1,6 +1,9 @@
 import {
   RELEASE_CONFIG_VERSION,
+  RELEASE_BEFORE_DEPLOY_MODES,
   type ReleaseConfig,
+  type ReleaseDestinationSlot,
+  type ReleaseBeforeDeployMode,
   type ReleaseRegistry,
   type ValidationIssue,
 } from "./types";
@@ -11,6 +14,26 @@ import type { ValidationCode } from "./validation-codes";
 import { isRecord } from "../guards";
 const requiredString = (value: unknown): value is string =>
   typeof value === "string" && value.trim().length > 0;
+
+export const releaseBeforeDeployMode = (
+  slot: Pick<ReleaseDestinationSlot, "beforeDeployMode" | "beforeDeploy">,
+): ReleaseBeforeDeployMode =>
+  slot.beforeDeployMode ?? (slot.beforeDeploy === undefined ? "inherit" : "custom");
+
+export const shouldInspectReleaseProviderConfig = (config: unknown) => {
+  const containsEnvironmentReference = (value: unknown): boolean => {
+    if (Array.isArray(value)) return value.some(containsEnvironmentReference);
+    if (typeof value === "object" && value !== null)
+      return Object.values(value).some(containsEnvironmentReference);
+    if (typeof value !== "string") return false;
+    return [...value.matchAll(/\$\{\{([^{}]+)\}\}/g)].some((match) =>
+      match[1].trim().startsWith("env."),
+    );
+  };
+
+  return !containsEnvironmentReference(config);
+};
+
 export const validateReleaseConfigShape = (config: unknown): ValidationIssue[] => {
   const issues: ValidationIssue[] = [];
   if (!isRecord(config)) {
@@ -111,6 +134,37 @@ export const validateReleaseConfigShape = (config: unknown): ValidationIssue[] =
     } else ids.set(key, path);
   };
 
+  const validateHooks = (hooks: unknown, path: string, legacy = false): void => {
+    if (hooks === undefined) return;
+    if (!Array.isArray(hooks)) {
+      issues.push({
+        code: legacy ? "release.build.before-build.array" : "release.hooks.array",
+        message: "Hooks must be an array of configured commands.",
+        severity: "error",
+        path,
+      });
+      return;
+    }
+    for (const [index, hook] of hooks.entries()) {
+      if (
+        !isRecord(hook) ||
+        !isSafePersistedId(hook.id) ||
+        typeof hook.enabled !== "boolean" ||
+        typeof hook.command !== "string" ||
+        (hook.enabled && !requiredString(hook.command))
+      ) {
+        issues.push({
+          code: legacy ? "release.build.before-build.hook" : "release.hooks.command",
+          message: "Hooks require a safe ID and enabled state. An enabled hook requires a command.",
+          severity: "error",
+          path: `${path}.${index}`,
+        });
+        continue;
+      }
+      addId(path, hook.id, `${path}.${index}.id`);
+    }
+  };
+
   for (const [index, build] of (Array.isArray(value.builds) ? value.builds : []).entries()) {
     const path = `builds.${index}`;
     if (
@@ -172,34 +226,8 @@ export const validateReleaseConfigShape = (config: unknown): ValidationIssue[] =
         severity: "error",
         path: `${path}.inputs`,
       });
-    if (build.beforeBuild !== undefined) {
-      if (!Array.isArray(build.beforeBuild)) {
-        issues.push({
-          code: "release.build.before-build.array",
-          message: "beforeBuild must be an array of configured hooks.",
-          severity: "error",
-          path: `${path}.beforeBuild`,
-        });
-        continue;
-      }
-      for (const [hookIndex, hook] of build.beforeBuild.entries()) {
-        if (
-          !isRecord(hook) ||
-          !isSafePersistedId(hook.id) ||
-          typeof hook.enabled !== "boolean" ||
-          !requiredString(hook.command)
-        ) {
-          issues.push({
-            code: "release.build.before-build.hook",
-            message: "Hooks require a safe ID, enabled state, and one non-empty command.",
-            severity: "error",
-            path: `${path}.beforeBuild.${hookIndex}`,
-          });
-          continue;
-        }
-        addId(`${path}.beforeBuild`, hook.id, `${path}.beforeBuild.${hookIndex}.id`);
-      }
-    }
+    validateHooks(build.beforeBuild, `${path}.beforeBuild`, true);
+    validateHooks(build.afterBuild, `${path}.afterBuild`);
   }
   for (const [index, destination] of (Array.isArray(value.destinations)
     ? value.destinations
@@ -223,6 +251,8 @@ export const validateReleaseConfigShape = (config: unknown): ValidationIssue[] =
       continue;
     }
     addId("destination", destination.id, `${path}.id`);
+    validateHooks(destination.beforeDeploy, `${path}.beforeDeploy`);
+    validateHooks(destination.afterDeploy, `${path}.afterDeploy`);
     for (const [slotIndex, slot] of destination.slots.entries()) {
       const slotPath = `${path}.slots.${slotIndex}`;
       const input = isRecord(slot) ? slot.input : undefined;
@@ -242,6 +272,17 @@ export const validateReleaseConfigShape = (config: unknown): ValidationIssue[] =
         });
       else {
         addId(`${path}.slots`, slot.id, `${slotPath}.id`);
+        validateHooks(slot.beforeDeploy, `${slotPath}.beforeDeploy`);
+        if (
+          slot.beforeDeployMode !== undefined &&
+          !RELEASE_BEFORE_DEPLOY_MODES.some((mode) => mode === slot.beforeDeployMode)
+        )
+          issues.push({
+            code: "release.hooks.before-deploy-mode",
+            message: "Before-deployment hook mode must be inherit, custom, or skip.",
+            severity: "error",
+            path: `${slotPath}.beforeDeployMode`,
+          });
         if (slot.name !== undefined && !requiredString(slot.name))
           issues.push({
             code: "release.destination.slot.name",
@@ -332,7 +373,12 @@ const validateWorkflowSettings = (settings: unknown): ValidationIssue[] => {
   if (!isRecord(settings))
     return [issue("release.config.settings", "", "settings must be an object.")];
   const issues: ValidationIssue[] = [];
-  for (const key of ["checkDestinations", "keepFailedArtifacts", "prefillVersionFromSource"])
+  for (const key of [
+    "checkDestinations",
+    "keepFailedArtifacts",
+    "prefillVersionFromSource",
+    "holdUploadsForHooks",
+  ])
     if (settings[key] !== undefined && typeof settings[key] !== "boolean")
       issues.push(
         issue("release.config.settings.boolean", `.${key}`, `${key} must be a boolean.`, {

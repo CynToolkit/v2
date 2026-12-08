@@ -1,4 +1,6 @@
 import {
+  BUNDLE_PATHS_KEY,
+  bundleInputKey,
   bundleProducerDescriptor,
   bundleZipOutput,
   deploymentFolderName,
@@ -13,10 +15,12 @@ import {
   webZipSourceDescriptor,
   zipDestinationDescriptor,
   deploymentFolderPath,
+  normalizeBundlePath,
   transformArtifactDescriptor,
   type CompiledArtifact,
   type ProviderReleaseDefinition,
   type ReleaseDestinationDefinition,
+  type ReleaseProducerConfig,
   type ReleaseProducerDefinition,
   type ReleaseSourceDefinition,
   type ValidationIssue,
@@ -226,54 +230,142 @@ const zipDestination: ReleaseDestinationDefinition = {
  * Puts every input into one ZIP with one top-level folder per input, named by its label. Folder
  * inputs are copied into a staging folder; ZIP inputs (for nested bundles) are extracted into it.
  */
+const isStringRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The folder each input is placed in, as configured; an input without an entry uses its label. */
+const bundleMountPaths = (config: ReleaseProducerConfig): Map<string, string | undefined> => {
+  const configured = config.config[BUNDLE_PATHS_KEY];
+  const mounts = new Map<string, string | undefined>();
+  if (!isStringRecord(configured)) return mounts;
+  for (const [key, value] of Object.entries(configured))
+    mounts.set(key, typeof value === "string" ? normalizeBundlePath(value) : undefined);
+  return mounts;
+};
+
 const bundleProducer: ReleaseProducerDefinition = {
   ...bundleProducerDescriptor,
   acceptsWhen: (artifact) =>
     artifact.container === "directory" || artifact.format === "zip"
       ? { accepted: true }
       : { accepted: false, reason: "A bundle accepts folders and ZIP archives." },
-  validate: () => [],
+  validate: (config) => {
+    const configured = config.config[BUNDLE_PATHS_KEY];
+    if (configured === undefined) return [];
+    if (!isStringRecord(configured))
+      return [
+        {
+          code: "bundle.paths.invalid",
+          message: "Bundle folders must map each input to a relative folder.",
+          params: { path: "" },
+          severity: "error",
+          path: `config.${BUNDLE_PATHS_KEY}`,
+        },
+      ];
+    const issues: ValidationIssue[] = [];
+    const inputKeys = new Set((config.inputs ?? []).map((ref) => bundleInputKey(ref)));
+    const used = new Map<string, string>();
+    for (const [key, value] of Object.entries(configured)) {
+      // Entries for inputs that were removed are ignored instead of blocking the plan.
+      if (!inputKeys.has(key)) continue;
+      const normalized = typeof value === "string" ? normalizeBundlePath(value) : undefined;
+      const path = `config.${BUNDLE_PATHS_KEY}.${key}`;
+      if (normalized === undefined) {
+        issues.push({
+          code: "bundle.paths.invalid",
+          message: `The folder “${String(value)}” must be a relative path that stays inside the bundle.`,
+          params: { path: String(value) },
+          severity: "error",
+          path,
+        });
+        continue;
+      }
+      if (used.has(normalized))
+        issues.push({
+          code: "bundle.paths.duplicate",
+          message: `Two inputs of this bundle are placed in the same folder: “${normalized || "/"}”.`,
+          params: { path: normalized || "/" },
+          severity: "error",
+          path,
+        });
+      used.set(normalized, key);
+    }
+    return issues;
+  },
   compile: () => {
     throw new Error("A bundle consumes several inputs; it is compiled with compileMany.");
   },
   compileMany: (inputs, config) => {
     const stagingDir = `\${{ variables.workspace }}/${config.id}-staging`;
     const archivePath = `\${{ variables.workspace }}/${config.id}.zip`;
-    const stageSteps = inputs.map((input): WorkflowStep => {
-      const stepId = `${config.id}-input-${input.label}`;
-      const to = `${stagingDir}/${input.label}`;
-      return input.artifact.descriptor.container === "archive"
-        ? {
-            id: stepId,
-            uses: CORE_WORKFLOW_TASKS.unzip,
-            needs: [input.artifact.reference.stepId],
-            artifactInputs: { file: input.artifact.reference },
-            with: { to },
-          }
-        : {
-            id: stepId,
-            uses: CORE_WORKFLOW_TASKS.copy,
-            needs: [input.artifact.reference.stepId],
-            artifactInputs: { from: input.artifact.reference },
-            with: { to, recursive: true, overwrite: true, cleanup: true },
-          };
+    const configured = bundleMountPaths(config);
+    const mounts = inputs.map((input) => {
+      const key = bundleInputKey(input.ref);
+      if (configured.has(key) && configured.get(key) === undefined)
+        throw new Error(`The folder configured for bundle input ${key} is not a valid path.`);
+      return { input, path: configured.get(key) ?? input.label, placed: configured.has(key) };
     });
-    const stepId = `${config.id}-output`;
-    return {
-      steps: [
-        ...stageSteps,
-        {
-          id: stepId,
-          uses: CORE_WORKFLOW_TASKS.zip,
-          needs: stageSteps.map((step) => step.id),
-          with: { from: stagingDir, to: archivePath },
-          artifacts: { output: { descriptor: bundleZipOutput } },
-        },
-      ],
-      artifacts: {
-        zip: { reference: { stepId, artifact: "output" }, descriptor: bundleZipOutput },
-      },
-    };
+    // A folder at the bundle root is copied first, because copying into a folder clears it.
+    const placed = mounts.some((mount) => mount.placed);
+    const ordered = placed
+      ? [...mounts].sort(
+          (a, b) =>
+            (a.path ? a.path.split("/").length : 0) - (b.path ? b.path.split("/").length : 0),
+        )
+      : mounts;
+    const stageSteps: WorkflowStep[] = [];
+    for (const { input, path } of ordered) {
+      const stepId = `${config.id}-input-${input.label}`;
+      const to = path ? `${stagingDir}/${path}` : stagingDir;
+      // Placed inputs run one after the other, since a folder can hold several of them.
+      const previous = placed && stageSteps.length ? [stageSteps[stageSteps.length - 1].id] : [];
+      stageSteps.push(
+        input.artifact.descriptor.container === "archive"
+          ? {
+              id: stepId,
+              uses: CORE_WORKFLOW_TASKS.unzip,
+              needs: [input.artifact.reference.stepId, ...previous],
+              artifactInputs: { file: input.artifact.reference },
+              with: { to },
+            }
+          : {
+              id: stepId,
+              uses: CORE_WORKFLOW_TASKS.copy,
+              needs: [input.artifact.reference.stepId, ...previous],
+              artifactInputs: { from: input.artifact.reference },
+              with: { to, recursive: true, overwrite: true, cleanup: true },
+            },
+      );
+    }
+    const needs = stageSteps.map((step) => step.id);
+    const folderWanted = config.targets.some((target) => target.id === "folder" && target.enabled);
+    const zipWanted =
+      !folderWanted || config.targets.some((target) => target.id === "zip" && target.enabled);
+    const steps: WorkflowStep[] = [...stageSteps];
+    const artifacts: Record<string, CompiledArtifact> = {};
+    if (zipWanted) {
+      const stepId = `${config.id}-output`;
+      steps.push({
+        id: stepId,
+        uses: CORE_WORKFLOW_TASKS.zip,
+        needs,
+        with: { from: stagingDir, to: archivePath },
+        artifacts: { output: { descriptor: bundleZipOutput } },
+      });
+      artifacts.zip = { reference: { stepId, artifact: "output" }, descriptor: bundleZipOutput };
+    }
+    if (folderWanted) {
+      const stepId = `${config.id}-folder-output`;
+      steps.push({
+        id: stepId,
+        uses: CORE_WORKFLOW_TASKS.passthrough,
+        needs,
+        with: { path: stagingDir },
+        artifacts: { output: { descriptor: folderOutput } },
+      });
+      artifacts.folder = { reference: { stepId, artifact: "output" }, descriptor: folderOutput };
+    }
+    return { steps, artifacts };
   },
 };
 

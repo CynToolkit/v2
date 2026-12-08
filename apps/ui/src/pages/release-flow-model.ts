@@ -1,11 +1,17 @@
 import { availabilityText, validationIssueText } from "../utils/validation-issue-text";
 import { toRaw } from "vue";
+import { targetDisplayLabel, targetIconClass } from "../utils/target-display";
 import {
+  BUNDLE_PATHS_KEY,
   plannedUsedTargetKeys,
   usedTargetKeys,
   applyArtifactDescriptorTransform,
+  commonArtifactDescriptor,
+  deploymentFolderName,
+  deploymentFolderPath,
   matchesArtifact,
   type ArtifactDescriptor,
+  type Availability,
   type ArtifactRef,
   type ReleaseBuildProfileConfig,
   type ReleaseCatalog,
@@ -33,10 +39,15 @@ import type {
 } from "./release-flow-model.types";
 
 export { invalidEnvironmentBindingPaths } from "../utils/environment-bindings";
+export { shouldInspectReleaseProviderConfig } from "@pipelab/shared";
 
 export interface ReleaseOutputOption {
   value: string;
   label: string;
+  /** Icon class of the output's platform; unset for the source. */
+  icon?: string;
+  /** The platform part alone, e.g. "Linux (x64)"; unset for the source. */
+  targetLabel?: string;
   ref: ReleaseOutputRef;
 }
 
@@ -116,7 +127,6 @@ export const appendReleaseDestinationInstance = (
   definition: ReleaseCatalog["destinations"][number],
   createId: () => string,
   catalog?: ReleaseCatalog,
-  translate?: ReleaseTranslate,
 ) => {
   const usedAliases = new Set(catalog ? releaseWorkflowConnectionAliases(flow, catalog) : []);
   const destination: ReleaseConfig["destinations"][number] = {
@@ -127,9 +137,6 @@ export const appendReleaseDestinationInstance = (
     slots: [
       {
         id: createId(),
-        name: translate
-          ? translate("release-flow.deployment-default", { index: 1 })
-          : "Deployment 1",
         enabled: true,
         config: {},
       },
@@ -235,20 +242,6 @@ export const missingRequiredFieldIssues = (
   return issues;
 };
 
-export const shouldInspectReleaseProviderConfig = (config: unknown) => {
-  const containsEnvironmentReference = (value: unknown): boolean => {
-    if (Array.isArray(value)) return value.some(containsEnvironmentReference);
-    if (typeof value === "object" && value !== null)
-      return Object.values(value).some(containsEnvironmentReference);
-    if (typeof value !== "string") return false;
-    return [...value.matchAll(/\$\{\{([^{}]+)\}\}/g)].some((match) =>
-      match[1].trim().startsWith("env."),
-    );
-  };
-
-  return !containsEnvironmentReference(config);
-};
-
 export const selectBuildInput = (
   build: ReleaseBuildProfileConfig,
   options: ReleaseOutputOption[],
@@ -280,32 +273,6 @@ export const selectSlotOutput = (
     (candidate) => candidate.value === value,
   );
   if (output) slot.input = output.ref;
-};
-
-export const probeBuildInputCandidates = async (
-  config: ReleaseConfig,
-  buildId: string,
-  candidates: ReleaseOutputOption[],
-  planCandidate: (config: ReleaseConfig) => Promise<ReleasePlan | undefined>,
-  shouldContinue: () => boolean = () => true,
-) => {
-  const buildIndex = config.builds.findIndex((build) => build.id === buildId);
-  if (buildIndex < 0) return [];
-  const options: ReleaseOutputOption[] = [];
-  for (const option of candidates.filter(
-    (candidate) => !("buildId" in candidate.ref && candidate.ref.buildId === buildId),
-  )) {
-    if (!shouldContinue()) break;
-    const candidateConfig = structuredClone(toRaw(config));
-    const candidateBuild = candidateConfig.builds.find((candidate) => candidate.id === buildId);
-    if (!candidateBuild) continue;
-    candidateBuild.input = structuredClone(toRaw(option.ref));
-    const candidatePlan = await planCandidate(candidateConfig);
-    if (!shouldContinue()) break;
-    if (candidatePlan && plannerAcceptsBuildInput(candidatePlan, buildId, buildIndex))
-      options.push(option);
-  }
-  return options;
 };
 
 export const createSerializedTaskQueue = (task: () => Promise<void>) => {
@@ -340,6 +307,7 @@ export const runAfterSuccessfulSave = async <T>(
 export const buildEnginesFor = (catalog: ReleaseCatalog, type: string) =>
   catalog.producers.filter(
     (producer) =>
+      !producer.hidden &&
       producer.planning.mode === "build" &&
       producer.targets.some((target) => target.buildType === type),
   );
@@ -370,7 +338,7 @@ export const buildProfileSummary = (catalog: ReleaseCatalog, build: ReleaseBuild
   const targets = producer?.targets
     .filter((target) => target.buildType === build.type)
     .filter((target) => build.targets.some((selected) => selected.id === target.id))
-    .map((target) => target.label);
+    .map(targetDisplayLabel);
   return {
     engineLabel: producer?.label || build.engine,
     targetLabels: targets || [],
@@ -482,6 +450,7 @@ export const duplicateBuildProfile = (
   };
   if (copy.beforeBuild)
     copy.beforeBuild = copy.beforeBuild.map((hook) => ({ ...hook, id: hookId() }));
+  if (copy.afterBuild) copy.afterBuild = copy.afterBuild.map((hook) => ({ ...hook, id: hookId() }));
   config.builds.splice(index + 1, 0, copy);
   return copy;
 };
@@ -517,7 +486,12 @@ const consumesBuild = (
 };
 
 /** Resolves the descriptor an output will have, from explicit output or a single-input transform. */
-const outputDescriptor = (
+const commonInputDescriptor = (descriptors: Array<ArtifactDescriptor | undefined>) =>
+  descriptors.every((descriptor) => descriptor !== undefined)
+    ? commonArtifactDescriptor(descriptors)
+    : undefined;
+
+export const outputDescriptor = (
   config: ReleaseConfig,
   catalog: ReleaseCatalog,
   ref: ReleaseOutputRef,
@@ -532,8 +506,14 @@ const outputDescriptor = (
     ?.targets.find((candidate) => candidate.id === ref.targetId);
   if (!build || !target) return undefined;
   if (target.output) return target.output;
-  if (!target.transform || !build.input) return undefined;
-  const input = outputDescriptor(config, catalog, build.input, new Set([...visiting, build.id]));
+  if (!target.transform) return undefined;
+  const inside = new Set([...visiting, build.id]);
+  // A build with several inputs transforms what they have in common.
+  const input = build.inputs?.length
+    ? commonInputDescriptor(
+        build.inputs.map((ref) => outputDescriptor(config, catalog, ref, inside)),
+      )
+    : build.input && outputDescriptor(config, catalog, build.input, inside);
   return input && applyArtifactDescriptorTransform(input, target.transform);
 };
 
@@ -550,19 +530,23 @@ export const bundleCandidateOutputs = (
   const accepts = catalog.producers.find((producer) => producer.id === consumer?.engine)?.accepts;
   if (!accepts) return [];
   const options: ReleaseOutputOption[] = [];
+  const chosen = new Set((consumer?.inputs ?? []).map((ref) => releaseOutputRefValue(ref)));
   for (const build of config.builds) {
     if (build.id === buildId || consumesBuild(config, build.id, buildId)) continue;
     const producer = catalog.producers.find((candidate) => candidate.id === build.engine);
     if (!producer) continue;
     for (const listed of build.targets) {
       const target = producer.targets.find((candidate) => candidate.id === listed.id);
-      if (!target || !buildTargetIsAvailable(target)) continue;
+      if (!target) continue;
       const ref = { buildId: build.id, targetId: target.id };
+      // An input already chosen stays listed when this host cannot build it, so a workflow made for
+      // another system can still be read and edited here.
+      if (!buildTargetIsAvailable(target) && !chosen.has(releaseOutputRefValue(ref))) continue;
       const descriptor = outputDescriptor(config, catalog, ref, new Set());
       if (!descriptor || !matchesArtifact(descriptor, accepts)) continue;
       options.push({
         value: releaseOutputRefValue(ref),
-        label: `${build.name?.trim() || producer.label} · ${target.label}`,
+        label: `${build.name?.trim() || producer.label} · ${targetDisplayLabel(target)}`,
         ref,
       });
     }
@@ -597,6 +581,29 @@ export const setBuildInputs = (
   }
   build.inputs = next;
   return true;
+};
+
+/** The folder typed for a bundle input; empty when it keeps the folder named after the input. */
+export const bundleInputPath = (build: ReleaseBuildProfileConfig, key: string): string => {
+  const paths = build.config[BUNDLE_PATHS_KEY];
+  const value =
+    typeof paths === "object" && paths !== null ? (paths as Record<string, unknown>)[key] : "";
+  return typeof value === "string" ? value : "";
+};
+
+/** Sets the folder a bundle places an input in; an empty value goes back to the default folder. */
+export const setBundleInputPath = (
+  build: ReleaseBuildProfileConfig,
+  key: string,
+  value: string,
+): void => {
+  const current = build.config[BUNDLE_PATHS_KEY];
+  const paths: Record<string, unknown> =
+    typeof current === "object" && current !== null ? { ...current } : {};
+  if (value.trim()) paths[key] = value.trim();
+  else delete paths[key];
+  if (Object.keys(paths).length) build.config[BUNDLE_PATHS_KEY] = paths;
+  else delete build.config[BUNDLE_PATHS_KEY];
 };
 
 const referenceMatchesOwner = (ref: ReleaseOutputRef | undefined, owner: ReleaseOutputOwnerRef) =>
@@ -704,12 +711,43 @@ export const releaseCanRun = (
     !issues.some((issue) => issue.severity === "error"),
   );
 
+/**
+ * What identifies a deployment on its destination, which the engine and platform icons do not say:
+ * the folder it writes (its full path) or its first filled slot field ("Depot ID 1234").
+ */
+export const deploymentIdentity = (
+  slot: ReleaseDestinationSlot,
+  index: number,
+  destination: { folder: boolean; slotFields?: ReleaseFieldDefinition[] },
+) => {
+  if (destination.folder) {
+    const outputDir = String(slot.config.outputDir ?? "").trim();
+    return outputDir
+      ? deploymentFolderPath(outputDir, deploymentFolderName(slot, index))
+      : undefined;
+  }
+  for (const field of destination.slotFields ?? []) {
+    if (field.type !== "text" && field.type !== "number") continue;
+    const value = slot.config[field.key];
+    if ((typeof value === "string" || typeof value === "number") && String(value).trim())
+      return `${field.label} ${String(value).trim()}`;
+  }
+  return undefined;
+};
+
+/**
+ * Display label for a deployment: the name the person typed, else its identity on the destination
+ * (or, failing that, the platform of its output), else a positional fallback. Nothing generated is stored on the slot, so the label follows the UI
+ * language and the slot's current settings.
+ */
 export const deploymentSlotLabel = (
   slot: ReleaseDestinationSlot,
   index: number,
   translate?: ReleaseTranslate,
+  identity?: string,
 ) =>
   slot.name?.trim() ||
+  identity ||
   (translate
     ? translate("release-flow.deployment-default", { index: index + 1 })
     : `Deployment ${index + 1}`);
@@ -968,7 +1006,7 @@ export const probeCompatibleBuildCandidates = async (
             target: target.id,
             typeLabel: buildType.label,
             engineLabel: engine.label,
-            targetLabel: target.label,
+            targetLabel: targetDisplayLabel(target),
           });
       }
     }
@@ -984,14 +1022,38 @@ export const connectionMatchesIntegration = (connection: Connection, integration
 const outputKey = (ref: ReleaseOutputRef) =>
   "source" in ref ? "source" : `${ref.buildId}:${ref.targetId}`;
 
+const outputTarget = (config: ReleaseConfig, catalog: ReleaseCatalog, ref: ReleaseOutputRef) => {
+  if ("source" in ref) return undefined;
+  const build = config.builds.find((candidate) => candidate.id === ref.buildId);
+  const producer = catalog.producers.find((candidate) => candidate.id === build?.engine);
+  return { build, producer, target: producer?.targets.find((item) => item.id === ref.targetId) };
+};
+
 const outputLabel = (config: ReleaseConfig, catalog: ReleaseCatalog, ref: ReleaseOutputRef) => {
   if ("source" in ref) {
     return `Source — ${catalog.sources.find((source) => source.id === config.source.provider)?.label ?? config.source.provider}`;
   }
-  const build = config.builds.find((candidate) => candidate.id === ref.buildId);
-  const producer = catalog.producers.find((candidate) => candidate.id === build?.engine);
-  const target = producer?.targets.find((candidate) => candidate.id === ref.targetId);
-  return `${build?.name || producer?.label || build?.engine || ref.buildId} — ${target?.label || ref.targetId}`;
+  const { build, producer, target } = outputTarget(config, catalog, ref)!;
+  return `${build?.name || producer?.label || build?.engine || ref.buildId} — ${target ? targetDisplayLabel(target) : ref.targetId}`;
+};
+
+const outputTargetLabel = (
+  config: ReleaseConfig,
+  catalog: ReleaseCatalog,
+  ref: ReleaseOutputRef,
+) => {
+  const target = outputTarget(config, catalog, ref)?.target;
+  return target ? targetDisplayLabel(target) : undefined;
+};
+
+const outputIcon = (config: ReleaseConfig, catalog: ReleaseCatalog, ref: ReleaseOutputRef) => {
+  const target = outputTarget(config, catalog, ref)?.target;
+  if (!target) return undefined;
+  // A bundle's target names no platform; it ships the one its inputs share.
+  const shared = target.output ? undefined : outputDescriptor(config, catalog, ref, new Set());
+  return targetIconClass(
+    shared?.platform ? { ...target, output: { platform: shared.platform } } : target,
+  );
 };
 
 const outputRefFromArtifact = (ref: ArtifactRef): ReleaseOutputRef =>
@@ -1025,6 +1087,33 @@ export const plannedBuildInputLabel = (
     .join(", ");
 };
 
+/**
+ * What keeps an output from being built on this host: the availability of its target, or, for a
+ * bundle of several outputs, of the first input that cannot be built here.
+ */
+export const unavailableOutput = (
+  config: ReleaseConfig,
+  catalog: ReleaseCatalog | undefined,
+  buildId: string,
+  targetId: string,
+  seen = new Set<string>(),
+): Availability | undefined => {
+  const build = config.builds.find((item) => item.id === buildId);
+  const producer = catalog?.producers.find((item) => item.id === build?.engine);
+  if (producer?.inputs === "many") {
+    if (seen.has(buildId)) return undefined;
+    seen.add(buildId);
+    for (const ref of build?.inputs ?? []) {
+      if (!("buildId" in ref)) continue;
+      const found = unavailableOutput(config, catalog, ref.buildId, ref.targetId, seen);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  const availability = producer?.targets.find((item) => item.id === targetId)?.availability;
+  return availability?.available === false ? availability : undefined;
+};
+
 export const planOutputOptions = (
   config: ReleaseConfig,
   plan: ReleasePlan,
@@ -1033,31 +1122,45 @@ export const planOutputOptions = (
   const options = plan.outputs.map((output) => ({
     value: outputKey(output.ref),
     label: outputLabel(config, catalog, output.ref),
+    icon: outputIcon(config, catalog, output.ref),
+    targetLabel: outputTargetLabel(config, catalog, output.ref),
     ref: output.ref,
   }));
   // Outputs this host cannot build are left out of the plan but stay selectable, so a
   // deployment that takes one can still be edited and shows what it reads.
   for (const build of config.builds) {
-    const producer = catalog.producers.find((candidate) => candidate.id === build.engine);
     for (const target of build.targets) {
       const ref = { buildId: build.id, targetId: target.id };
       if (
         options.some((option) => option.value === outputKey(ref)) ||
-        producer?.targets.find((candidate) => candidate.id === target.id)?.availability
-          ?.available !== false
+        !unavailableOutput(config, catalog, build.id, target.id)
       )
         continue;
-      options.push({ value: outputKey(ref), label: outputLabel(config, catalog, ref), ref });
+      options.push({
+        value: outputKey(ref),
+        label: outputLabel(config, catalog, ref),
+        icon: outputIcon(config, catalog, ref),
+        targetLabel: outputTargetLabel(config, catalog, ref),
+        ref,
+      });
     }
   }
   return options;
 };
 
-export const plannerAcceptsBuildInput = (plan: ReleasePlan, buildId: string, buildIndex: number) =>
-  plan.producers.some((producer) => producer.id === buildId) &&
-  !plan.issues.some(
-    (issue) =>
-      issue.severity === "error" &&
-      issue.path === `builds.${buildIndex}.input` &&
-      issue.code.startsWith("release.build.input."),
-  );
+export const planBuildInputOptions = (
+  config: ReleaseConfig,
+  plan: ReleasePlan | undefined,
+  catalog: ReleaseCatalog,
+  buildId: string,
+): ReleaseOutputOption[] => {
+  const choices = plan?.buildInputChoices;
+  if (!choices || !Object.hasOwn(choices, buildId)) return [];
+  return choices[buildId].map((ref) => ({
+    value: outputKey(ref),
+    label: outputLabel(config, catalog, ref),
+    icon: outputIcon(config, catalog, ref),
+    targetLabel: outputTargetLabel(config, catalog, ref),
+    ref,
+  }));
+};

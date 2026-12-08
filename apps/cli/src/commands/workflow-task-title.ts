@@ -1,3 +1,4 @@
+import { RELEASE_BEFORE_BUILD_TASK_ID, RELEASE_HOOK_TASK_ID } from "@pipelab/shared";
 import type { WorkflowStep } from "@pipelab/workflow-runtime";
 
 const providerNames: Record<string, string> = {
@@ -7,8 +8,6 @@ const providerNames: Record<string, string> = {
   poki: "Poki",
   steam: "Steam",
 };
-
-const RELEASE_BEFORE_BUILD_TASK_ID = "@pipelab/core/release/before-build";
 
 const titleWords = (value: string) =>
   value
@@ -24,8 +23,22 @@ const providerFromUse = (uses: string) => {
   );
 };
 
-export const workflowStepTitle = (step: Pick<WorkflowStep, "id" | "uses" | "delivery">) => {
+export const workflowStepTitle = (
+  step: Pick<WorkflowStep, "id" | "uses" | "delivery" | "with">,
+) => {
   if (step.uses === RELEASE_BEFORE_BUILD_TASK_ID) return "Run beforeBuild hook";
+  if (step.uses === RELEASE_HOOK_TASK_ID) {
+    switch (step.with?.stage) {
+      case "afterBuild":
+        return "Run after-build hook";
+      case "beforeDeploy":
+        return "Run before-deployment hook";
+      case "afterDeploy":
+        return "Run after-deployment hook";
+      default:
+        return "Run release hook";
+    }
+  }
   const useName = step.uses.split("/").at(-1) || step.id;
   const provider = providerFromUse(step.uses);
 

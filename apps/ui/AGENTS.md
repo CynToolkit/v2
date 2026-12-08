@@ -31,6 +31,9 @@ and [run history](src/pages/workflow-runs.vue) for a layout that adapts to its
 container width. For custom execution indicators, reuse the shared
 `.status-*` classes and `--pl-status-color` mapping from the design layer.
 
+Use `PageShell`, `EditorList`, and `EditorListItem` for searchable editor
+lists with edit and menu actions, as in Workflows and Connections.
+
 Keep feature-specific styling scoped to the component. When a reusable visual
 role is missing, add a semantic token to the shared design layer and give it
 appropriate values in both themes. Use the theme's surface and text roles
@@ -46,6 +49,10 @@ Use native links for navigation and buttons for actions. Keep keyboard focus
 visible and expose selection and status with accessible names or state
 attributes. Pair status color with text or a named icon. Base embedded layouts
 on available content width where sidebars or panels can reduce that space.
+
+Keep existing content and action labels in place during loading. Use a control's
+built-in loading indicator, an accessible inline spinner, or a skeleton for a
+first load. Avoid visible placeholder sentences for transient loading.
 
 For visual or interaction changes, verify the affected states in the Editor
 in light and dark mode. Check narrow content widths when the change affects

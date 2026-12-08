@@ -112,7 +112,7 @@ const verifyWorkflowManager = async (page, longWorkflowName, theme, viewport) =>
   const longRow = page.locator('.workflow-row[data-workflow-id="fixture-long"]');
   await longRow.waitFor();
   await page.getByText(longWorkflowName, { exact: true }).waitFor();
-  const routeDescription = await longRow.locator(".workflow-desc").innerText();
+  const routeDescription = await longRow.locator(".editor-list-item-description").innerText();
   assert.match(routeDescription, /Studio Pixel Factory.*Steam.*Itch\.io/);
   assert.equal(
     await page
@@ -153,7 +153,7 @@ const verifyWorkflowManager = async (page, longWorkflowName, theme, viewport) =>
   const boxMetrics = await longRow.evaluate((row) => {
     const controls = [
       row.querySelector(".workflow-runs-link"),
-      ...row.querySelectorAll(".row-actions button"),
+      ...row.querySelectorAll(".editor-list-item-actions button"),
     ].map((control) => {
       const rect = control.getBoundingClientRect();
       return { width: rect.width, height: rect.height };
@@ -169,6 +169,13 @@ const verifyWorkflowManager = async (page, longWorkflowName, theme, viewport) =>
   for (const control of boxMetrics.controls) {
     assert.ok(control.width >= 44 && control.height >= 44, "workflow actions have 44px targets");
   }
+
+  const iconBounds = await longRow.locator(".editor-list-item-icon").boundingBox();
+  assert.ok(iconBounds, "the workflow row shows its source icon");
+  await page.mouse.click(iconBounds.x + iconBounds.width / 2, iconBounds.y + iconBounds.height / 2);
+  await page.waitForURL("**/workflows/fixture-long/*");
+  await page.goBack();
+  await longRow.waitFor();
 
   const openLink = longRow.getByRole("link", { name: `Open ${longWorkflowName}` });
   await focusWorkflowControlByKeyboard(page, openLink, "Workflow links");
@@ -1450,6 +1457,18 @@ async function journey(
       await page.getByRole("link", { name: "Connections" }).click();
       await page.waitForURL("**/connections");
       assert.equal(await page.locator("main").count(), 1, "Connections has one main landmark");
+      await page.getByRole("button", { name: "Add connection", exact: true }).click();
+      const picker = page.getByRole("dialog", { name: "Add New Connection" });
+      const constructHeader = picker.getByRole("button", { name: "Construct", exact: true });
+      await constructHeader.click();
+      const constructGroup = picker.getByRole("region", { name: "Construct" });
+      await constructGroup.getByRole("button", { name: "Browser Profile" }).waitFor();
+      const steamHeader = picker.getByRole("button", { name: "Steam", exact: true });
+      await steamHeader.click();
+      const steamGroup = picker.getByRole("region", { name: "Steam" });
+      await steamGroup.getByRole("button", { name: "Steam Account" }).waitFor();
+      await picker.getByRole("button", { name: "Cancel" }).click();
+      await picker.waitFor({ state: "hidden" });
       await page.locator("#sidebar-project-select").click();
       await page.getByRole("option", { name: "Journey project" }).click();
       assert.equal(
@@ -1513,7 +1532,15 @@ async function journey(
         waitUntil: "domcontentloaded",
       });
       await page.getByText("Journey project", { exact: true }).first().waitFor();
-      for (const suffix of ["", "/builds", "/artifacts", "/runs", "/runs/fixture-recent-run"]) {
+      for (const [suffix, tab] of [
+        ["", "Configuration"],
+        ["/builds", "Builds"],
+        ["/artifacts", "Runs"],
+        ["/plan", "Plan"],
+        ["/runs", "Runs"],
+        ["/runs/fixture-recent-run", "Runs"],
+        ["/settings", "Workflow settings"],
+      ]) {
         await page.goto(`${baseUrl}/workflows/fixture-flow/${projectId}${suffix}`, {
           waitUntil: "domcontentloaded",
         });
@@ -1527,6 +1554,14 @@ async function journey(
           await page.locator("main").count(),
           1,
           `workflow detail route ${suffix || "configuration"} has one main landmark`,
+        );
+        const selectedTab = page
+          .getByRole("tablist", { name: "Workflow navigation" })
+          .getByRole("tab", { name: tab, exact: true, selected: true });
+        await selectedTab.waitFor();
+        assert.equal(
+          await selectedTab.getAttribute("aria-controls"),
+          await page.getByRole("tabpanel", { name: tab, exact: true }).getAttribute("id"),
         );
       }
       await page.goto(`${baseUrl}/workflows/fixture-flow/${projectId}`, {

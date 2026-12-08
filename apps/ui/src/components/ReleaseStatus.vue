@@ -6,11 +6,13 @@
     role="img"
     :aria-label="detail ? `${translatedLabel}: ${detail}` : translatedLabel"
   />
+  <LoadingIndicator v-else-if="kind === 'checking'" :aria-label="translatedLabel" />
   <span v-else-if="kind === 'ready'" class="release-status-ready">{{ translatedLabel }}</span>
   <span v-else class="release-status-note">{{ translatedLabel }}</span>
 </template>
 
 <script setup lang="ts">
+import LoadingIndicator from "./LoadingIndicator.vue";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ReleaseStatusProps } from "./ReleaseStatus.types";
@@ -24,9 +26,11 @@ const { t } = useI18n();
 const kind = computed(() =>
   props.label === "Ready"
     ? "ready"
-    : props.label === "Needs attention" || props.label === "Output required"
-      ? "problem"
-      : "neutral",
+    : props.label === "Checking"
+      ? "checking"
+      : props.label === "Needs attention" || props.label === "Output required"
+        ? "problem"
+        : "neutral",
 );
 const translatedLabel = computed(() => {
   const keyByLabel: Record<string, string> = {

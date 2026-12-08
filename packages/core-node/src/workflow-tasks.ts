@@ -4,12 +4,14 @@ import type {
   WorkflowTaskFactoryRegistry as BaseWorkflowTaskFactoryRegistry,
 } from "@pipelab/shared";
 import type { PipelabContext } from "./context";
+import { RELEASE_HOOK_TASK_ID } from "@pipelab/shared";
 import { createPipelabCloudUploadTask } from "./pipelab-cloud";
 import { createCoreFilesystemWorkflowTasks } from "./workflow-tasks/filesystem";
 import {
   RELEASE_BEFORE_BUILD_TASK_ID,
   releaseBeforeBuildWorkflowTask,
-} from "./workflow-tasks/release-before-build";
+  releaseHookWorkflowTask,
+} from "./workflow-tasks/release-hooks";
 import type { ProviderServicesRun } from "./workflow-tasks.types";
 import type { ProviderExecutables } from "@pipelab/plugin-core";
 
@@ -44,8 +46,9 @@ export const createPipelabWorkflowTasks = <TServices = unknown>(
     ...createCoreFilesystemWorkflowTasks(),
     [RELEASE_BEFORE_BUILD_TASK_ID]: (taskContext) =>
       releaseBeforeBuildWorkflowTask({ ...taskContext, services }),
+    [RELEASE_HOOK_TASK_ID]: (taskContext) => releaseHookWorkflowTask({ ...taskContext, services }),
     "pipelab-cloud:upload": createPipelabCloudUploadTask(services),
   };
 };
 
-export { releaseBeforeBuildWorkflowTask } from "./workflow-tasks/release-before-build";
+export { releaseBeforeBuildWorkflowTask } from "./workflow-tasks/release-hooks";

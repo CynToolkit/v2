@@ -5,13 +5,9 @@
     role="status"
     aria-live="polite"
   >
-    <p>
-      {{
-        !isReady
-          ? t("settings-page.settings-available-agent")
-          : settingsError || t("settings-page.loading-settings")
-      }}
-    </p>
+    <p v-if="agentStatus === 'offline'">{{ t("settings-page.settings-available-agent") }}</p>
+    <p v-else-if="isReady && settingsStatus === 'error'">{{ settingsError || t("base.error") }}</p>
+    <LoadingIndicator v-else :aria-label="t('settings-page.loading-settings')" />
     <Button
       v-if="isReady && settingsStatus === 'error'"
       :label="$t('home.retry')"
@@ -161,18 +157,24 @@
               <label id="update-channel-label" for="update-channel" class="setting-title">
                 {{ t("settings-page.update-channel") }}
               </label>
-              <div id="update-channel-status" class="setting-description" role="status">
-                <template v-if="checkingChannel">{{
-                  t("settings-page.checking-releases")
-                }}</template>
-                <template v-else-if="channelCheckFailed">
+              <div
+                id="update-channel-status"
+                class="setting-description"
+                role="status"
+                :aria-busy="checkingChannel"
+              >
+                <template v-if="!checkingChannel && channelCheckFailed">
                   {{ t("settings-page.unable-check-releases") }}
                   <Button :label="$t('home.retry')" text size="small" @click="checkUpdateChannel" />
                 </template>
-                <template v-else-if="channelUpdate">
+                <template v-else-if="!checkingChannel && channelUpdate">
                   {{ t("settings-page.version-available", { version: channelUpdate.version }) }}
                 </template>
-                <template v-else-if="selectedChannel && selectedChannel !== installedChannel">
+                <template
+                  v-else-if="
+                    !checkingChannel && selectedChannel && selectedChannel !== installedChannel
+                  "
+                >
                   {{ t("settings-page.channel-no-newer-release") }}
                 </template>
                 <template v-else>{{ t("settings-page.automatic-updates") }}</template>
@@ -187,6 +189,7 @@
                 :options="updateChannels"
                 option-label="label"
                 option-value="value"
+                :loading="checkingChannel"
                 :disabled="checkingChannel || !installedChannel"
                 @update:model-value="selectUpdateChannel"
               />
@@ -628,24 +631,15 @@
           <p class="description">{{ t("settings-page.billing-description") }}</p>
         </div>
 
-        <div v-if="subscriptionStatus !== 'ready'" role="status">
-          <p>
-            {{
-              subscriptionStatus === "error"
-                ? t("settings-page.unable-check-plan")
-                : t("settings-page.checking-plan")
-            }}
-          </p>
-          <Button
-            v-if="subscriptionStatus === 'error'"
-            :label="$t('home.retry')"
-            text
-            @click="authStore.fetchSubscription()"
-          />
-          <p v-if="subscriptionStatus === 'error' && authStore.subscriptionError" role="alert">
-            {{ authStore.subscriptionError }}
-          </p>
+        <div v-if="subscriptionStatus === 'error'" role="status">
+          <p>{{ t("settings-page.unable-check-plan") }}</p>
+          <Button :label="$t('home.retry')" text @click="authStore.fetchSubscription()" />
+          <p v-if="authStore.subscriptionError" role="alert">{{ authStore.subscriptionError }}</p>
         </div>
+        <LoadingIndicator
+          v-else-if="subscriptionStatus !== 'ready'"
+          :aria-label="t('settings-page.checking-plan')"
+        />
         <div v-else-if="subscriptions.length > 0" class="billing-container">
           <div
             v-for="subscription in subscriptions"
@@ -869,6 +863,7 @@
 </template>
 
 <script lang="ts" setup>
+import LoadingIndicator from "./LoadingIndicator.vue";
 import { computed, onMounted, ref, toRaw, watch, inject } from "vue";
 import { useAppSettings } from "@renderer/store/settings";
 import { storeToRefs } from "pinia";
@@ -910,7 +905,7 @@ const authStore = useAuth();
 const buildHistoryStore = useBuildHistory();
 const api = useAPI();
 const shell = useShell();
-const { isReady } = useAgentAvailability();
+const { isReady, status: agentStatus } = useAgentAvailability();
 const isBrowser = uiEnvironment === "browser";
 const currentSection = ref("general");
 const browserPreferenceError = ref("");

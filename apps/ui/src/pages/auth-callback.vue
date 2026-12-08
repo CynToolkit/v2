@@ -1,7 +1,11 @@
 <template>
   <section class="auth-callback" aria-labelledby="callback-title">
-    <h1 id="callback-title">{{ title }}</h1>
-    <p v-if="status === 'processing'" role="status">{{ t("auth-callback.checking-link") }}</p>
+    <h1 v-if="status !== 'processing'" id="callback-title">{{ title }}</h1>
+    <LoadingIndicator
+      v-if="status === 'processing'"
+      id="callback-title"
+      :aria-label="t('auth-callback.checking-link')"
+    />
 
     <form v-else-if="status === 'recovery'" class="recovery-form" @submit.prevent="savePassword">
       <p>{{ t("auth-callback.choose-new-password") }}</p>
@@ -42,6 +46,7 @@
 </template>
 
 <script setup lang="ts">
+import LoadingIndicator from "../components/LoadingIndicator.vue";
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import Button from "primevue/button";
@@ -65,8 +70,7 @@ const title = computed(() => {
   if (status.value === "recovery") return t("auth-callback.title-reset-password");
   if (status.value === "updated") return t("auth-callback.title-password-updated");
   if (status.value === "verified") return t("auth-callback.title-email-verified");
-  if (status.value === "error") return t("auth-callback.title-link-unavailable");
-  return t("auth-callback.title-verifying-link");
+  return t("auth-callback.title-link-unavailable");
 });
 
 const message = computed(() => {

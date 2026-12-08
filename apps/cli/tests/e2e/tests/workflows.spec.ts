@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, link, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { ListrTaskState, type ListrTask } from "listr2";
@@ -7,6 +7,7 @@ import { DEFAULT_NODE_VERSION, DEFAULT_PNPM_VERSION } from "@pipelab/constants";
 import {
   createReleaseConfig,
   resolveReleaseDefaults,
+  RELEASE_HOOK_TASK_ID,
   type Events,
   type ReleaseConfig,
 } from "@pipelab/shared";
@@ -21,11 +22,13 @@ import {
 import {
   engineExecutionOptionPolicy,
   executionInputPolicy,
+  releaseHookInputPolicy,
 } from "../parity-contracts/workflow-execution";
 import {
   createWorkflowListr,
   formatWorkflowStepElapsed,
   runWorkflowCommand,
+  rerunWorkflow,
 } from "../../../src/commands/workflows";
 
 const status = (listr: ReturnType<typeof createWorkflowListr>, title: string) => {
@@ -111,7 +114,7 @@ describe("CLI and IPC workflow execution parity", () => {
     sandbox = undefined;
   });
 
-  test("runs the same saved workflow through the shared engine with equivalent step results", async () => {
+  test("runs the same saved workflow with release hooks through CLI and IPC", async () => {
     sandbox = await createSandbox("workflow-cli-ipc-parity");
     const sourcePath = join(sandbox.path, "source");
     await mkdir(sourcePath, { recursive: true });
@@ -125,6 +128,47 @@ describe("CLI and IPC workflow execution parity", () => {
         config: { path: sourcePath },
       },
     });
+    const appendZipComment = (text: string, previous = "") => ({
+      id: text,
+      enabled: true,
+      command: `node -e "const fs=require('node:fs');const path=process.env.PIPELAB_ARTIFACT_PATH;const bytes=fs.readFileSync(path);const comment=Buffer.from('${text}');bytes.writeUInt16LE(${previous.length}+comment.length,bytes.length-2-${previous.length});fs.writeFileSync(path,Buffer.concat([bytes,comment]));"`,
+    });
+    const output = { buildId: "bundle", targetId: "zip" };
+    config.builds = [
+      {
+        id: "bundle",
+        type: "bundle",
+        engine: "@pipelab/core/bundle",
+        config: {},
+        inputs: [{ source: true }],
+        targets: [{ id: "zip", config: {} }],
+        afterBuild: [appendZipComment("built")],
+      },
+    ];
+    config.settings = { holdUploadsForHooks: true };
+    const zip = config.destinations[0];
+    const verification = { id: "warning", enabled: true, command: 'node -e "process.exit(7)"' };
+    zip.beforeDeploy = [appendZipComment("default", "built")];
+    zip.afterDeploy = [verification];
+    zip.slots[0] = {
+      ...zip.slots[0],
+      input: output,
+    };
+    zip.slots.push({
+      id: "second",
+      enabled: true,
+      input: output,
+      config: { outputPath: join(sandbox.paths.output, "second.zip") },
+      beforeDeploy: [appendZipComment("second", "built")],
+    });
+    zip.slots.push({
+      id: "skip",
+      enabled: true,
+      input: output,
+      config: { outputPath: join(sandbox.paths.output, "skip.zip") },
+      beforeDeployMode: "skip",
+      beforeDeploy: [verification],
+    });
     await persistWorkflowFixture(sandbox, config);
 
     const context = new PipelabContext({ userDataPath: sandbox.paths.userData });
@@ -135,7 +179,7 @@ describe("CLI and IPC workflow execution parity", () => {
     const pnpmPath = join(context.getPackagesPath("pnpm", DEFAULT_PNPM_VERSION), "bin/pnpm.cjs");
     await mkdir(dirname(nodePath), { recursive: true });
     await mkdir(dirname(pnpmPath), { recursive: true });
-    await writeFile(nodePath, "fixture runtime");
+    await link(process.execPath, nodePath).catch(() => copyFile(process.execPath, nodePath));
     await writeFile(pnpmPath, "fixture runtime");
     const executeSharedWorkflow = coreNode.executeWorkflow;
     let cliResult: WorkflowResult | undefined;
@@ -174,13 +218,41 @@ describe("CLI and IPC workflow execution parity", () => {
         ? completion.data.result.runId
         : undefined;
     const comparableSteps = (result: WorkflowResult | undefined) =>
-      Object.entries(result?.steps ?? {}).map(([id, step]) => [
-        id,
-        step.status,
-        Object.keys(step.outputs).toSorted(),
-      ]);
+      Object.entries(result?.steps ?? {})
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([id, step]) => [id, step.status, Object.keys(step.outputs).toSorted()]);
 
     expect(cliResult?.status).toBe("completed");
+    const hooks = Object.values(cliResult?.steps ?? {}).filter(
+      (step) => step.uses === RELEASE_HOOK_TASK_ID,
+    );
+    expect(hooks).toHaveLength(4);
+    expect(hooks.filter((step) => step.id.includes("afterDeploy"))).toEqual([
+      expect.objectContaining({
+        status: "completed",
+        phases: [
+          expect.objectContaining({ warnings: ["afterDeploy command exited with code 7."] }),
+        ],
+      }),
+    ]);
+    const deliveredCopies =
+      cliResult?.artifacts.filter((artifact) => artifact.stepId.includes("beforeDeploy")) ?? [];
+    expect(deliveredCopies).toHaveLength(2);
+    const builtCopy = cliResult?.artifacts.find((artifact) =>
+      artifact.stepId.includes("afterBuild"),
+    );
+    expect(builtCopy).toBeDefined();
+    expect(cliResult?.deliveries.map((delivery) => delivery.artifactId).sort()).toEqual(
+      [...deliveredCopies.map((artifact) => artifact.id), builtCopy?.id].sort(),
+    );
+    for (const [file, ending] of [
+      ["release.zip", "builtdefault"],
+      ["second.zip", "builtsecond"],
+      ["skip.zip", "built"],
+    ]) {
+      const bytes = await readFile(join(sandbox.paths.output, file));
+      expect(bytes.toString().endsWith(ending)).toBe(true);
+    }
     expect(ipcResult?.status).toBe(cliResult?.status);
     expect(comparableSteps(ipcResult)).toEqual(comparableSteps(cliResult));
     if (!cliRunId || !ipcRunId) throw new Error("Expected both hosts to return a workflow run ID.");
@@ -213,6 +285,39 @@ describe("CLI and IPC workflow execution parity", () => {
       "skipPreflight",
     ]);
     expect(engineExecutionOptionPolicy.skipPreflight).toContain("shared");
+    expect(Object.keys(releaseHookInputPolicy).sort()).toEqual([
+      "afterBuild",
+      "afterDeploy",
+      "beforeBuild",
+      "beforeDeploy",
+      "beforeDeployMode",
+      "holdUploadsForHooks",
+    ]);
+    if (!cliRun) throw new Error("Missing CLI run.");
+    await expect(rerunWorkflow(cliRun, { dryRun: true })).rejects.toMatchObject({
+      code: "REPLAY_UNAVAILABLE",
+    });
+
+    zip.afterDeploy = undefined;
+    zip.slots.pop();
+    zip.beforeDeploy = [verification];
+    for (const hold of [true, false]) {
+      config.settings.holdUploadsForHooks = hold;
+      zip.slots[0].config.outputPath = join(sandbox.paths.output, `blocked-${hold}.zip`);
+      zip.slots[1].config.outputPath = join(sandbox.paths.output, `independent-${hold}.zip`);
+      const { result } = await executeSharedWorkflow(context, config.id, {
+        workflowConfig: config,
+      });
+      expect(result.status).toBe("completed-with-errors");
+      expect(result.steps["release-zip-zip-zip"].status).toBe("skipped");
+      expect(result.steps["release-zip-zip-second"].status).toBe(hold ? "skipped" : "completed");
+      expect(result.artifacts.some((artifact) => artifact.stepId.includes("afterBuild"))).toBe(
+        hold,
+      );
+      expect(result.artifacts.some((artifact) => artifact.stepId.includes("beforeDeploy"))).toBe(
+        !hold,
+      );
+    }
   });
 
   test("reports the same missing required environment value through CLI and IPC", async () => {
