@@ -1,4 +1,8 @@
-import { getPolarAccessToken, getPolarEndpoints } from "../_shared/polar-config.ts";
+import {
+  getPolarAccessToken,
+  getPolarEndpoints,
+  POLAR_API_VERSION,
+} from "../_shared/polar-config.ts";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -132,6 +136,7 @@ async function reconcileUser(
     headers: {
       Authorization: `Bearer ${polarToken}`,
       Accept: "application/json",
+      "Polar-Version": POLAR_API_VERSION,
     },
     redirect: "error",
     signal: AbortSignal.timeout(8_000),

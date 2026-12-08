@@ -4,6 +4,8 @@ export type PolarEndpoints = {
   checkoutLinkBaseUrl: string;
 };
 
+export const POLAR_API_VERSION = "2026-10";
+
 const LOCAL_ENDPOINT_HOSTS = ["localhost", "127.0.0.1", "::1", "[::1]", "host.docker.internal"];
 
 export function getPolarAccessToken(env: (name: string) => string | undefined): string | undefined {

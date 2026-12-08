@@ -64,6 +64,9 @@ Deno.test("reconciles an active paid subscription into account state", async () 
     if (!calls[0]?.url.startsWith("http://127.0.0.1:8787/v1/subscriptions/")) {
       throw new Error("The configured Polar API endpoint was not used");
     }
+    if (new Headers(calls[0].init?.headers).get("Polar-Version") !== "2026-10") {
+      throw new Error("The Polar subscription request must use API version 2026-10");
+    }
     const rpcCall = calls.find((call) =>
       call.url.endsWith("/rpc/set_pipelab_cloud_active_entitlement"),
     );

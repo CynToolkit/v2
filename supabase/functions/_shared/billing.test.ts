@@ -155,6 +155,7 @@ Deno.test("plans map safe public fields and use the configured API endpoint", as
   assertEquals(response.headers.get("Access-Control-Allow-Origin"), ORIGIN);
   assertEquals(calls[0].url.origin, "http://127.0.0.1:8787");
   assertEquals(calls[0].init.redirect, "error");
+  assertEquals(new Headers(calls[0].init.headers).get("Polar-Version"), "2026-10");
   assertEquals(calls[0].url.searchParams.get("organization_id"), ORG_ID);
   assertEquals(plans[0].id, PRODUCT_ID);
   assertEquals(plans[0].recurringInterval, "month");
@@ -305,6 +306,7 @@ Deno.test("subscriptions use the authenticated user and map UI-compatible fields
   const subscriptions = body.subscriptions as Array<Record<string, unknown>>;
   assertEquals(response.status, 200);
   assertEquals(calls[0].url.searchParams.get("external_customer_id"), USER_A);
+  assertEquals(new Headers(calls[0].init.headers).get("Polar-Version"), "2026-10");
   assertEquals(subscriptions[0].currentPeriodStart, "2026-01-01T00:00:00Z");
   assertEquals(subscriptions[0].recurringInterval, "month");
   assertEquals(subscriptions[0].product, { id: PRODUCT_ID, name: "Pro" });
@@ -390,6 +392,10 @@ Deno.test("customer portal resolves only the authenticated user's customer", asy
   assertEquals(response.status, 200);
   assertEquals(calls.length, 2);
   assertEquals(calls[0].url.pathname, "/v1/customers/external/" + USER_A);
+  assertEquals(
+    calls.map(({ init }) => new Headers(init.headers).get("Polar-Version")),
+    ["2026-10", "2026-10"],
+  );
   assertEquals(sessionBody.customer_id, CUSTOMER_ID);
   assertEquals(sessionBody.return_url, ORIGIN + "/");
   assertEquals(body, {
@@ -545,6 +551,10 @@ Deno.test("checkout uses the authenticated user and returns its configured URL",
   assertEquals(checkoutBody.success_url, ORIGIN + "/?billing=success");
   assertEquals(checkoutBody.customer_email, undefined);
   assertEquals(calls[1].url.origin, "http://127.0.0.1:8787");
+  assertEquals(
+    calls.map(({ init }) => new Headers(init.headers).get("Polar-Version")),
+    ["2026-10", "2026-10"],
+  );
 });
 
 Deno.test("checkout rejects URLs outside configured Polar endpoints", async () => {
@@ -831,10 +841,10 @@ Deno.test("checkout-link redirect URLs from the configured API are accepted", as
 Deno.test("Supabase resolver treats invalid or expired JWTs as unauthenticated", async () => {
   const env = (name: string) =>
     (
-      ({
+      {
         SUPABASE_URL: "http://kong:8000",
         SUPABASE_PUBLISHABLE_KEYS: JSON.stringify({ default: "public-key" }),
-      }) as Record<string, string | undefined>
+      } as Record<string, string | undefined>
     )[name];
   const calls: Array<{ url: URL; init: RequestInit }> = [];
   const resolver = createSupabaseUserResolver(
