@@ -1241,6 +1241,8 @@ describe("Release beforeBuild hooks", () => {
             PIPELAB_PROJECT_ID: config.project,
             PIPELAB_BUILD_PROFILE_ID: input.id.startsWith("sdk-off") ? "sdk-off" : "sdk-on",
             PIPELAB_ARTIFACT_DIR: input.path,
+            PIPELAB_ARTIFACT_PATH: input.path,
+            PIPELAB_HOOK_STAGE: "beforeBuild",
             PIPELAB_RELEASE_VERSION: "1.2.3",
           },
           cwd: input.path,
@@ -1291,7 +1293,7 @@ describe("Release beforeBuild hooks", () => {
         expect(
           normalizedLogMessages.some(
             (message) =>
-              message.includes("input artifact:") &&
+              message.includes("running beforebuild command in") &&
               message.includes(`/workflow-staging/${profileId}`),
           ),
         ).toBe(true);
