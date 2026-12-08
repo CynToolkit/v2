@@ -44,6 +44,11 @@ The catalog endpoint is public because the upgrade dialog loads plans before sig
 
 Billing and entitlement reconciliation read endpoint URLs from the server-side Supabase function environment; there is no environment selector or compiled-in Polar host. The endpoint URLs must use HTTPS, except that HTTP is allowed for local hosts. API/Auth fetches reject redirects so bearer credentials cannot be forwarded to another host. Portal and checkout URLs must use a configured endpoint origin; the path comes from the Polar response. Provider errors and payloads are neither logged nor returned to clients. Checkout creates a session only when invoked; no checkout was invoked during implementation or testing.
 
+Billing and Cloud reconciliation send `Polar-Version: 2026-10` on their direct
+Polar API requests. No SDK or environment setting is needed for the version pin.
+See [Polar API versioning](https://polar.sh/docs/api-reference/2026-10/versioning)
+for the version lifecycle and upgrade process.
+
 ### Browser billing deployment
 
 Billing is available in every Editor build, including `develop` and previews.
@@ -76,6 +81,15 @@ SUPABASE_PROJECT_REF=your-project-ref mise run deploy:supabase-functions
 Cloud Files storage itself uses R2; browser billing does not need R2 or D1. Do
 not run this deploy command for local tests. The mocked tests below use local
 code and make no Polar API requests.
+
+### Polar webhook audit
+
+This repository has no Polar webhook receiver or endpoint definition. Webhook
+versions are configured separately from the API client. In each applicable Polar
+organization, use the dashboard to inventory Pipelab endpoints and check their
+API versions. If an endpoint exists, confirm its receiver supports `2026-10` in
+the sandbox before scheduling a version change. Check `webhook-api-version` on
+a new sandbox delivery. Redeliveries retain the version of the original event.
 
 ### Local validation
 

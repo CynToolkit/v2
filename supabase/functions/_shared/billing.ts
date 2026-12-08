@@ -3,6 +3,7 @@ import {
   getPolarEndpoints,
   isPolarCheckoutUrl,
   isPolarPortalUrl,
+  POLAR_API_VERSION,
   type PolarEndpoints,
 } from "./polar-config.ts";
 
@@ -513,6 +514,7 @@ async function polarRequest(
       headers: {
         Accept: "application/json",
         Authorization: "Bearer " + config.token,
+        "Polar-Version": POLAR_API_VERSION,
         ...(options.body ? { "Content-Type": "application/json" } : {}),
       },
       ...(options.body ? { body: options.body } : {}),
