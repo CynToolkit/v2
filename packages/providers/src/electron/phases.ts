@@ -15,6 +15,3 @@ export const electronPrebuiltPhases = definePhases([
   { id: "apply", title: "Apply the app and settings" },
   { id: "patch", title: "Patch executable" },
 ] as const);
-
-type ElectronPrebuiltPhaseId = PhaseIds<typeof electronPrebuiltPhases>;
-export type ElectronPrebuiltPhaseRunner = WorkflowPhaseRunner<ElectronPrebuiltPhaseId>;

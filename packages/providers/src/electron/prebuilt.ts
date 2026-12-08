@@ -23,7 +23,7 @@ import { customizeWindowsExecutable } from "./prebuilt-windows";
  * packages, ignore patterns, a different Electron version, ASAR packaging.
  */
 
-export const PREBUILT_MANIFEST = "pipelab-prebuilt.json";
+const PREBUILT_MANIFEST = "pipelab-prebuilt.json";
 
 /** The asset of a target in a prebuilt release: `electron-<target id>.tar.gz`. */
 export const prebuiltAssetName = (targetId: string) => `electron-${targetId}.tar.gz`;

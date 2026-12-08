@@ -43,7 +43,7 @@ interface PlanGraphEdge {
 }
 
 /** A box drawn around the deployments of one destination. */
-export interface PlanGraphFrame {
+interface PlanGraphFrame {
   id: string;
   label: string;
   icon?: IconType;
@@ -78,8 +78,8 @@ export const PLAN_NODE_WIDTH = 232;
 export const PLAN_NODE_HEIGHT = 60;
 const PADDING = 16;
 /** Room a destination frame takes around its deployments: a title strip on top, a margin elsewhere. */
-export const FRAME_TITLE_HEIGHT = 36;
-export const FRAME_PADDING = 18;
+const FRAME_TITLE_HEIGHT = 36;
+const FRAME_PADDING = 18;
 const FRAME_ID_PREFIX = "frame:";
 
 /** The commands of the hooks that are on and have something to run. */

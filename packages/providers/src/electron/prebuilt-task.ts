@@ -20,8 +20,8 @@ import { defaultElectronConfig } from "./utils";
 export const ELECTRON_PREBUILT_TASK_ID = "@pipelab/plugin-electron/electron:prebuilt:v1";
 
 /** Build settings that say which prebuilt release to use: `owner/name` and a release tag. */
-export const PREBUILT_REPOSITORY_KEY = "prebuiltRepository";
-export const PREBUILT_VERSION_KEY = "prebuiltVersion";
+const PREBUILT_REPOSITORY_KEY = "prebuiltRepository";
+const PREBUILT_VERSION_KEY = "prebuiltVersion";
 
 const PLATFORM_NAME: Record<string, string> = { win32: "windows", darwin: "macos", linux: "linux" };
 

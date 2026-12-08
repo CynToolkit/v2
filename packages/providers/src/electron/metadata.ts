@@ -14,7 +14,7 @@ export const electronTargetInputs = (targetId: string): DesktopTargetInputs => {
   return { platform, arch: supportedArch };
 };
 
-export const electronTargetDescriptor = (id: string) => {
+const electronTargetDescriptor = (id: string) => {
   const inputs = electronTargetInputs(id);
   return {
     kind: "application" as const,

@@ -250,7 +250,7 @@ export const releaseHookWorkflowTask: WorkflowTask<ProviderServices> = async (co
     context.setArtifact("output", artifact);
     return { ...result, output: artifact };
   } catch (error) {
-    if (staging) await rm(staging, { recursive: true, force: true }).catch(() => undefined);
+    if (staging) await rm(staging, { recursive: true, force: true }).catch((): void => undefined);
     throw error;
   }
 };

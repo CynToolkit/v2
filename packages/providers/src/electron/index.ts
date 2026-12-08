@@ -84,5 +84,5 @@ export const provider = createProviderDefinition({
   workflowTasks: { ...electronWorkflowTaskFactories, ...electronPrebuiltWorkflowTaskFactories },
 });
 
-export { electronWorkflowTaskFactories, electronPrebuiltWorkflowTaskFactories };
+export { electronWorkflowTaskFactories };
 export default provider;
