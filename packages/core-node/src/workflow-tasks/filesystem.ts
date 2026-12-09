@@ -25,8 +25,8 @@ const selectExtractedDirectory = async (root: string, subdirectory: unknown): Pr
   const fromRoot = relative(root, selected);
   if (fromRoot.startsWith("..") || isAbsolute(fromRoot))
     throw new Error(`Filesystem unzip subdirectory "${subdirectory}" must stay inside the archive`);
-  if (!(await stat(selected).catch(() => undefined))?.isDirectory())
-    throw new Error(`The archive has no "${subdirectory}" folder`);
+  const found = await stat(selected).catch((): undefined => undefined);
+  if (!found?.isDirectory()) throw new Error(`The archive has no "${subdirectory}" folder`);
   return selected;
 };
 

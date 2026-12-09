@@ -8,7 +8,7 @@ export type ConstructExportType = (typeof CONSTRUCT_EXPORT_TYPES)[number];
  * One build an export type yields: the export either is a single build, or holds one self-contained
  * folder per architecture side by side, and each of those folders is a build of its own.
  */
-export interface ConstructExportBuild {
+interface ConstructExportBuild {
   /** Id of the producer target that publishes this build. */
   targetId: string;
   /** Folder of the unzipped export that holds this build. Omitted when the whole export is the build. */
