@@ -44,11 +44,13 @@ import { buildCoreReleaseRegistry } from "../release/registry";
 import { getReleaseWorkflowValueRequirements } from "../release/workflow-value-requirements";
 import {
   noDestinationIssue,
+  planReleaseForEditor,
   planReleaseForHost,
   releaseConfigForHost,
 } from "../release/plan-for-host";
 import { builtInProviders } from "../providers-registry";
 import { testConnection } from "./connection-test";
+import { selectReleaseHookArtifacts } from "../release/hook-artifacts";
 import { applyRetention } from "../release/apply-retention";
 import { dispatchRunNotifications } from "../release/notifications";
 import { PreflightFailedError, runPreflights, type PreflightOutcome } from "../release/preflight";
@@ -479,11 +481,13 @@ const executeWorkflowInternal = async (
     string,
     "pending" | "running" | "completed" | "failed" | "cancelled" | "skipped"
   >(workflow.steps.map((step) => [step.id, "pending"]));
+  const completedSteps = new Set<string>();
   const onEvent = (event: WorkflowEvent) => {
     if (event.type === "step.started") observedSteps.set(event.stepId, "running" as const);
     if (event.type === "step.completed") {
       observedSteps.set(event.stepId, "completed" as const);
       liveArtifacts.push(...event.artifacts);
+      completedSteps.add(event.stepId);
     }
     if (event.type === "step.failed")
       observedSteps.set(
@@ -726,7 +730,10 @@ const executeWorkflowInternal = async (
           steps,
           artifacts: valueResolver.redactObject(
             historyArtifacts({
-              artifacts: config.settings?.keepFailedArtifacts === false ? [] : liveArtifacts,
+              artifacts:
+                config.settings?.keepFailedArtifacts === false
+                  ? []
+                  : selectReleaseHookArtifacts(workflow, liveArtifacts, completedSteps),
             }),
           ),
           logs: [...liveLogs],
@@ -775,6 +782,7 @@ const executeWorkflowInternal = async (
     if (temporaryRunRoot) await rm(temporaryRunRoot, { recursive: true, force: true });
   }
   await flushLiveHistory();
+  result.artifacts = selectReleaseHookArtifacts(workflow, result.artifacts, completedSteps);
   const historyUpdate = valueResolver.redactObject({
     status: result.status,
     endTime: Date.now(),
@@ -862,7 +870,7 @@ export const registerWorkflowHandlers = (context: PipelabContext) => {
       const source = registry().sources.find((candidate) => candidate.id === value.provider);
       if (!source) throw new Error(`Unknown source provider: ${value.provider}`);
       const result = source.inspect
-        ? await source.inspect(value.config, { host: host() })
+        ? await source.inspect(value.config, { host: host(), refreshOptions: value.refreshOptions })
         : { issues: [] };
       await send({ type: "end", data: { type: "success", result } });
     } catch (error) {
@@ -902,7 +910,9 @@ export const registerWorkflowHandlers = (context: PipelabContext) => {
         type: "end",
         data: {
           type: "success",
-          result: planReleaseForHost(value.config, registry(), { host: host() }).plan,
+          result: value.includeBuildSettings
+            ? await planReleaseForEditor(value.config, registry(), { host: host() })
+            : planReleaseForHost(value.config, registry(), { host: host() }).plan,
         },
       }),
   );

@@ -88,7 +88,7 @@ export const createWorkflowDocument = (deps: WorkflowDocumentDeps) => {
     planning.value = true;
     plannerError.value = "";
     try {
-      const result = await execute("release:plan", { config });
+      const result = await execute("release:plan", { config, includeBuildSettings: true });
       if (
         requestId !== planGeneration ||
         revision !== changeRevision.value ||

@@ -85,9 +85,43 @@ export const zipDestinationDescriptor: ReleaseDestinationDescriptor = {
   createDefaultConfig: () => ({}),
 };
 
+/** Bundle config key that maps an input (see {@link bundleInputKey}) to the folder it is placed in. */
+export const BUNDLE_PATHS_KEY = "paths";
+
+/** Stable key of a bundle input, for example `electron:macos-x64`, or `source` for the project source. */
+export const bundleInputKey = (
+  ref:
+    | { source: true }
+    | { buildId: string; targetId: string }
+    | { producerId: string; outputId: string },
+): string =>
+  "source" in ref
+    ? "source"
+    : "buildId" in ref
+      ? `${ref.buildId}:${ref.targetId}`
+      : `${ref.producerId}:${ref.outputId}`;
+
+const hasReservedPathCharacter = (segment: string) =>
+  [...segment].some((char) => char.charCodeAt(0) < 32 || '<>:"|?*'.includes(char));
+
+/**
+ * Normalizes the folder an input is placed in: `"/"`, `"."` and `""` are the bundle root, and a
+ * leading slash is ignored. Returns undefined for a Windows drive or UNC path, a path containing
+ * `..`, or one with characters a folder name cannot hold.
+ */
+export const normalizeBundlePath = (value: string): string | undefined => {
+  const trimmed = value.trim().replace(/\\/g, "/");
+  if (/^([A-Za-z]:|\/\/)/.test(trimmed)) return undefined;
+  const segments = trimmed.split("/").filter((segment) => segment !== "" && segment !== ".");
+  if (segments.some((segment) => segment === ".." || hasReservedPathCharacter(segment)))
+    return undefined;
+  return segments.join("/");
+};
+
 export const bundleProducerDescriptor: ReleaseProducerDescriptor = {
   id: "@pipelab/core/bundle",
   label: "Bundle",
+  icon: { type: "icon", icon: "mdi-folder-zip-outline" },
   planning: { mode: "build" },
   inputs: "many",
   accepts: { kind: ["application", "files"], container: ["directory", "archive"] },
@@ -97,6 +131,15 @@ export const bundleProducerDescriptor: ReleaseProducerDescriptor = {
       label: "ZIP archive",
       buildType: "bundle",
       output: bundleZipOutput,
+      createDefaultConfig: () => ({}),
+    },
+    {
+      id: "folder",
+      label: "Folder",
+      buildType: "bundle",
+      // Keeps what every input has in common, such as the platform, so a bundle of builds for one
+      // platform can still be read by a destination that needs that platform.
+      transform: { changes: { container: "directory" }, remove: ["format"] },
       createDefaultConfig: () => ({}),
     },
   ],

@@ -109,6 +109,7 @@ describe("provider compatibility and composition", () => {
     expect(Object.keys(createBuiltInWorkflowTaskFactories()).toSorted()).toEqual([
       "@pipelab/plugin-construct/export-construct-project",
       "@pipelab/plugin-electron/electron:package:v2",
+      "@pipelab/plugin-electron/electron:prebuilt:v1",
       "@pipelab/plugin-godot/godot:export",
       "@pipelab/plugin-itch/itch-upload",
       "@pipelab/plugin-poki/poki-upload",
@@ -143,6 +144,7 @@ describe("provider compatibility and composition", () => {
     ]);
     expect(contributedIds("producers")).toEqual([
       "@pipelab/plugin-construct/producer",
+      "@pipelab/plugin-electron/prebuilt",
       "@pipelab/plugin-electron/producer",
       "@pipelab/plugin-godot/producer",
       "@pipelab/plugin-tauri/producer",
@@ -168,6 +170,7 @@ describe("Construct outputs in destinations and producers", () => {
     expect(webOutput).toBeDefined();
     for (const producerId of [
       "@pipelab/plugin-electron/producer",
+      "@pipelab/plugin-electron/prebuilt",
       "@pipelab/plugin-tauri/producer",
     ]) {
       const accepts = producers.find((producer) => producer.id === producerId)?.accepts;

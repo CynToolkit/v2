@@ -81,22 +81,15 @@
     :style="{ width: '480px', maxWidth: '94vw' }"
   >
     <div class="target-add">
-      <button
+      <EditorPickerRow
         v-for="definition in catalog.notifications ?? []"
         :key="definition.id"
-        type="button"
-        class="target-pick"
+        :label="definition.label"
+        :description="definition.description"
+        :icon="definition.icon"
+        fallback-icon="mdi mdi-bell-outline"
         @click="add(definition.id)"
-      >
-        <span class="provider-icon">
-          <ServiceIcon :icon="definition.icon" fallback="mdi mdi-bell-outline" size="lg" />
-        </span>
-        <span class="target-pick-copy">
-          <strong>{{ definition.label }}</strong>
-          <small>{{ definition.description }}</small>
-        </span>
-        <i class="pi pi-chevron-right" aria-hidden="true" />
-      </button>
+      />
     </div>
     <template #footer
       ><Button :label="$t('base.cancel')" text @click="addVisible = false"
@@ -302,6 +295,7 @@ import NotificationTemplateEditor from "./NotificationTemplateEditor.vue";
 import NotificationTriggerPicker from "./NotificationTriggerPicker.vue";
 import ReleaseStatus from "./ReleaseStatus.vue";
 import ServiceIcon from "./ServiceIcon.vue";
+import EditorPickerRow from "./EditorPickerRow.vue";
 import type { ConnectionDraft } from "../utils/release-connection-bindings.types";
 
 const props = defineProps<NotificationTargetsProps>();
@@ -884,49 +878,6 @@ const createConnection = async () => {
 .target-add {
   display: grid;
   gap: 8px;
-}
-.target-pick {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  width: 100%;
-  padding: 12px 14px;
-  border: 1px solid var(--pl-border);
-  border-radius: var(--pl-radius);
-  background: var(--pl-card);
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color 0.15s var(--pl-ease),
-    box-shadow 0.2s var(--pl-ease);
-}
-.target-pick:hover {
-  border-color: var(--pl-border-strong);
-  box-shadow: var(--pl-shadow-sm);
-}
-.target-pick:focus-visible {
-  outline: 1px solid var(--p-primary-color);
-  outline-offset: 2px;
-}
-.target-pick-copy {
-  display: grid;
-  flex: 1;
-  gap: 2px;
-  min-width: 0;
-}
-.target-pick-copy strong {
-  font-size: 0.9rem;
-  font-weight: 600;
-}
-.target-pick-copy small {
-  color: var(--pl-muted);
-  font-size: 0.78rem;
-}
-.target-pick .pi-chevron-right {
-  color: var(--pl-muted);
-  font-size: 0.75rem;
 }
 .dialog-title {
   display: inline-flex;

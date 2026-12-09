@@ -1,7 +1,11 @@
 /// <reference path="./declarations.d.ts" />
 import { createProviderDefinition } from "@pipelab/shared";
 import { basename, normalize } from "node:path";
-import { isChromiumProfileDirectory, listChromiumBrowserProfiles } from "./browser-profiles";
+import {
+  isChromiumProfileDirectory,
+  listChromiumBrowserProfiles,
+  type BrowserProfileOption,
+} from "./browser-profiles";
 import type { ReleaseFieldOption, ReleaseSourceDefinition } from "@pipelab/shared";
 import { getConstructProjectVersion, getSavedConstructVersion } from "./saved-version";
 export { discoverBrowserProfiles, inspectChromiumProfile } from "./browser-profiles";
@@ -10,6 +14,22 @@ import { constructWorkflowTaskFactories } from "./export-c3p";
 import { constructMetadata, constructSourceDescriptor, constructVersionKeywords } from "./metadata";
 import { constructProducer } from "./producer";
 import { checkConstructPreflight, testConstructConnection } from "./preflight";
+
+let browserProfiles: BrowserProfileOption[] | undefined;
+let browserProfileScan: Promise<BrowserProfileOption[]> | undefined;
+
+// Discovery is shared by workflows on the agent. Validate each selected path separately.
+const loadBrowserProfiles = async (refresh = false) => {
+  if (browserProfileScan) return browserProfileScan;
+  if (browserProfiles && !refresh) return browserProfiles;
+  browserProfileScan = listChromiumBrowserProfiles();
+  try {
+    browserProfiles = await browserProfileScan;
+    return browserProfiles;
+  } finally {
+    browserProfileScan = undefined;
+  }
+};
 
 export const constructSource: ReleaseSourceDefinition = {
   ...constructSourceDescriptor,
@@ -46,20 +66,17 @@ export const constructSource: ReleaseSourceDefinition = {
         ]
       : []),
   ],
-  inspect: async (config) => {
-    const profiles = await listChromiumBrowserProfiles();
+  inspect: async (config, { refreshOptions }) => {
     const selectedProfileValue =
       typeof config.profilePath === "string" ? config.profilePath.trim() : "";
     const selectedProfilePath = selectedProfileValue ? normalize(selectedProfileValue) : "";
+    const [profiles, selectedProfileExists] = await Promise.all([
+      loadBrowserProfiles(refreshOptions),
+      !selectedProfilePath || isChromiumProfileDirectory(selectedProfilePath),
+    ]);
     const selectedProfileListed = profiles.some(
       (profile) => normalize(profile.path) === selectedProfilePath,
     );
-    const selectedProfileIsCustom =
-      Boolean(selectedProfilePath) &&
-      !selectedProfileListed &&
-      (await isChromiumProfileDirectory(selectedProfilePath));
-    const selectedProfileExists =
-      !selectedProfilePath || selectedProfileListed || selectedProfileIsCustom;
     // Offer the release the project was saved with first, so it can be pinned in one click.
     const savedVersion =
       typeof config.path === "string" && config.path.trim()
@@ -82,11 +99,13 @@ export const constructSource: ReleaseSourceDefinition = {
         : []),
       ...constructVersionKeywords,
     ];
-    const fieldOptions = profiles.map((profile) => ({
-      label: `${profile.browser} / ${profile.profileName}`,
-      value: profile.path,
-    }));
-    if (selectedProfileIsCustom) {
+    const fieldOptions = profiles
+      .filter((profile) => selectedProfileExists || normalize(profile.path) !== selectedProfilePath)
+      .map((profile) => ({
+        label: `${profile.browser} / ${profile.profileName}`,
+        value: profile.path,
+      }));
+    if (selectedProfilePath && selectedProfileExists && !selectedProfileListed) {
       fieldOptions.push({
         label: `Custom / ${basename(selectedProfilePath)}`,
         value: selectedProfilePath,

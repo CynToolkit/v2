@@ -50,12 +50,12 @@
     </Message>
 
     <div class="overview-grid">
-      <p v-if="!filesReady" class="empty-copy" role="status">
-        {{
-          agent.isReady.value
-            ? $t("home.executions-waiting-project")
-            : $t("home.project-overview-disconnected")
-        }}
+      <LoadingIndicator
+        v-if="!filesReady && agent.isReady.value"
+        :aria-label="$t('home.executions-waiting-project')"
+      />
+      <p v-else-if="!filesReady" class="empty-copy" role="status">
+        {{ $t("home.project-overview-disconnected") }}
       </p>
       <Message
         v-else-if="!agent.isReady.value"
@@ -72,8 +72,8 @@
           @click="agent.reconnect().catch(notifyPersistenceError)"
         />
       </Message>
-      <div v-else-if="historyLoading" class="activity-state" role="status" aria-busy="true">
-        {{ $t("home.loading-executions") }}
+      <div v-else-if="historyLoading" class="activity-state">
+        <LoadingIndicator :aria-label="$t('home.loading-executions')" />
       </div>
       <div v-else-if="historyError" class="activity-state activity-error" role="alert">
         {{ $t("home.executions-unavailable") }}
@@ -336,6 +336,7 @@
 </template>
 
 <script setup lang="ts">
+import LoadingIndicator from "../components/LoadingIndicator.vue";
 import { vTour } from "@renderer/tour";
 import { useRouteReadiness } from "@renderer/composables/useRouteReadiness";
 import { computed, ref, watch } from "vue";

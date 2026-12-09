@@ -1,12 +1,27 @@
-import { chmod, mkdtemp, readlink, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
-import { delimiter, dirname, isAbsolute, join, relative, sep } from "node:path";
-import { RELEASE_BEFORE_BUILD_TASK_ID } from "@pipelab/shared";
-import type { WorkflowTask } from "@pipelab/workflow-runtime";
+import {
+  chmod,
+  cp,
+  lstat,
+  mkdtemp,
+  readlink,
+  readdir,
+  realpath,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { basename, delimiter, dirname, isAbsolute, join, relative, sep } from "node:path";
+import {
+  RELEASE_BEFORE_BUILD_TASK_ID,
+  RELEASE_HOOK_COMMAND_PHASE,
+  type ReleaseHookStage,
+} from "@pipelab/shared";
+import type { WorkflowTask, WorkflowTaskContext } from "@pipelab/workflow-runtime";
 import type { ProviderServices } from "../workflow-tasks";
 
 const requiredString = (value: unknown, field: string): string => {
   if (typeof value !== "string" || !value.trim()) {
-    throw new Error(`The beforeBuild hook ${field} must be a non-empty string.`);
+    throw new Error(`The release hook ${field} must be a non-empty string.`);
   }
   return value;
 };
@@ -29,15 +44,15 @@ const assertNoExternalSymlinks = async (root: string): Promise<void> => {
       if (entry.isSymbolicLink()) {
         const linkTarget = await readlink(entryPath);
         const resolvedTarget = await realpath(entryPath).catch(() => {
-          throw new Error(`The beforeBuild hook input contains a broken symlink: ${entryPath}`);
+          throw new Error(`The release hook input contains a broken symlink: ${entryPath}`);
         });
         if (!isInside(root, resolvedTarget)) {
           throw new Error(
-            `The beforeBuild hook input contains a symlink outside its staged copy: ${entryPath}`,
+            `The release hook input contains a symlink outside its staged copy: ${entryPath}`,
           );
         }
         if (isAbsolute(linkTarget)) {
-          throw new Error(`The beforeBuild hook input contains an absolute symlink: ${entryPath}`);
+          throw new Error(`The release hook input contains an absolute symlink: ${entryPath}`);
         }
       } else if (entry.isDirectory()) pending.push(entryPath);
     }
@@ -85,24 +100,40 @@ export const releaseBeforeBuildWorkflowTask: WorkflowTask<ProviderServices> = as
   const command = requiredString(context.inputs.command, "command");
   const profileId = requiredString(context.inputs.profileId, "build profile ID");
   const artifactRoot = await realpath(inputArtifact).catch(() => {
-    throw new Error(`The beforeBuild hook input artifact does not exist: ${inputArtifact}`);
+    throw new Error(`The release hook input artifact does not exist: ${inputArtifact}`);
   });
   const artifactStats = await stat(artifactRoot);
   if (!artifactStats.isDirectory()) {
     throw new Error(
-      `The beforeBuild hook input is not a directory and cannot be staged safely: ${artifactRoot}`,
+      `The release hook input is not a directory and cannot be staged safely: ${artifactRoot}`,
     );
   }
   await assertNoExternalSymlinks(artifactRoot);
   ensureNotAborted(context.signal);
 
+  const result = await runHookCommand(context, command, "beforeBuild", artifactRoot, {
+    PIPELAB_BUILD_PROFILE_ID: profileId,
+    PIPELAB_ARTIFACT_PATH: artifactRoot,
+    PIPELAB_ARTIFACT_DIR: artifactRoot,
+  });
+  if (context.step.artifacts?.output) context.setArtifact("output", artifactRoot);
+  return { ...result, output: artifactRoot };
+};
+
+const runHookCommand = async (
+  context: WorkflowTaskContext<ProviderServices>,
+  command: string,
+  stage: ReleaseHookStage,
+  cwd: string,
+  hookEnvironment: Record<string, string>,
+) => {
   const { run, executables } = context.services;
   const runtime = {
     PIPELAB_RUN_ID: requiredString(run.id, "run ID"),
     PIPELAB_WORKFLOW_ID: requiredString(run.workflowId, "workflow ID"),
     PIPELAB_PROJECT_ID: requiredString(run.projectId, "project ID"),
-    PIPELAB_BUILD_PROFILE_ID: profileId,
-    PIPELAB_ARTIFACT_DIR: artifactRoot,
+    PIPELAB_HOOK_STAGE: stage,
+    ...hookEnvironment,
     PIPELAB_RELEASE_VERSION: requiredString(run.releaseVersion, "release version"),
   };
   const shimDirectory = await createPnpmShim(
@@ -134,11 +165,10 @@ export const releaseBeforeBuildWorkflowTask: WorkflowTask<ProviderServices> = as
     env[pathextName] = extensions.join(";");
   }
 
-  context.log(`Input artifact: ${artifactRoot}`);
-  context.log("Running beforeBuild command in staged input.");
+  context.log(`Running ${stage} command in ${cwd}.`);
   try {
     const result = await context.processes.execute(command, [], {
-      cwd: artifactRoot,
+      cwd,
       env,
       shell: true,
       signal: context.signal,
@@ -147,13 +177,80 @@ export const releaseBeforeBuildWorkflowTask: WorkflowTask<ProviderServices> = as
     });
     ensureNotAborted(context.signal);
     if (result.exitCode !== 0) {
-      throw new Error(`beforeBuild command exited with code ${result.exitCode ?? -1}.`);
+      throw new Error(`${stage} command exited with code ${result.exitCode ?? -1}.`);
     }
-    if (context.step.artifacts?.output) context.setArtifact("output", artifactRoot);
-    return { output: artifactRoot, exitCode: result.exitCode, duration: result.duration };
+    return { exitCode: result.exitCode, duration: result.duration };
   } finally {
     await rm(shimDirectory, { recursive: true, force: true });
   }
 };
 
 export { RELEASE_BEFORE_BUILD_TASK_ID };
+
+export const releaseHookWorkflowTask: WorkflowTask<ProviderServices> = async (context) => {
+  const { inputs, signal } = context;
+  const command = requiredString(inputs.command, "command");
+  const stage = inputs.stage;
+  if (stage === "afterDeploy") {
+    const destinationId = requiredString(inputs.destinationId, "destination ID");
+    await context
+      .withPhases([RELEASE_HOOK_COMMAND_PHASE])
+      .phase(RELEASE_HOOK_COMMAND_PHASE.id, async ({ warn }) => {
+        try {
+          await runHookCommand(context, command, stage, context.workspace.root, {
+            PIPELAB_DESTINATION_ID: destinationId,
+          });
+        } catch (error) {
+          ensureNotAborted(signal);
+          warn(error instanceof Error ? error.message : String(error));
+        }
+      });
+    return;
+  }
+  if (stage !== "afterBuild" && stage !== "beforeDeploy") {
+    throw new Error("Unknown release hook stage.");
+  }
+  const input = requiredString(inputs.input, "input artifact");
+  const source = await realpath(input);
+  const stats = await stat(source);
+  const directory = stats.isDirectory();
+  if (!directory && !stats.isFile())
+    throw new Error("Hook input must be a local file or directory.");
+  if (directory) await assertNoExternalSymlinks(source);
+  ensureNotAborted(signal);
+  const staging =
+    inputs.copy === true
+      ? await mkdtemp(join(context.workspace.root, ".release-hook-"))
+      : undefined;
+  const artifact = staging ? join(staging, basename(input)) : source;
+  const cwd = directory ? artifact : dirname(artifact);
+  try {
+    if (staging) await cp(source, artifact, { recursive: directory, verbatimSymlinks: true });
+    ensureNotAborted(signal);
+    const scope: Record<string, string> =
+      stage === "afterBuild"
+        ? {
+            PIPELAB_BUILD_PROFILE_ID: requiredString(inputs.profileId, "build profile ID"),
+            PIPELAB_BUILD_TARGET_ID: requiredString(inputs.targetId, "build target ID"),
+          }
+        : {
+            PIPELAB_DESTINATION_ID: requiredString(inputs.destinationId, "destination ID"),
+            PIPELAB_DEPLOYMENT_SLOT_ID: requiredString(inputs.slotId, "slot ID"),
+          };
+    const result = await runHookCommand(context, command, stage, cwd, {
+      ...scope,
+      PIPELAB_ARTIFACT_PATH: artifact,
+      PIPELAB_ARTIFACT_DIR: cwd,
+    });
+    const output = await lstat(artifact);
+    if (directory ? !output.isDirectory() : !output.isFile()) {
+      throw new Error("A hook must leave its artifact at the original path and container type.");
+    }
+    if (directory) await assertNoExternalSymlinks(artifact);
+    context.setArtifact("output", artifact);
+    return { ...result, output: artifact };
+  } catch (error) {
+    if (staging) await rm(staging, { recursive: true, force: true }).catch((): void => undefined);
+    throw error;
+  }
+};

@@ -62,3 +62,27 @@ export const descriptorsEqual = (left: unknown, right: unknown): boolean => {
     )
   );
 };
+
+/**
+ * What several artifacts have in common: the fields every one agrees on. A target of a multi-input
+ * build can transform it, so a bundle of two macOS builds is still a macOS application.
+ */
+export const commonArtifactDescriptor = (
+  descriptors: readonly ArtifactDescriptor[],
+): ArtifactDescriptor | undefined => {
+  const [first, ...rest] = descriptors;
+  if (!first) return undefined;
+  const agree = (key: keyof ArtifactDescriptor): boolean =>
+    rest.every((descriptor) => descriptorsEqual(descriptor[key], first[key]));
+  const common: ArtifactDescriptor = {
+    // Without a shared kind or container the inputs are plain files in a folder.
+    kind: agree("kind") ? first.kind : "files",
+    container: agree("container") ? first.container : "directory",
+  };
+  for (const key of ["technology", "platform", "architecture", "format"] as const) {
+    const value = first[key];
+    if (value !== undefined && agree(key)) common[key] = value;
+  }
+  if (first.capabilities && agree("capabilities")) common.capabilities = first.capabilities;
+  return common;
+};

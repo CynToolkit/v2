@@ -172,13 +172,19 @@ export default defineConfig(({ mode }) => {
     },
     optimizeDeps: {
       include: [
-        // PrimeVue components that PrimeVueResolver auto-imports only on lazily loaded routes.
-        // The dependency scanner cannot see them, so opening such a route would re-optimize
-        // and force-reload the page mid-session.
+        // Prebundle PrimeVue components used on lazy routes. Discovering them mid-session
+        // can invalidate the optimized modules while the browser is still loading the route.
+        "primevue/accordion",
+        "primevue/accordioncontent",
+        "primevue/accordionheader",
+        "primevue/accordionpanel",
         "primevue/column",
         "primevue/datatable",
         "primevue/multiselect",
         "primevue/panel",
+        "primevue/tab",
+        "primevue/tablist",
+        "primevue/tabs",
         "@codemirror/state",
         "@codemirror/view",
         "@codemirror/language",

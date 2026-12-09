@@ -24,9 +24,30 @@ export const withoutHostUnavailableBuilds = (
     };
   });
   if (!unavailable.size) return config;
+  // A build that bundles several outputs is only as buildable as its inputs: a partial bundle would
+  // ship less than configured, so one with an input this host cannot build is left out entirely.
+  const unusable = new Set<string>();
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const build of builds) {
+      if (unusable.has(build.id)) continue;
+      const producer = registry.producers.find((candidate) => candidate.id === build.engine);
+      const blocked =
+        producer?.inputs === "many" &&
+        (build.inputs ?? []).some(
+          (ref) =>
+            "buildId" in ref &&
+            (unavailable.has(`${ref.buildId}\0${ref.targetId}`) || unusable.has(ref.buildId)),
+        );
+      if (!blocked) continue;
+      unusable.add(build.id);
+      for (const target of build.targets) unavailable.add(`${build.id}\0${target.id}`);
+      changed = true;
+    }
+  }
   return {
     ...config,
-    builds,
+    builds: builds.filter((build) => !unusable.has(build.id)),
     destinations: config.destinations.map((destination) => ({
       ...destination,
       slots: destination.slots.map((slot) =>

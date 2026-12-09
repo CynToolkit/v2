@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { createApp, defineComponent, h, nextTick, type App } from "vue";
+import { createApp, defineComponent, h, nextTick, ref, type App } from "vue";
 import PrimeVue from "primevue/config";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReleaseConfig, ReleaseFieldDefinition } from "@pipelab/shared";
 import ReleaseFieldControl from "./ReleaseFieldControl.vue";
 import { i18n } from "../i18n";
@@ -9,34 +9,6 @@ import { invalidEnvironmentBindingPaths } from "../pages/release-flow-model";
 import { partialDouble } from "@pipelab/shared/test-doubles";
 
 vi.setConfig({ testTimeout: 15_000 });
-
-vi.mock("primevue/select", () => ({
-  default: defineComponent({
-    name: "SelectStub",
-    props: { modelValue: String, options: Array, optionLabel: String, optionValue: String },
-    emits: ["update:modelValue"],
-    setup(props, { attrs, emit }) {
-      return () =>
-        h(
-          "select",
-          {
-            ...attrs,
-            class: "connection-select",
-            value: props.modelValue,
-            onChange: (event: Event) =>
-              emit("update:modelValue", (event.target as HTMLSelectElement).value),
-          },
-          (props.options as Array<Record<string, string>>).map((option) =>
-            h(
-              "option",
-              { value: option[props.optionValue || "value"] },
-              option[props.optionLabel || "label"],
-            ),
-          ),
-        );
-    },
-  }),
-}));
 
 vi.mock("primevue/button", () => ({
   default: defineComponent({
@@ -67,6 +39,7 @@ const mountField = (
   const root = document.createElement("div");
   const updates: unknown[] = [];
   const bindingUpdates: unknown[] = [];
+  const binding = ref(connectionBinding);
   const app = createApp({
     render: () =>
       h(ReleaseFieldControl, {
@@ -74,11 +47,14 @@ const mountField = (
         value,
         options,
         inputId: "field-title",
-        connectionBinding,
+        connectionBinding: binding.value,
         connectionBindingSuggestion,
         allowPathEdit,
         "onUpdate:value": (nextValue: unknown) => updates.push(nextValue),
-        "onUpdate:connection-binding": (nextValue: unknown) => bindingUpdates.push(nextValue),
+        "onUpdate:connection-binding": (nextValue: string) => {
+          binding.value = nextValue;
+          bindingUpdates.push(nextValue);
+        },
       }),
   });
   app.use(PrimeVue);
@@ -102,8 +78,16 @@ const dispatchInput = async (input: HTMLInputElement, value: string) => {
   await nextTick();
 };
 
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+});
+
 afterEach(() => {
   while (mountedApps.length) mountedApps.pop()?.unmount();
+  vi.unstubAllGlobals();
 });
 
 describe("ReleaseFieldControl", () => {
@@ -119,10 +103,7 @@ describe("ReleaseFieldControl", () => {
     const { root } = mountField("stable", { key: "channel", type: "select", label: "Channel" }, [
       { label: "Stable", value: "stable" },
     ]);
-    const select = root.querySelector("#field-title") as HTMLSelectElement | null;
-
-    expect(select).not.toBeNull();
-    expect(select?.value).toBe("stable");
+    expect(root.querySelector("#field-title")?.textContent?.trim()).toBe("Stable");
   });
 
   it("shows the environment name instead of an editable serialized text value", () => {
@@ -420,7 +401,7 @@ describe("ReleaseFieldControl", () => {
       [{ label: "Production", value: "connection-prod" }],
       "connection-prod",
     );
-    const connection = root.querySelector("#field-title") as HTMLSelectElement;
+    const connection = root.querySelector("#field-title");
 
     expect(root.querySelector("details")).toBeNull();
     expect(root.querySelector("#field-title-alias")).toBeNull();
@@ -430,7 +411,7 @@ describe("ReleaseFieldControl", () => {
     const alias = root.querySelector("#field-title-alias") as HTMLInputElement;
 
     expect(alias.value).toBe("publish");
-    expect(connection.value).toBe("connection-prod");
+    expect(connection?.textContent?.trim()).toBe("Production");
     expect(root.querySelector(".connection-alias .field-help")?.textContent).toContain(
       "update any CLI or CI --connection overrides",
     );
@@ -440,9 +421,8 @@ describe("ReleaseFieldControl", () => {
     await nextTick();
     expect(updates.at(-1)).toBe("release");
 
-    connection.dispatchEvent(new Event("change", { bubbles: true }));
-    await nextTick();
-    expect(bindingUpdates.at(-1)).toBe("connection-prod");
+    expect(connection?.textContent?.trim()).toBe("Production");
+    expect(bindingUpdates).toEqual([]);
   });
 
   it("lets an account be picked without a workflow alias, leaving naming to the parent", () => {
@@ -452,7 +432,7 @@ describe("ReleaseFieldControl", () => {
       [{ label: "Production", value: "connection-prod" }],
     );
 
-    expect(root.querySelector("#field-title")).toHaveProperty("disabled", false);
+    expect(root.querySelector("#field-title")?.getAttribute("aria-disabled")).not.toBe("true");
     expect(root.querySelector(".alias-caption")).toBeNull();
   });
 
@@ -466,7 +446,28 @@ describe("ReleaseFieldControl", () => {
     });
 
     expect(root.querySelector('[role="alert"]')).toBeNull();
-    expect(root.querySelector("#field-title")).toHaveProperty("disabled", false);
+    expect(root.querySelector("#field-title")?.getAttribute("aria-disabled")).not.toBe("true");
+  });
+
+  it("shows clear only for a selected connection and hides it again after clearing", async () => {
+    const webhook: ReleaseFieldDefinition = {
+      key: "webhook",
+      type: "connection",
+      label: "Webhook",
+    };
+    const options = [{ label: "Discord alerts", value: "discord-alerts" }];
+    const empty = mountField("", webhook, options);
+    expect(empty.root.querySelector("#field-title")?.textContent).toContain("Select webhook");
+    expect(empty.root.querySelector('[data-pc-section="clearicon"]')).toBeNull();
+
+    const bound = mountField("", webhook, options, "discord-alerts");
+    const clear = bound.root.querySelector('[data-pc-section="clearicon"]');
+    expect(clear).not.toBeNull();
+    clear?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await nextTick();
+
+    expect(bound.bindingUpdates).toEqual([""]);
+    expect(bound.root.querySelector('[data-pc-section="clearicon"]')).toBeNull();
   });
 
   it("requires explicit confirmation before applying a unique compatible Connection suggestion", async () => {

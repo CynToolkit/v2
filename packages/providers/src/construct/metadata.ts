@@ -117,6 +117,7 @@ export const constructProducerDescriptor: ReleaseProducerDescriptor = {
   id: "@pipelab/plugin-construct/producer",
   label: "Construct",
   planning: { mode: "build" },
+  outputStage: "export",
   accepts: { kind: "project", technology: "construct" },
   targets: constructTargets.map((target) => ({
     id: target.id,

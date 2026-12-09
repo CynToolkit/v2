@@ -6,7 +6,7 @@ import { RELEASE_BEFORE_BUILD_TASK_ID } from "@pipelab/shared";
 import { createLocalHost, type WorkflowTaskContext } from "@pipelab/workflow-runtime";
 import { PipelabContext } from "../context";
 import type { ProviderServices } from "../workflow-tasks";
-import { releaseBeforeBuildWorkflowTask } from "./release-before-build";
+import { releaseBeforeBuildWorkflowTask } from "./release-hooks";
 
 const roots: string[] = [];
 

@@ -120,7 +120,7 @@
           >
             <template #empty>
               <div class="file-empty">
-                <i class="pi pi-folder-open" />{{ $t("file-picker.empty") }}
+                <i class="pi pi-folder-open" aria-hidden="true" />{{ $t("file-picker.empty") }}
               </div>
             </template>
             <Column v-if="allowMultiple" selectionMode="multiple" headerStyle="width: 3rem" />
@@ -163,18 +163,18 @@
               @keydown.enter="onConfirm"
             />
           </template>
-          <span v-else class="selection-summary" :class="{ empty: !selectedFiles.length }">
+          <span v-else class="selection-summary" :class="{ empty: !openPaths.length }">
             {{
               selectedFiles.length
                 ? selectedFiles.map((f) => f.name).join(", ")
-                : $t("file-picker.no-file-selected")
+                : currentFolderSelection || $t("file-picker.no-file-selected")
             }}
           </span>
         </div>
         <div class="actions">
           <Button :label="$t('base.cancel')" text severity="secondary" @click="onCancel" />
           <Button
-            :label="options?.buttonLabel || (isSave ? $t('base.save') : $t('file-picker.open'))"
+            :label="options?.buttonLabel || defaultButtonLabel"
             :disabled="!canConfirm"
             @click="onConfirm"
           />
@@ -197,6 +197,7 @@ const { logger } = useLogger();
 const { t } = useI18n();
 const options = computed(() => uiStore.filePickerOptions);
 const currentPath = ref("");
+const loadedPath = ref("");
 const files = ref<FsDirectoryEntry[]>([]);
 const roots = ref<FsRoot[]>([]);
 const selection = ref<FsDirectoryEntry | FsDirectoryEntry[] | null>(null);
@@ -209,6 +210,7 @@ const allowFiles = computed(
   () => !isSave.value && (!props.value.length || props.value.includes("openFile")),
 );
 const allowDirectories = computed(() => !isSave.value && props.value.includes("openDirectory"));
+const foldersOnly = computed(() => allowDirectories.value && !allowFiles.value);
 const allowMultiple = computed(() => !isSave.value && props.value.includes("multiSelections"));
 const canCreateDirectory = computed(
   () => props.value.includes("createDirectory") || props.value.includes("promptToCreate"),
@@ -218,14 +220,18 @@ const dialogTitle = computed(
     options.value?.title ||
     (isSave.value
       ? t("file-picker.save-file")
-      : allowDirectories.value && !allowFiles.value
+      : foldersOnly.value
         ? t("file-picker.open-folder")
         : t("file-picker.open-file")),
 );
-const isAtRoot = computed(() => /^\/$|^[A-Za-z]:[\\/]?$/.test(currentPath.value));
-const canConfirm = computed(() =>
-  isSave.value ? !!saveFileName.value.trim() : selectedFiles.value.length > 0,
+const defaultButtonLabel = computed(() =>
+  isSave.value
+    ? t("base.save")
+    : foldersOnly.value
+      ? t("file-picker.open-folder")
+      : t("file-picker.open"),
 );
+const isAtRoot = computed(() => /^\/$|^[A-Za-z]:[\\/]?$/.test(currentPath.value));
 const selectedFiles = computed<FsDirectoryEntry[]>(() =>
   Array.isArray(selection.value) ? selection.value : selection.value ? [selection.value] : [],
 );
@@ -235,6 +241,26 @@ const samePath = (left: string, right: string) =>
 const separator = () => (isWindows() ? "\\" : "/");
 const joinPath = (base: string, name: string) =>
   base.endsWith("/") || base.endsWith("\\") ? base + name : base + separator() + name;
+const isCurrentFolderLoaded = computed(
+  () => !!loadedPath.value && loadedPath.value === currentPath.value && !isLoading.value,
+);
+const currentFolderSelection = computed(() =>
+  foldersOnly.value && !selectedFiles.value.length && isCurrentFolderLoaded.value
+    ? loadedPath.value
+    : "",
+);
+const openPaths = computed(() => {
+  if (!isCurrentFolderLoaded.value) return [];
+  if (currentFolderSelection.value) return [currentFolderSelection.value];
+  return selectedFiles.value
+    .filter((file) => (file.isDirectory ? allowDirectories.value : allowFiles.value))
+    .map((file) => joinPath(loadedPath.value, file.name));
+});
+const canConfirm = computed(() =>
+  isSave.value
+    ? isCurrentFolderLoaded.value && !!saveFileName.value.trim()
+    : openPaths.value.length > 0,
+);
 const parentPath = (path: string) => {
   const n = path.replace(/[\\/]$/, "");
   const i = Math.max(n.lastIndexOf("/"), n.lastIndexOf("\\"));
@@ -254,21 +280,32 @@ const visibleFiles = computed(() =>
       (f.isDirectory || isSave.value || matchesFilter(f.name)),
   ),
 );
+let directoryRequest = 0;
 const loadDirectory = async () => {
-  if (!currentPath.value) return;
-  isLoading.value = true;
+  const path = currentPath.value;
+  const request = ++directoryRequest;
+  loadedPath.value = "";
+  selection.value = null;
+  files.value = [];
   errorMessage.value = "";
+  if (!path) {
+    isLoading.value = false;
+    return;
+  }
+  isLoading.value = true;
   try {
-    const r = await api.execute("fs:listDirectory", { path: currentPath.value });
+    const r = await api.execute("fs:listDirectory", { path });
+    if (request !== directoryRequest) return;
     if (r.type === "success") {
       files.value = r.result.files;
-      selection.value = null;
+      loadedPath.value = path;
     } else errorMessage.value = r.ipcError || t("file-picker.unable-list-directory");
   } catch (e) {
+    if (request !== directoryRequest) return;
     logger().error("Error loading directory:", e);
     errorMessage.value = e instanceof Error ? e.message : t("file-picker.unable-list-directory");
   } finally {
-    isLoading.value = false;
+    if (request === directoryRequest) isLoading.value = false;
   }
 };
 const goToHome = async () => {
@@ -329,7 +366,7 @@ const ensureExtension = (name: string) => {
   return ext && ext !== "*" && !name.includes(".") ? name + "." + ext.replace(/^\./, "") : name;
 };
 const onConfirm = () => {
-  if (!options.value) return;
+  if (!options.value || !canConfirm.value) return;
   if (isSave.value) {
     const name = ensureExtension(saveFileName.value.trim());
     if (
@@ -339,12 +376,7 @@ const onConfirm = () => {
     )
       return;
     uiStore.resolveFilePicker({ canceled: false, filePath: joinPath(currentPath.value, name) });
-  } else {
-    const paths = selectedFiles.value
-      .filter((f) => (f.isDirectory ? allowDirectories.value : allowFiles.value))
-      .map((f) => joinPath(currentPath.value, f.name));
-    if (paths.length) uiStore.resolveFilePicker({ canceled: false, filePaths: paths });
-  }
+  } else uiStore.resolveFilePicker({ canceled: false, filePaths: openPaths.value });
 };
 const onCancel = () => uiStore.resolveFilePicker({ canceled: true });
 const createInitialPath = (value: FilePickerOptions) => {
@@ -360,6 +392,10 @@ const createInitialPath = (value: FilePickerOptions) => {
 };
 const initialize = async (value: FilePickerOptions | null) => {
   if (!value) return;
+  directoryRequest++;
+  loadedPath.value = "";
+  files.value = [];
+  errorMessage.value = "";
   selection.value = null;
   saveFileName.value = "";
   currentPath.value = createInitialPath(value);
@@ -514,6 +550,9 @@ onMounted(() => {
 .file-table :deep(.p-datatable-table-container) {
   height: 100%;
 }
+.file-table :deep(.p-datatable-table:has(.p-datatable-empty-message)) {
+  height: 100%;
+}
 .file-table :deep(.p-datatable-thead > tr > th) {
   padding: 10px 14px;
   border-bottom: 1px solid var(--pl-border);
@@ -533,7 +572,7 @@ onMounted(() => {
   border-bottom: 1px solid color-mix(in srgb, var(--pl-border) 55%, transparent);
   font-size: 0.86rem;
 }
-.file-table :deep(.p-datatable-tbody > tr:hover) {
+.file-table :deep(.p-datatable-tbody > tr:not(.p-datatable-empty-message):hover) {
   background: var(--pl-hover);
 }
 .file-table :deep(.p-datatable-tbody > tr.p-datatable-row-selected) {
@@ -565,11 +604,19 @@ onMounted(() => {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.file-table :deep(.p-datatable-tbody > .p-datatable-empty-message) {
+  height: 100%;
+  cursor: default;
+}
+.file-table :deep(.p-datatable-tbody > .p-datatable-empty-message > td) {
+  border-bottom: 0;
+  vertical-align: middle;
+}
 .file-empty {
   display: grid;
   justify-items: center;
   gap: 8px;
-  padding: 56px 16px;
+  padding: 16px;
   color: var(--pl-muted);
   font-size: 0.86rem;
 }

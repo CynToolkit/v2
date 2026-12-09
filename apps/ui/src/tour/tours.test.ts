@@ -105,8 +105,8 @@ describe("creation walkthroughs", () => {
       "connect-dialog",
     );
     // Saved: both dialogs gone and the account is listed.
-    expect(run(id, "connect-dialog", "/connections", ["connections-first"])).toBe(
-      "connections-first",
+    expect(run(id, "connect-dialog", "/connections", ["connections-added"])).toBe(
+      "connections-added",
     );
     // Cancelled: back on the service list.
     expect(run(id, "connect-dialog", "/connections", ["add-connection-dialog"])).toBe(

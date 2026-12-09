@@ -91,25 +91,33 @@ describe("Construct source inspection", () => {
     }
   });
 
-  it("lists local Chromium profiles without running full browser inspection", async () => {
+  it("reuses the profile scan across source edits and refreshes the list on demand", async () => {
     const profile = {
       browser: "Chromium",
       profileName: "PipelabConstruct",
       path: chromiumProfilePath,
     };
     listChromiumBrowserProfiles.mockResolvedValue([profile]);
+    isChromiumProfileDirectory.mockResolvedValue(true);
 
     const inspect = constructSource.inspect;
     if (!inspect) throw new Error("Expected Construct source inspection");
 
     const host = { platform: "linux", architecture: "x64" } as const;
-    const first = await inspect({ path: "/project.c3p", profilePath: "" }, { host });
-    const second = await inspect({ path: "/project.c3p", profilePath: profile.path }, { host });
+    const [first, second] = await Promise.all([
+      inspect({ path: "/project.c3p", profilePath: "" }, { host, refreshOptions: true }),
+      inspect({ path: "/project.c3p", profilePath: profile.path }, { host }),
+    ]);
 
-    expect(listChromiumBrowserProfiles).toHaveBeenCalledTimes(2);
+    expect(listChromiumBrowserProfiles).toHaveBeenCalledTimes(1);
     expect(discoverBrowserProfiles).not.toHaveBeenCalled();
     expect(first.fieldOptions).toEqual(second.fieldOptions);
     expect(second.issues).toEqual([]);
+
+    listChromiumBrowserProfiles.mockResolvedValue([]);
+    const refreshed = await inspect({ path: "/project.c3p" }, { host, refreshOptions: true });
+    expect(refreshed.fieldOptions?.profilePath).toEqual([]);
+    expect(listChromiumBrowserProfiles).toHaveBeenCalledTimes(2);
   });
 
   it("offers keywords, with the project's saved release first when it can be read", async () => {
@@ -149,18 +157,18 @@ describe("Construct source inspection", () => {
     }
   });
 
-  it("blocks a selected profile that disappeared since it was listed", async () => {
-    listChromiumBrowserProfiles.mockResolvedValue([]);
+  it("checks a selected profile directly even when it is on the cached list", async () => {
+    const path = join(tmpdir(), "chromium", "removed-profile");
+    listChromiumBrowserProfiles.mockResolvedValue([
+      { browser: "Chromium", profileName: "Removed", path },
+    ]);
     isChromiumProfileDirectory.mockResolvedValue(false);
 
     const inspect = constructSource.inspect;
     if (!inspect) throw new Error("Expected Construct source inspection");
-    const result = await inspect(
-      { profilePath: join(tmpdir(), "chromium", "removed-profile") },
-      {
-        host: { platform: "linux", architecture: "x64" },
-      },
-    );
+    const host = { platform: "linux", architecture: "x64" } as const;
+    await inspect({}, { host, refreshOptions: true });
+    const result = await inspect({ profilePath: path }, { host });
 
     expect(result.issues).toEqual([
       expect.objectContaining({
@@ -169,6 +177,7 @@ describe("Construct source inspection", () => {
         path: "profilePath",
       }),
     ]);
+    expect(result.fieldOptions?.profilePath).toEqual([]);
   });
 
   it("retains an existing custom profile outside the discovered browser roots", async () => {
@@ -182,6 +191,7 @@ describe("Construct source inspection", () => {
       { profilePath: customProfilePath },
       {
         host: { platform: "linux", architecture: "x64" },
+        refreshOptions: true,
       },
     );
 

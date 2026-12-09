@@ -1,6 +1,8 @@
 import type en_US from "../i18n/en_US.json";
 
 export const validationCodes = [
+  "bundle.paths.duplicate",
+  "bundle.paths.invalid",
   "connection.unresolved",
   "connection.unresolved.not-chosen",
   "connections.binding",
@@ -49,6 +51,9 @@ export const validationCodes = [
   "notifications.webhook.required",
   "poki.project.required",
   "release.build.before-build.array",
+  "release.hooks.array",
+  "release.hooks.command",
+  "release.hooks.before-deploy-mode",
   "release.build.before-build.hook",
   "release.build.before-build.input",
   "release.build.before-build.multi-input",

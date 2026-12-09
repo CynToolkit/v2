@@ -1,22 +1,17 @@
 <template>
   <div class="workflow-page">
     <Teleport v-if="actionsTarget" :to="actionsTarget">
-      <span v-if="flow" class="autosave-state" :class="`state-${saveState}`">
+      <LoadingIndicator
+        v-if="flow && saveState === 'saving'"
+        :aria-label="$t('workflow-settings.saving')"
+      />
+      <span v-else-if="flow" class="autosave-state" :class="`state-${saveState}`">
         <i
-          :class="
-            saveState === 'saving'
-              ? 'pi pi-spin pi-spinner'
-              : saveState === 'error'
-                ? 'pi pi-exclamation-circle'
-                : 'pi pi-check-circle'
-          "
+          :class="saveState === 'error' ? 'pi pi-exclamation-circle' : 'pi pi-check-circle'"
+          aria-hidden="true"
         />
         {{
-          saveState === "saving"
-            ? $t("workflow-settings.saving")
-            : saveState === "error"
-              ? $t("workflow-settings.save-failed")
-              : $t("workflow-settings.saved")
+          $t(saveState === "error" ? "workflow-settings.save-failed" : "workflow-settings.saved")
         }}
       </span>
       <Button
@@ -36,12 +31,10 @@
           <Button :label="$t('home.retry')" text size="small" @click="workflowDoc.load()" />
         </div>
       </Message>
-      <p v-else-if="!agent.isReady.value" class="inline-state" role="status">
-        {{ $t("workflow-settings.waiting-engine") }}
+      <p v-else-if="agent.status.value === 'offline'" class="inline-state" role="status">
+        {{ $t("release-flow.engine-disconnected") }}
       </p>
-      <p v-else-if="!flow" class="inline-state" role="status">
-        {{ $t("workflow-settings.loading") }}
-      </p>
+      <LoadingIndicator v-else-if="!flow" :aria-label="$t('workflow-settings.loading')" />
       <Message v-if="saveError" severity="error" role="alert">{{ saveError }}</Message>
 
       <div v-if="flow" class="settings-layout">
@@ -79,6 +72,15 @@
                 @update:model-value="flow.continueOnError = !$event"
               />
               <span>{{ $t("workflow-settings.stop-on-first-failure") }}</span>
+            </label>
+            <label class="check-row">
+              <Checkbox
+                binary
+                :model-value="flow.settings?.holdUploadsForHooks === true"
+                input-id="hold-uploads-for-hooks"
+                @update:model-value="setSetting('holdUploadsForHooks', $event)"
+              />
+              <span>{{ $t("workflow-settings.hold-uploads-for-hooks") }}</span>
             </label>
             <label class="check-row">
               <Checkbox
@@ -171,9 +173,10 @@
                 applyResult
               }}</Message>
               <Message v-if="applyError" severity="error" role="alert">{{ applyError }}</Message>
-              <p v-if="!historyLoaded" class="preview-summary">
-                {{ $t("workflow-settings.loading-runs") }}
-              </p>
+              <LoadingIndicator
+                v-if="!historyLoaded"
+                :aria-label="$t('workflow-settings.loading-runs')"
+              />
               <template v-else>
                 <p class="preview-summary">{{ previewSummary }}</p>
                 <ul v-if="preview.rows.length" class="preview-list">
@@ -225,6 +228,7 @@
 </template>
 
 <script setup lang="ts">
+import LoadingIndicator from "../components/LoadingIndicator.vue";
 import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
@@ -293,7 +297,11 @@ useRouteReadiness(computed(() => !agent.isReady.value || !!flow.value || !!loadE
 
 const settings = (): ReleaseWorkflowSettings => (flow.value!.settings ??= {});
 const setSetting = (
-  key: "checkDestinations" | "keepFailedArtifacts" | "prefillVersionFromSource",
+  key:
+    | "checkDestinations"
+    | "keepFailedArtifacts"
+    | "prefillVersionFromSource"
+    | "holdUploadsForHooks",
   value: boolean,
 ) => {
   settings()[key] = value;

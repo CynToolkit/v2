@@ -114,8 +114,11 @@
       <nav
         v-tour="'sidebar-nav'"
         id="sidebar-nav"
+        ref="sidebarNav"
         class="sidebar-nav"
         :aria-label="$t('home.main-navigation')"
+        @pointerover="preloadSidebarLink($event.target)"
+        @focusin="preloadSidebarLink($event.target)"
       >
         <router-link
           v-tour="'nav-dashboard'"
@@ -182,8 +185,11 @@
           v-tooltip.right="isSidebarCollapsed ? connectionText : undefined"
         >
           <span class="status-dot" :class="connectionState" />
-          <i class="mdi nav-icon" :class="connectionIcon" />
-          <span v-show="!isSidebarCollapsed" class="status-text">{{ connectionText }}</span>
+          <LoadingIndicator v-if="connectionState === 'connecting'" :aria-label="connectionText" />
+          <template v-else>
+            <i class="mdi nav-icon" :class="connectionIcon" />
+            <span v-show="!isSidebarCollapsed" class="status-text">{{ connectionText }}</span>
+          </template>
         </div>
 
         <!-- Host startup progress -->
@@ -192,8 +198,7 @@
           class="sidebar-status-item loading"
           v-tooltip.right="isSidebarCollapsed ? startupStatus : undefined"
         >
-          <i class="mdi mdi-loading mdi-spin nav-icon" />
-          <span v-show="!isSidebarCollapsed" class="status-text">{{ startupStatus }}</span>
+          <LoadingIndicator :aria-label="startupStatus" />
         </div>
 
         <!-- Update available -->
@@ -228,8 +233,14 @@
           class="sidebar-status-item muted"
           v-tooltip.right="isSidebarCollapsed ? updateStatusText : undefined"
         >
-          <i class="mdi mdi-update nav-icon" />
-          <span v-show="!isSidebarCollapsed" class="status-text">{{ updateStatusText }}</span>
+          <LoadingIndicator
+            v-if="updateStatus === 'checking-for-update'"
+            :aria-label="updateStatusText"
+          />
+          <template v-else>
+            <i class="mdi mdi-update nav-icon" />
+            <span v-show="!isSidebarCollapsed" class="status-text">{{ updateStatusText }}</span>
+          </template>
         </div>
       </div>
 
@@ -250,12 +261,11 @@
             role="status"
             :title="subscriptionError || undefined"
           >
-            <i class="mdi mdi-crown nav-icon" />
-            <span v-show="!isSidebarCollapsed">{{
-              subscriptionStatus === "error"
-                ? $t("layout.plan-unavailable")
-                : $t("layout.plan-checking")
-            }}</span>
+            <template v-if="subscriptionStatus === 'error'">
+              <i class="mdi mdi-crown nav-icon" />
+              <span v-show="!isSidebarCollapsed">{{ $t("layout.plan-unavailable") }}</span>
+            </template>
+            <LoadingIndicator v-else :aria-label="$t('layout.plan-checking')" />
           </div>
           <div v-if="subscriptionStatus === 'error' && !isSidebarCollapsed" class="plan-retry-wrap">
             <button
@@ -382,19 +392,16 @@
 
     <!-- Main content area -->
     <div class="layout-main">
-      <div
-        v-if="!isReady && (agentStatus !== 'connecting' || showConnectingNotice)"
-        class="agent-notice"
-        :class="`agent-notice-${agentStatus}`"
-        role="status"
-      >
-        <i class="mdi agent-notice-icon" :class="agentNoticeIcon" aria-hidden="true" />
+      <div v-if="agentStatus === 'offline'" class="agent-notice" role="status">
+        <i class="mdi mdi-lan-disconnect agent-notice-icon" aria-hidden="true" />
         <div class="agent-notice-copy">
-          <strong>{{ agentNoticeTitle }}</strong>
-          <span>{{ agentNoticeMessage }}</span>
+          <strong>{{ $t("layout.agent-offline-title") }}</strong>
+          <span>{{
+            $t(isBrowser ? "layout.agent-offline-browser" : "layout.agent-offline-desktop")
+          }}</span>
         </div>
         <Button
-          v-if="!isBrowser && agentStatus === 'offline'"
+          v-if="!isBrowser"
           :label="$t('layout.reconnect')"
           icon="mdi mdi-refresh"
           text
@@ -530,13 +537,16 @@
 </template>
 
 <script setup lang="ts">
+import LoadingIndicator from "./LoadingIndicator.vue";
 import {
   ref,
   computed,
   inject,
   watch,
+  onMounted,
   onUnmounted,
   defineAsyncComponent,
+  useTemplateRef,
   type HTMLAttributes,
   type StyleValue,
 } from "vue";
@@ -576,7 +586,7 @@ import { storeToRefs } from "pinia";
 import { useToast } from "primevue/usetoast";
 import { useConfirm } from "primevue/useconfirm";
 import { nanoid } from "nanoid";
-import { useRouter, useRoute } from "vue-router";
+import { loadRouteLocation, useRouter, useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import type { UpdateStatus } from "@pipelab/shared";
 import posthog from "posthog-js";
@@ -592,22 +602,6 @@ const { logger } = useLogger();
 const shell = useShell();
 const { isReady, status: agentStatus, reconnect } = useAgentAvailability();
 const isBrowser = uiEnvironment === "browser";
-const showConnectingNotice = ref(false);
-let connectingNoticeTimer: ReturnType<typeof setTimeout> | undefined;
-watch(
-  agentStatus,
-  (status) => {
-    if (connectingNoticeTimer) clearTimeout(connectingNoticeTimer);
-    showConnectingNotice.value = false;
-    if (status === "connecting") {
-      connectingNoticeTimer = setTimeout(() => {
-        showConnectingNotice.value = true;
-        connectingNoticeTimer = undefined;
-      }, 400);
-    }
-  },
-  { immediate: true },
-);
 const appStore = useAppStore();
 const fileStore = useFiles();
 const authStore = useAuth();
@@ -615,6 +609,38 @@ const toast = useToast();
 const confirm = useConfirm();
 const router = useRouter();
 const route = useRoute();
+const sidebarNav = useTemplateRef<HTMLElement>("sidebarNav");
+const preloadedSidebarPaths = new Set<string>();
+let cancelSidebarPreload: (() => void) | undefined;
+
+const preloadSidebarLink = (target: EventTarget | null) => {
+  const link = target instanceof Element ? target.closest("a") : null;
+  if (!link || link.pathname === route.path || preloadedSidebarPaths.has(link.pathname)) return;
+  const path = link.pathname;
+  preloadedSidebarPaths.add(path);
+  // Resolve the lazy view without navigating or mounting it. Its data still loads on entry.
+  void loadRouteLocation(router.resolve(path)).catch(() => preloadedSidebarPaths.delete(path));
+};
+
+onMounted(() => {
+  void router
+    .isReady()
+    .then(() => {
+      if (!sidebarNav.value) return;
+      const preloadSidebar = () =>
+        sidebarNav.value?.querySelectorAll("a[href]").forEach((link) => preloadSidebarLink(link));
+      if ("requestIdleCallback" in window) {
+        const handle = window.requestIdleCallback(preloadSidebar, { timeout: 3000 });
+        cancelSidebarPreload = () => window.cancelIdleCallback(handle);
+      } else {
+        const handle = setTimeout(preloadSidebar, 1500);
+        cancelSidebarPreload = () => clearTimeout(handle);
+      }
+    })
+    .catch(() => undefined);
+});
+onUnmounted(() => cancelSidebarPreload?.());
+
 const { t } = useI18n();
 const { files } = storeToRefs(fileStore);
 const projects = computed(() => files.value.projects);
@@ -632,21 +658,6 @@ const isSavingProject = ref(false);
 const newProjectName = ref("");
 const renameProjectName = ref("");
 const canCreateProject = computed(() => newProjectName.value.trim().length > 0);
-const agentNoticeTitle = computed(() => {
-  if (agentStatus.value === "offline") return t("layout.agent-offline-title");
-  if (agentStatus.value === "starting") return t("layout.agent-starting-title");
-  return t("layout.agent-connecting-title");
-});
-const agentNoticeMessage = computed(() => {
-  if (agentStatus.value === "offline")
-    return isBrowser ? t("layout.agent-offline-browser") : t("layout.agent-offline-desktop");
-  if (agentStatus.value === "starting") return t("layout.agent-starting-message");
-  return t("layout.agent-connecting-message");
-});
-const agentNoticeIcon = computed(() =>
-  agentStatus.value === "offline" ? "mdi-lan-disconnect" : "mdi-loading mdi-spin",
-);
-
 const isElectron = !!window.electron;
 
 const openUpgradeDialog =
@@ -693,10 +704,7 @@ const stopStartupProgress = on("startup:progress", (event) => {
     startupStatus.value = "";
   }
 });
-onUnmounted(() => {
-  stopStartupProgress();
-  if (connectingNoticeTimer) clearTimeout(connectingNoticeTimer);
-});
+onUnmounted(stopStartupProgress);
 
 watch(
   isReady,
@@ -1836,19 +1844,9 @@ handle("update:set-status", async (_event, { value }) => {
   font-size: 0.875rem;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .agent-notice-icon.mdi-spin {
-    animation: none;
-  }
-}
-
 .agent-notice-icon {
   flex: 0 0 auto;
-  color: var(--p-primary-color);
   font-size: 1.1rem;
-}
-
-.agent-notice-offline .agent-notice-icon {
   color: var(--p-orange-500);
 }
 

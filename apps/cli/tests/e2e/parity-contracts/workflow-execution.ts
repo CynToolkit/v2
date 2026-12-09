@@ -28,3 +28,18 @@ export const engineExecutionOptionPolicy = {
   logger: "host-specific logging over shared workflow diagnostics",
   skipPreflight: "shared preflight behavior; CLI exposes --skip-preflight",
 } satisfies Record<keyof ExecuteWorkflowOptions, string>;
+
+/** These Release inputs are saved in the workflow and evaluated by the same compiler in both hosts. */
+export const releaseHookInputPolicy = {
+  beforeBuild: "build profile input preparation",
+  afterBuild: "build target output preparation",
+  beforeDeploy: "deployment slot copy preparation with destination defaults",
+  beforeDeployMode: "inherit defaults, run slot commands, or skip preparation hooks",
+  afterDeploy: "destination follow-up after all slots publish",
+  holdUploadsForHooks: "workflow-wide publish ordering",
+} satisfies Record<
+  | import("@pipelab/shared").ReleaseHookStage
+  | keyof Pick<import("@pipelab/shared").ReleaseDestinationSlot, "beforeDeployMode">
+  | keyof Pick<import("@pipelab/shared").ReleaseWorkflowSettings, "holdUploadsForHooks">,
+  string
+>;

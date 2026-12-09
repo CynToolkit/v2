@@ -13,9 +13,7 @@
         {{ $t("cloud.sign-in-body") }}
       </p>
     </div>
-    <p v-else-if="loading && !overview" class="notice" role="status" aria-busy="true">
-      {{ $t("cloud.loading") }}
-    </p>
+    <LoadingIndicator v-else-if="loading && !overview" :aria-label="$t('cloud.loading')" />
     <p v-else-if="error" class="notice error" role="alert">{{ error }}</p>
 
     <template v-if="auth.user && overview">
@@ -134,6 +132,7 @@
 </template>
 
 <script setup lang="ts">
+import LoadingIndicator from "../components/LoadingIndicator.vue";
 import { useRouteReadiness } from "@renderer/composables/useRouteReadiness";
 import PageShell from "@renderer/components/PageShell.vue";
 import { computed, onMounted, ref, watch } from "vue";

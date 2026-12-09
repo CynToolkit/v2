@@ -9,6 +9,8 @@ export interface ElectronWorkflowTaskServices {
   context: ForgeExecutionContext["context"];
   executables: ProviderExecutables;
   workflowCachePath: string;
+  /** Downloads a prebuilt release asset; defaults to a plain download. Tests replace it. */
+  downloadPrebuilt?: (url: string, destination: string, signal?: AbortSignal) => Promise<void>;
 }
 
 const d = defaultElectronConfig;
@@ -16,7 +18,7 @@ const d = defaultElectronConfig;
 const withDefault = <const S extends v.GenericSchema>(schema: S, fallback: v.InferOutput<S>) =>
   v.fallback(schema, fallback);
 
-const electronInputsSchema = v.object({
+export const electronInputsSchema = v.object({
   alwaysOnTop: withDefault(v.boolean(), d.alwaysOnTop),
   appBundleId: withDefault(v.string(), d.appBundleId),
   appCategoryType: withDefault(v.string(), d.appCategoryType),

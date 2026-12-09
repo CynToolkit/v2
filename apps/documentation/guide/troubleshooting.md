@@ -46,6 +46,9 @@ attempt does not prevent later requests after connectivity returns.
 
 ## Release workflow planning
 
+Use the **Plan** tab to inspect the workflow graph and **Configuration** to
+review validation issues.
+
 The configuration page reports workflow loading, source inspection, and
 release planning separately. A known blocker appears as **Needs attention**
 while other checks continue; **Ready to ship** appears only after all checks

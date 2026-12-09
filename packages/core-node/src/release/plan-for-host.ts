@@ -1,7 +1,10 @@
 import {
   planRelease,
+  shouldInspectReleaseProviderConfig,
   withoutHostUnavailableBuilds,
+  type ProducerInspection,
   type ReleaseConfig,
+  type ReleasePlan,
   type ReleasePlanningContext,
   type ReleaseRegistry,
   type ValidationIssue,
@@ -41,4 +44,54 @@ export const planReleaseForHost = (
   if (!resolved.destinations.some((destination) => destination.enabled))
     plan.issues.push(noDestinationIssue);
   return { config: resolved, plan };
+};
+
+export const planReleaseForEditor = async (
+  config: ReleaseConfig,
+  registry: ReleaseRegistry,
+  context: ReleasePlanningContext,
+): Promise<ReleasePlan> => {
+  const { plan } = planReleaseForHost(config, registry, {
+    ...context,
+    includeBuildInputChoices: true,
+  });
+  if (!plan.buildInputChoices) return plan;
+
+  const inspections = config.builds.map(
+    async (build): Promise<[string, ProducerInspection] | undefined> => {
+      const producer = registry.producers.find((candidate) => candidate.id === build.engine);
+      if (!producer?.inspect) return undefined;
+      const sourceConfig = config.source.config;
+      const profile = {
+        id: build.id,
+        provider: build.engine,
+        enabled: true,
+        config: build.config,
+        targets: build.targets.map((target) => ({ ...target, enabled: true })),
+      };
+      if (!shouldInspectReleaseProviderConfig({ sourceConfig, config: profile })) return undefined;
+
+      try {
+        const { issues, fieldOptions } = await producer.inspect(profile, {
+          host: context.host,
+          sourceConfig,
+        });
+        return [build.id, { issues, fieldOptions }];
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : String(cause);
+        return [
+          build.id,
+          {
+            issues: [
+              { code: "release.producer.inspect", message, params: { message }, severity: "error" },
+            ],
+          },
+        ];
+      }
+    },
+  );
+  plan.buildInspections = Object.fromEntries(
+    (await Promise.all(inspections)).filter((entry) => entry !== undefined),
+  );
+  return plan;
 };

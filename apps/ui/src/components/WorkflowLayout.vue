@@ -17,55 +17,72 @@
       </div>
     </header>
 
-    <div class="workflow-nav-bar">
-      <nav ref="nav" class="workflow-nav" :aria-label="$t('workflow-layout.navigation')">
-        <RouterLink
-          v-for="tab in tabs"
-          :key="tab.id"
-          :ref="(el) => setTabRef(tab.id, el)"
-          v-tour="`tab-${tab.id}`"
-          :to="tab.to"
-          :aria-current="active === tab.id ? 'page' : undefined"
-        >
-          <i :class="tab.icon" aria-hidden="true" />{{ tab.label }}
-        </RouterLink>
-        <span class="nav-indicator" :style="indicatorStyle" aria-hidden="true" />
-      </nav>
-      <RouterLink
-        :to="`${basePath}/settings`"
-        class="settings-link"
-        :aria-current="active === 'settings' ? 'page' : undefined"
-        :aria-label="$t('workflow-layout.settings')"
-        v-tooltip.bottom="$t('workflow-layout.settings')"
-      >
-        <i class="mdi mdi-cog-outline" aria-hidden="true" />
-      </RouterLink>
+    <div ref="nav" class="workflow-nav-bar">
+      <Tabs :value="active" scrollable>
+        <TabList :pt="{ content: { 'aria-label': $t('workflow-layout.navigation') } }">
+          <Tab
+            v-for="tab in tabs"
+            :key="tab.id"
+            v-slot="{ class: tabClass, a11yAttrs }"
+            :value="tab.id"
+            as-child
+          >
+            <RouterLink v-slot="{ href, navigate }" :to="tab.to" custom>
+              <a
+                v-tour="`tab-${tab.id}`"
+                v-bind="{ ...a11yAttrs, onKeydown: undefined }"
+                :id="`${tabPanelId}-${tab.id}`"
+                :class="[
+                  tabClass,
+                  'workflow-tab',
+                  { 'workflow-settings-tab': tab.id === 'settings' },
+                ]"
+                :href="href"
+                :aria-controls="tabPanelId"
+                :aria-current="active === tab.id ? 'page' : undefined"
+                :aria-label="tab.id === 'settings' ? tab.label : undefined"
+                v-tooltip.bottom="tab.id === 'settings' ? tab.label : undefined"
+                @click="navigate"
+                @keydown="onTabKeydown($event, a11yAttrs.onKeydown)"
+              >
+                <i :class="tab.icon" aria-hidden="true" />
+                <span v-if="tab.id !== 'settings'">{{ tab.label }}</span>
+              </a>
+            </RouterLink>
+          </Tab>
+        </TabList>
+      </Tabs>
     </div>
 
-    <RouterView v-slot="{ Component, route: current }">
-      <!-- Tabs stay mounted, so switching is instant and keeps scroll and open rows. They are
-           cached per workflow, and each page refreshes itself when shown again. A run's page is
-           not cached: it follows a live run. -->
-      <KeepAlive :max="12" exclude="run-detail">
-        <component
-          :is="Component"
-          :key="`${projectId}/${flowId}/${String(current.name)}`"
-          class="tab-content"
-        />
-      </KeepAlive>
-    </RouterView>
+    <div :id="tabPanelId" role="tabpanel" :aria-labelledby="`${tabPanelId}-${active}`" tabindex="0">
+      <RouterView v-slot="{ Component, route: current }">
+        <!-- Tabs stay mounted, so switching is instant and keeps scroll and open rows. They are
+             cached per workflow, and each page refreshes itself when shown again. A run's page is
+             not cached: it follows a live run. -->
+        <KeepAlive :max="12" exclude="run-detail">
+          <component
+            :is="Component"
+            :key="`${projectId}/${flowId}/${String(current.name)}`"
+            class="tab-content"
+          />
+        </KeepAlive>
+      </RouterView>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { vTour } from "@renderer/tour";
-import { computed, nextTick, onMounted, onUnmounted, ref, watch, provide } from "vue";
-import { isRecord } from "@pipelab/shared";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch, provide, useId } from "vue";
+import Tabs from "primevue/tabs";
+import TabList from "primevue/tablist";
+import Tab from "primevue/tab";
 import { onBeforeRouteLeave, RouterLink, RouterView, useRoute } from "vue-router";
 import { useAgentAvailability } from "@renderer/composables/useAgentAvailability";
 import { workflowActionsKey } from "../composables/workflow-header-state";
 import { provideWorkflowDocument } from "../composables/useWorkflowDocument";
 import { useI18n } from "vue-i18n";
+import { preloadPlanLayout } from "../pages/workflow-plan-graph";
 
 type TabId = "configuration" | "builds" | "plan" | "runs" | "settings";
 
@@ -90,6 +107,19 @@ const ROUTE_TAB: Record<string, TabId> = {
   WorkflowSettings: "settings",
 };
 const active = computed(() => ROUTE_TAB[String(route.name)] ?? "configuration");
+const tabPanelId = useId();
+const nav = ref<HTMLElement>();
+
+const onTabKeydown = (event: KeyboardEvent, focusTab: (event: KeyboardEvent) => void) => {
+  // The actual URL controls selection. Leave Enter to the link and give Space the same action.
+  if (event.key === "Enter") return;
+  if (event.key === " ") {
+    event.preventDefault();
+    if (event.currentTarget instanceof HTMLAnchorElement) event.currentTarget.click();
+    return;
+  }
+  focusTab(event);
+};
 
 const key = computed(() => `${projectId.value}/${flowId.value}`);
 
@@ -124,6 +154,12 @@ const tabs = computed(() => [
     label: t("workflow-layout.runs"),
     icon: "mdi mdi-history",
     to: `${basePath.value}/runs`,
+  },
+  {
+    id: "settings" as const,
+    label: t("workflow-layout.settings"),
+    icon: "mdi mdi-cog-outline",
+    to: `${basePath.value}/settings`,
   },
 ]);
 
@@ -168,50 +204,21 @@ watch(
   { flush: "pre" },
 );
 
-// Sliding underline under the active tab.
-const nav = ref<HTMLElement>();
-const tabRefs = new Map<TabId, HTMLElement>();
-const setTabRef = (id: TabId, el: unknown) => {
-  const element = isRecord(el) && el.$el instanceof HTMLElement ? el.$el : undefined;
-  if (element) tabRefs.set(id, element);
-  else tabRefs.delete(id);
-};
-const indicator = ref({ left: 0, width: 0, visible: false });
-const indicatorStyle = computed(() => ({
-  transform: `translateX(${indicator.value.left}px)`,
-  width: `${indicator.value.width}px`,
-  opacity: indicator.value.visible ? 1 : 0,
-}));
-const placeIndicator = async () => {
-  await nextTick();
-  const element = tabRefs.get(active.value);
-  if (!element) {
-    indicator.value = { ...indicator.value, visible: false };
-    return;
-  }
-  indicator.value = {
-    left: element.offsetLeft + 12,
-    width: element.offsetWidth - 24,
-    visible: true,
-  };
-};
-watch([active, () => tabs.value.map((tab) => tab.label).join()], placeIndicator);
 // Warm the other tabs once the page is idle, so a first visit does not wait on a download
 // (or, under the dev server, on a compile).
 const warmTabs = () =>
   void Promise.allSettled([
+    import("../pages/release-flow.vue"),
     import("../pages/workflow-builds.vue"),
     import("../pages/workflow-plan.vue"),
     import("../pages/workflow-runs.vue"),
     import("../pages/workflow-settings.vue"),
+    preloadPlanLayout(),
   ]);
 onMounted(() => {
-  void placeIndicator();
   if ("requestIdleCallback" in window) window.requestIdleCallback(warmTabs, { timeout: 3000 });
   else setTimeout(warmTabs, 1500);
-  window.addEventListener("resize", placeIndicator);
 });
-onUnmounted(() => window.removeEventListener("resize", placeIndicator));
 </script>
 
 <style scoped>
@@ -226,10 +233,6 @@ onUnmounted(() => window.removeEventListener("resize", placeIndicator));
   display: grid;
   gap: 14px;
   margin-bottom: 28px;
-}
-.workflow-nav a:focus-visible {
-  outline: 2px solid var(--pl-focus);
-  outline-offset: -2px;
 }
 .workflow-titlebar {
   display: flex;
@@ -291,86 +294,45 @@ onUnmounted(() => window.removeEventListener("resize", placeIndicator));
   position: sticky;
   top: 0;
   z-index: 6;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   margin: 14px 0 28px;
-  background: var(--pl-sunken);
-  border-bottom: 1px solid var(--pl-border);
-}
-.workflow-nav {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 2px;
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
+
+  --p-tabs-tablist-background: var(--pl-page);
+  --p-tabs-tablist-border-color: var(--pl-border);
+  --p-tabs-tablist-border-width: 0 0 1px;
+  --p-tabs-nav-button-background: var(--pl-page);
+  --p-tabs-tab-padding: 10px 14px;
+  --p-tabs-tab-gap: 8px;
+  --p-tabs-tab-font-size: 0.86rem;
+  --p-tabs-tab-border-width: 0;
+  --p-tabs-tab-margin: 0;
+  --p-tabs-tab-background: transparent;
+  --p-tabs-tab-color: var(--pl-muted);
+  --p-tabs-tab-hover-background: var(--pl-hover);
+  --p-tabs-tab-hover-color: var(--p-text-color);
+  --p-tabs-tab-active-background: transparent;
+  --p-tabs-tab-active-color: var(--p-text-color);
+  --p-tabs-tab-focus-ring-color: var(--pl-focus);
+  --p-tabs-tab-focus-ring-offset: -2px;
+  --p-tabs-active-bar-background: var(--pl-accent);
+  --p-tabs-active-bar-bottom: 0;
+  --p-tabs-active-bar-height: 2px;
 }
-.workflow-nav a {
+
+.workflow-tab {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 11px 14px;
-  color: var(--pl-muted);
-  border-radius: 8px 8px 0 0;
+  border-radius: var(--pl-radius-sm) var(--pl-radius-sm) 0 0;
   text-decoration: none;
-  font-size: 0.86rem;
-  font-weight: 500;
   white-space: nowrap;
-  transition:
-    color 0.15s var(--pl-ease),
-    background 0.15s var(--pl-ease);
 }
-.workflow-nav a i {
+
+.workflow-tab i {
   font-size: 1.05rem;
-  opacity: 0.75;
 }
-.workflow-nav a:hover {
-  color: var(--p-text-color);
-  background: var(--pl-hover);
-}
-.workflow-nav a[aria-current="page"] {
-  color: var(--p-text-color);
-  font-weight: 600;
-}
-.workflow-nav a[aria-current="page"] i {
-  opacity: 1;
-}
-.nav-indicator {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  height: 2px;
-  border-radius: 2px 2px 0 0;
-  background: var(--pl-accent);
-  transition:
-    transform 0.28s var(--pl-ease),
-    width 0.28s var(--pl-ease),
-    opacity 0.15s;
-}
-.settings-link {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  flex: 0 0 auto;
-  place-items: center;
-  color: var(--pl-muted);
-  border-radius: 10px;
-  font-size: 1.15rem;
-  text-decoration: none;
-  transition:
-    color 0.15s var(--pl-ease),
-    background 0.15s var(--pl-ease);
-}
-.settings-link:hover,
-.settings-link[aria-current="page"] {
-  color: var(--p-text-color);
-  background: var(--pl-hover);
-}
-.settings-link:focus-visible {
-  outline: 2px solid var(--pl-focus);
-  outline-offset: -2px;
+
+.workflow-settings-tab {
+  margin-inline-start: auto;
 }
 .title-skeleton {
   width: 160px;
@@ -390,8 +352,8 @@ onUnmounted(() => window.removeEventListener("resize", placeIndicator));
   scrollbar-gutter: stable;
 }
 @media (prefers-reduced-motion: reduce) {
-  .nav-indicator {
-    transition: none;
+  .workflow-nav-bar {
+    --p-tabs-transition-duration: 0s;
   }
   .title-skeleton {
     animation: none;
@@ -407,9 +369,8 @@ onUnmounted(() => window.removeEventListener("resize", placeIndicator));
   .workflow-actions {
     justify-content: flex-start;
   }
-  .workflow-nav a {
-    flex: 0 0 auto;
-    padding-inline: 10px;
+  .workflow-nav-bar {
+    --p-tabs-tab-padding: 10px;
   }
 }
 </style>

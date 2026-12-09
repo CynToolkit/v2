@@ -97,6 +97,7 @@ export interface WorkflowLoadInput {
 export interface ReleaseSourceInspectInput {
   provider: string;
   config: Record<string, unknown>;
+  refreshOptions?: boolean;
 }
 
 export interface ReleaseProducerInspectInput {
@@ -107,6 +108,10 @@ export interface ReleaseProducerInspectInput {
 
 export interface ReleaseValidateInput {
   config: ReleaseConfig;
+}
+
+export interface ReleasePlanInput extends ReleaseValidateInput {
+  includeBuildSettings?: boolean;
 }
 
 export interface ReleaseValidateEvent {

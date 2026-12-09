@@ -50,6 +50,7 @@ export const godotExporterDescriptor: ReleaseProducerDescriptor = {
   id: "@pipelab/plugin-godot/producer",
   label: "Godot exporter",
   planning: { mode: "build" },
+  outputStage: "export",
   accepts: { kind: "project", technology: "godot", container: "directory" },
   inspectable: true,
   targets: Object.entries(targetDescriptors).map(([id, output]) => ({

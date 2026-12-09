@@ -112,7 +112,7 @@ export type IpcDefinition = {
   "release:source:inspect": [ReleaseSourceInspectInput, EndEvent<ReleaseSourceInspection>];
   "release:producer:inspect": [ReleaseProducerInspectInput, EndEvent<ProducerInspection>];
   "release:validate": [ReleaseValidateInput, EndEvent<ReleaseValidateEvent>];
-  "release:plan": [ReleaseValidateInput, EndEvent<ReleasePlan>];
+  "release:plan": [ReleasePlanInput, EndEvent<ReleasePlan>];
   "release:resolve-defaults": [ReleaseValidateInput, EndEvent<ReleaseConfig>];
   /** Read-only credential check for a connection; never throws, unsupported types are unverifiable. */
   "connection:test": [ConnectionTestInput, EndEvent<PreflightResult>];
@@ -189,6 +189,7 @@ import type {
   ReleaseSourceInspectInput,
   ReleaseProducerInspectInput,
   ReleaseValidateInput,
+  ReleasePlanInput,
   ReleaseValidateEvent,
   ConnectionTestInput,
   WorkflowSaveInput,

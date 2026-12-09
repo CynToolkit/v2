@@ -12,9 +12,7 @@
         <Button :label="$t('home.retry')" text size="small" @click="probe" />
       </div>
     </Message>
-    <p v-else-if="checking" class="state" role="status" aria-busy="true">
-      <i class="pi pi-spin pi-spinner" aria-hidden="true" /> {{ $t("new-build.checking") }}
-    </p>
+    <LoadingIndicator v-else-if="checking" :aria-label="$t('new-build.checking')" />
     <template v-else-if="candidates.length">
       <div class="filters">
         <div class="search-field">
@@ -120,6 +118,7 @@
 </template>
 
 <script setup lang="ts">
+import LoadingIndicator from "./LoadingIndicator.vue";
 import { computed, nextTick, reactive, ref, toRaw, watch } from "vue";
 import { useAPI } from "../composables/api";
 import {

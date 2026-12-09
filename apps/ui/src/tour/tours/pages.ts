@@ -55,12 +55,12 @@ const connections = pageTour(
       anchors: ["connect-dialog"],
       ring: false,
       isDone: ({ has }) =>
-        !has("connect-dialog") && !has("add-connection-dialog") && has("connections-first"),
-      // Cancelling goes back to the list; closing it with nothing saved leaves nothing to show.
+        !has("connect-dialog") && !has("add-connection-dialog") && has("connections-added"),
+      // Cancelling goes back to the picker or the add button, even if other accounts exist.
       isUndone: ({ has }) =>
-        !has("connect-dialog") && (has("add-connection-dialog") || !has("connections-first")),
+        !has("connect-dialog") && (has("add-connection-dialog") || !has("connections-added")),
     },
-    { id: "connections-first", anchors: ["connections-first"], manual: true },
+    { id: "connections-added", anchors: ["connections-added"], manual: true },
   ],
 );
 

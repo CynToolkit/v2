@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -16,6 +16,8 @@ import {
 import { CORE_WORKFLOW_TASKS, createLocalHost, runWorkflow } from "@pipelab/workflow-runtime";
 import { createCoreFilesystemWorkflowTasks } from "../workflow-tasks/filesystem";
 import { extractZip } from "../utils/fs-extras";
+import { buildCoreReleaseRegistry } from "./registry";
+import { planReleaseForHost } from "./plan-for-host";
 import { buildHostNeutralRegistry } from "./test-registry";
 
 const host = { platform: "linux", architecture: "x64" };
@@ -172,6 +174,12 @@ describe("core Bundle producer registration", () => {
         label: "ZIP archive",
         buildType: "bundle",
         output: { kind: "files", container: "archive", format: "zip" },
+      }),
+      expect.objectContaining({
+        id: "folder",
+        label: "Folder",
+        buildType: "bundle",
+        transform: { changes: { container: "directory" }, remove: ["format"] },
       }),
     ]);
   });
@@ -372,6 +380,205 @@ describe("core Bundle planning", () => {
   });
 });
 
+describe("core Bundle folder output", () => {
+  it("lets Steam read the bundle folder without building a ZIP", () => {
+    const [, steam] = bundleDestinations.find(
+      ([provider]) => provider === "@pipelab/plugin-steam/destination",
+    ) ?? [undefined, undefined];
+    if (!steam) throw new Error("Missing Steam destination fixture");
+    const destination: ReleaseDestinationConfig = {
+      ...steam,
+      slots: steam.slots.map((slot) => ({
+        ...slot,
+        input: { buildId: "bundle", targetId: "folder" },
+      })),
+    };
+    const macBuild: ReleaseBuildProfileConfig = {
+      ...desktopBuild("mac", "@pipelab/plugin-electron/producer", "macos-arm64"),
+      targets: [
+        { id: "macos-arm64", config: {} },
+        { id: "macos-x64", config: {} },
+      ],
+    };
+    const bundle: ReleaseBuildProfileConfig = {
+      ...bundleBuild("bundle", [
+        { buildId: "mac", targetId: "macos-arm64" },
+        { buildId: "mac", targetId: "macos-x64" },
+      ]),
+      config: { paths: { "mac:macos-arm64": "", "mac:macos-x64": "intel" } },
+      targets: [{ id: "folder", config: {} }],
+    };
+    const config = releaseWith([macBuild, bundle], [destination]);
+    const plan = planRelease(config, registry, context);
+    expect(errorsOf(plan)).toEqual([]);
+    const workflow = compileReleasePlan(config, plan, registry, context);
+    const ids = workflow.steps.map((step) => step.id);
+    expect(ids).toContain("bundle-folder-output");
+    expect(ids).not.toContain("bundle-output");
+    expect(workflow.steps.find((step) => step.id === "bundle-folder-output")).toMatchObject({
+      uses: CORE_WORKFLOW_TASKS.passthrough,
+      with: { path: "${{ variables.workspace }}/bundle-staging" },
+    });
+  });
+});
+
+describe("core Bundle folder output across platforms", () => {
+  it("is refused by Steam when the inputs target different platforms", () => {
+    const [, steam] = bundleDestinations.find(
+      ([provider]) => provider === "@pipelab/plugin-steam/destination",
+    ) ?? [undefined, undefined];
+    if (!steam) throw new Error("Missing Steam destination fixture");
+    const config = releaseWith(
+      [
+        electronBuild,
+        tauriLinuxBuild,
+        tauriMacosBuild,
+        { ...bundleBuild("bundle", threeInputs), targets: [{ id: "folder", config: {} }] },
+      ],
+      [
+        {
+          ...steam,
+          slots: steam.slots.map((slot) => ({
+            ...slot,
+            input: { buildId: "bundle", targetId: "folder" },
+          })),
+        },
+      ],
+    );
+    expect(planRelease(config, registry, context).issues.map((issue) => issue.code)).toContain(
+      "release.destination.input.incompatible",
+    );
+  });
+});
+
+describe("a macOS bundle for Steam on each host", () => {
+  const electron = "@pipelab/plugin-electron/producer";
+  const steam = "@pipelab/plugin-steam/destination";
+  const slot = (id: string, buildId: string, targetId: string, depotId: string) => ({
+    id,
+    enabled: true,
+    input: { buildId, targetId },
+    config: { depotId },
+  });
+  const config = releaseWith(
+    [
+      {
+        id: "electron",
+        type: "desktop",
+        engine: electron,
+        input: sourceRef,
+        config: {},
+        targets: ["windows-x64", "linux-x64", "macos-x64", "macos-arm64"].map((id) => ({
+          id,
+          config: {},
+        })),
+      },
+      {
+        ...bundleBuild("mac", [
+          { buildId: "electron", targetId: "macos-arm64" },
+          { buildId: "electron", targetId: "macos-x64" },
+        ]),
+        config: { paths: { "electron:macos-arm64": "/", "electron:macos-x64": "intel" } },
+        targets: [{ id: "folder", config: {} }],
+      },
+    ],
+    [
+      {
+        id: "steam",
+        provider: steam,
+        enabled: true,
+        config: { accountConnectionId: "steam-account", appId: "480100", description: "" },
+        slots: [
+          slot("win", "electron", "windows-x64", "1"),
+          slot("linux", "electron", "linux-x64", "2"),
+          slot("mac", "mac", "folder", "3"),
+        ],
+      },
+    ],
+  );
+  const plan = (host: { platform: string; architecture: string }) =>
+    planReleaseForHost(config, buildCoreReleaseRegistry(), { host });
+
+  it.each([
+    ["linux", "x64"],
+    ["win32", "x64"],
+    ["darwin", "arm64"],
+  ])("builds both macOS outputs into one depot on a %s host", (platform, architecture) => {
+    const { config: planned, plan: result } = plan({ platform, architecture });
+    expect(errorsOf(result)).toEqual([]);
+    expect(planned.builds.map((build) => build.id)).toEqual(["electron", "mac"]);
+    expect(result.graph.nodes.map((node) => node.id)).toEqual([
+      "source",
+      "electron",
+      "mac",
+      "steam:win",
+      "steam:linux",
+      "steam:mac",
+    ]);
+  });
+});
+
+describe("a macOS bundle built from Electron prebuilts", () => {
+  const prebuilt = "@pipelab/plugin-electron/prebuilt";
+  const config = releaseWith(
+    [
+      {
+        id: "electron",
+        type: "desktop",
+        engine: prebuilt,
+        input: sourceRef,
+        config: { prebuiltRepository: "owner/prebuilts", prebuiltVersion: "v1.2.0" },
+        targets: ["windows-x64", "macos-x64", "macos-arm64"].map((id) => ({ id, config: {} })),
+      },
+      {
+        ...bundleBuild("mac", [
+          { buildId: "electron", targetId: "macos-arm64" },
+          { buildId: "electron", targetId: "macos-x64" },
+        ]),
+        config: { paths: { "electron:macos-arm64": "/", "electron:macos-x64": "intel" } },
+        targets: [{ id: "folder", config: {} }],
+      },
+    ],
+    [
+      {
+        id: "steam",
+        provider: "@pipelab/plugin-steam/destination",
+        enabled: true,
+        config: { accountConnectionId: "steam-account", appId: "480100", description: "" },
+        slots: [
+          {
+            id: "win",
+            enabled: true,
+            input: { buildId: "electron", targetId: "windows-x64" },
+            config: { depotId: "1" },
+          },
+          {
+            id: "mac",
+            enabled: true,
+            input: { buildId: "mac", targetId: "folder" },
+            config: { depotId: "3" },
+          },
+        ],
+      },
+    ],
+  );
+
+  it("plans every target on a Linux host", () => {
+    const { config: planned, plan } = planReleaseForHost(config, buildCoreReleaseRegistry(), {
+      host: { platform: "linux", architecture: "x64" },
+    });
+    expect(errorsOf(plan)).toEqual([]);
+    expect(planned.builds.map((build) => build.id)).toEqual(["electron", "mac"]);
+    expect(plan.graph.nodes.map((node) => node.id)).toEqual([
+      "source",
+      "electron",
+      "mac",
+      "steam:win",
+      "steam:mac",
+    ]);
+  });
+});
+
 describe("core Bundle execution", () => {
   const roots: string[] = [];
 
@@ -521,5 +728,99 @@ describe("core Bundle execution", () => {
     expect((await readdir(extracted)).toSorted()).toEqual(["inner-zip", "third"]);
     expect((await readdir(join(extracted, "inner-zip"))).toSorted()).toEqual(["first", "second"]);
     expect(await readdir(join(extracted, "inner-zip", "first"))).toContain("a.txt");
+  });
+  it("places a ZIP-less folder output with each input in its configured folder", async () => {
+    const root = await tempRoot();
+    const workspace = join(root, "workspace");
+    const folder = { kind: "application", platform: "macos", container: "directory" } as const;
+    const arm = await fakeInput(root, "fake-arm", folder, { "game.app": "arm" });
+    const intel = await fakeInput(root, "fake-intel", folder, { "game.app": "intel" });
+    const compiled = bundleProducer().compileMany?.(
+      [
+        { artifact: intel.artifact, ref: { buildId: "mac", targetId: "x64" }, label: "mac-x64" },
+        { artifact: arm.artifact, ref: { buildId: "mac", targetId: "arm64" }, label: "mac-arm64" },
+      ] satisfies CompiledInput[],
+      {
+        id: "bundle",
+        provider: BUNDLE,
+        enabled: true,
+        targets: [{ id: "folder", enabled: true, config: {} }],
+        config: { paths: { "mac:arm64": "", "mac:x64": "intel" } },
+      },
+      context,
+    );
+    if (!compiled) throw new Error("Bundle producer must implement compileMany");
+    expect(Object.keys(compiled.artifacts)).toEqual(["folder"]);
+
+    const result = await runWorkflow(
+      {
+        version: 1,
+        continueOnError: false,
+        steps: [arm.step, intel.step, ...compiled.steps],
+      },
+      {
+        host: createLocalHost(workspace),
+        variables: { workspace },
+        tasks: createCoreFilesystemWorkflowTasks(),
+      },
+    );
+    expect(result.status).toBe("completed");
+
+    const staged = join(workspace, "bundle-staging");
+    expect(await readFile(join(staged, "game.app"), "utf8")).toBe("arm");
+    expect(await readFile(join(staged, "intel", "game.app"), "utf8")).toBe("intel");
+  });
+
+  it("keeps the ZIP when the folder target is also used", () => {
+    const compiled = bundleProducer().compileMany?.(
+      [],
+      {
+        id: "bundle",
+        provider: BUNDLE,
+        enabled: true,
+        targets: [
+          { id: "zip", enabled: true, config: {} },
+          { id: "folder", enabled: true, config: {} },
+        ],
+        config: {},
+      },
+      context,
+    );
+    expect(Object.keys(compiled?.artifacts ?? {}).toSorted()).toEqual(["folder", "zip"]);
+  });
+
+  describe("folder placement validation", () => {
+    const inputs = [
+      { producerId: "mac", outputId: "arm64" },
+      { producerId: "mac", outputId: "x64" },
+    ];
+    const validate = (paths: unknown) =>
+      bundleProducer().validate(
+        { id: "bundle", provider: BUNDLE, enabled: true, targets: [], inputs, config: { paths } },
+        { host } as never,
+      );
+
+    it("accepts the root, nested and relative folders", () => {
+      expect(validate({ "mac:arm64": "/", "mac:x64": "intel/x64" })).toEqual([]);
+    });
+
+    it("rejects a folder that leaves the bundle", () => {
+      expect(validate({ "mac:x64": "../intel" }).map((issue) => issue.code)).toEqual([
+        "bundle.paths.invalid",
+      ]);
+      expect(validate({ "mac:x64": "C:/intel" }).map((issue) => issue.code)).toEqual([
+        "bundle.paths.invalid",
+      ]);
+    });
+
+    it("rejects two inputs placed in the same folder", () => {
+      expect(validate({ "mac:arm64": "", "mac:x64": "." }).map((issue) => issue.code)).toEqual([
+        "bundle.paths.duplicate",
+      ]);
+    });
+
+    it("ignores folders of inputs that were removed", () => {
+      expect(validate({ "gone:x": "../bad" })).toEqual([]);
+    });
   });
 });

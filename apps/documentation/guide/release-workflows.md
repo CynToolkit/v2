@@ -128,7 +128,10 @@ than once. Use separate destinations when publishing to different provider
 accounts or projects; use deployment slots under one destination for variants
 of the same account or project, such as Windows and Linux channels.
 
-**Plan** draws what a run would do as a graph, from the source through builds to each destination slot. It shows the steps Pipelab adds automatically, and lists any planner errors or warnings. Builds and slots that cannot run on this host are left out. Drag to pan and scroll to zoom; the fit button reframes the whole graph. It never runs anything.
+In the browser folder picker, select a folder from the list or navigate into
+it and choose **Open Folder** to use the current folder.
+
+**Plan** draws what a run would do as a graph, from the source through builds to each destination slot. It shows the steps Pipelab adds automatically. Review validation issues in **Configuration**. Builds and slots that cannot run on this host are left out. Drag to pan and scroll to zoom; the fit button reframes the whole graph. It never runs anything.
 
 Use **Builds** when you want to customize producers or targets. Adding a build
 is an explicit choice: select its type and engine. A build's engine cannot be changed afterwards; add a new build for another engine. A new build is unused until a deployment reads one of its targets. The catalog shows
@@ -146,21 +149,64 @@ A build **exposes** every target its engine offers on this host as an output, bu
 
 When you create a workflow, Pipelab fills the empty deployment slots once, and the builds it adds always target the operating system Pipelab runs on. It never fills a slot later: a slot you add afterwards, or leave empty, stays empty until you choose an output, and a run or dry-run reports "Choose an output for this destination." until you do. At creation, a Construct source with an empty Folder or Steam slot gets a Construct web build and an Electron build for the current OS; a Godot source gets Godot's native desktop export for the current OS instead. If the engine has no target for the current OS, nothing is added. Slots are not tied to an operating system: choose any output for any slot.
 
-A **Bundle** build puts the outputs of several other builds into one ZIP. Add it from the Builds tab, then choose its **Inputs**: any build output it can read, such as the Windows, Linux and macOS builds. The ZIP holds one top-level folder per input, named after its build and target. A bundle never picks its inputs automatically, cannot include itself, and can itself be an input to another bundle. Its output is a ZIP archive, which the ZIP and itch.io destinations accept; Steam and Poki do not. Bundle builds are never added automatically and do not support Before build hooks.
+A **Bundle** build puts the outputs of several other builds into one ZIP. Add it from the Builds tab, then choose its **Inputs**: any build output it can read, such as the Windows, Linux and macOS builds. The ZIP holds one top-level folder per input, named after its build and target. A bundle never picks its inputs automatically, cannot include itself, and can itself be an input to another bundle. A bundle offers two outputs. The **ZIP** output is an archive, which the ZIP and itch.io destinations accept. The **Folder** output is the same content left as a folder, and it keeps what every input has in common: a bundle of two macOS builds is still a macOS application, so Steam accepts it, while a bundle of Windows, Linux and macOS builds is not tied to a platform and Steam refuses it. Poki accepts neither.
 
-Electron Build Profiles also support **Before build hooks**. Add, enable,
-disable, reorder, or remove hooks in the profile settings. Hooks run in order on
-that profile's own copy of the input, once before Electron packages its targets.
-Enter one shell command, such as `node ./setSDKEnabled.js 0`. It runs with the
-staged input as its working directory, so a script beside `data.json` can use
-`__dirname` to read or write that file. Managed Node.js and pnpm are available
-on `PATH`. A nonzero exit stops that profile's build.
+By default each input goes in a folder named after it. In the bundle's settings, **Folders in the bundle** lets you choose that folder for each input: type a name such as `intel`, or `/` to place the input at the root of the bundle. A bundle made of an Apple Silicon build at the root and an Intel build in `intel/` gives Steam one macOS depot with both, which is how a game ships both Mac builds when Steam offers no way to pick a depot by processor (it filters depots by operating system and by 32 or 64 bit, not by Intel or Apple Silicon). Two inputs cannot share a folder, and a folder cannot leave the bundle (no `..`, no drive letter). A bundle with an input this host cannot build, such as a macOS build on a Linux machine, is not built there, and the deployments that read it are skipped. The Plan still draws it, faded, with the deployments that read it, and the Builds tab marks it Unavailable instead of Not used. Bundle builds are never added automatically and do not support Before build hooks.
 
-Each hook process receives these run-scoped environment variables:
-`PIPELAB_RUN_ID`, `PIPELAB_WORKFLOW_ID`, `PIPELAB_PROJECT_ID`,
-`PIPELAB_BUILD_PROFILE_ID`, `PIPELAB_ARTIFACT_DIR`, and
-`PIPELAB_RELEASE_VERSION`. They describe the current run and staged copy; they
-are supplied at execution time and are not saved in workflow configuration.
+The workflow plan supplies compatible inputs and provider options for **Build settings**. Opening settings uses the current plan. Changes to workflow settings refresh the plan.
+
+### Release hooks
+
+Hooks are ordered shell commands you can add, enable, disable, reorder, and
+remove. The same saved hooks run from the editor and CLI.
+
+| Hook                                | Where to configure it                                                                 | What it runs on                                                                                                                                                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Before build**                    | Electron **Build settings**                                                           | Once on the profile’s staged input before Electron packages its targets.                                                                                                                            |
+| **After build** or **After export** | **Build settings** on a profile that produces a local artifact                        | Once per target, on a copy of the packaged or exported output. Downstream builds and deployment slots get the modified files. Exporter profiles use the **After export** label for this same stage. |
+| **Before deployment**               | Defaults in **Edit destination** and overrides in each slot’s **Deployment settings** | On that slot’s private copy, before the destination reads it.                                                                                                                                       |
+| **After deployment**                | The destination’s settings                                                            | Once all its active slots publish successfully. Runs from the run workspace and can use the destination ID to report success.                                                                       |
+
+Set **Default before-deployment hooks** in **Edit destination** to share the
+same preparation commands across slots. In **Deployment settings**, choose
+**Use destination defaults**, **Use slot hooks**, or **Skip hooks**. Slots with
+their own hooks already configured keep using them. Changing the mode preserves
+the slot’s commands so you can switch back later.
+
+In workflow JSON, set the destination’s `beforeDeploy` array for its defaults.
+A slot’s `beforeDeployMode` accepts `inherit`, `custom`, or `skip`. If omitted,
+the slot uses its own `beforeDeploy` array when present and inherits otherwise.
+
+Each hook takes one shell command. Managed Node.js and pnpm are available on
+`PATH`. For a directory artifact, the command runs inside the directory. For
+a file or archive, it runs in the containing directory. Edit the artifact in
+place and keep its filename and container type. For example, an Electron
+before-build hook can run `node ./setSDKEnabled.js 0` from the staged input,
+where a script beside `data.json` can use `__dirname`.
+
+All hooks receive `PIPELAB_RUN_ID`, `PIPELAB_WORKFLOW_ID`, `PIPELAB_PROJECT_ID`,
+`PIPELAB_RELEASE_VERSION`, and `PIPELAB_HOOK_STAGE`. Artifact hooks also receive
+`PIPELAB_ARTIFACT_PATH` and `PIPELAB_ARTIFACT_DIR`. Build hooks receive
+`PIPELAB_BUILD_PROFILE_ID`, and after-build and after-export hooks also receive
+`PIPELAB_BUILD_TARGET_ID`. Deployment hooks receive `PIPELAB_DESTINATION_ID`,
+and before-deployment hooks also receive `PIPELAB_DEPLOYMENT_SLOT_ID`.
+
+A preparation hook that exits with an error blocks its consumers. The
+workflow’s **Stop on first failure** setting determines whether independent
+work can continue. Successful uploads remain published. An after-deployment
+hook error is recorded as a warning on the completed deployment. To try a
+corrected command, start a fresh run.
+
+By default, each slot publishes when its output is ready. To hold all uploads
+until all after-build and before-deployment hooks pass, enable
+**Hold uploads until build and deployment preparation hooks pass** in the
+workflow’s **Settings** tab. For CLI workflow JSON, this is
+`settings.holdUploadsForHooks`. Use `pipelab workflow run <workflow-id> --dry-run --json` to see the
+compiled hook steps and dependencies without running commands.
+
+For outputs managed by hooks, **Artifacts** shows the slot copies that
+published successfully. If no slot publishes a build’s output, you can inspect
+the completed build output there.
 
 Use **Artifacts** to find outputs across runs of this workflow. Artifact
 metadata is shown only when the run provides it. Local artifacts can be opened
@@ -224,7 +270,7 @@ resume automatically. After shipping, Pipelab opens the live run detail; use
 [Runs and history guide](/guide/runs-and-history) covers the run list,
 artifacts, and detail view.
 
-Build targets are limited by the machine that runs the workflow: Electron macOS builds need a macOS host, and Tauri builds need a host of the same platform as the target. A target the host cannot build, and every deployment that takes its output, is shown as unavailable in the editor and skipped when the workflow runs, so a workflow saved on another machine still runs here with what this host can build.
+Build targets are limited by the machine that runs the workflow: Tauri builds need a host of the same platform as the target, while Electron builds every target, macOS included, on any host (an Electron macOS package is not signed or notarized off a Mac). A target the host cannot build, and every deployment that takes its output, is shown as unavailable in the editor (the Plan keeps drawing it, faded) and skipped when the workflow runs, so a workflow saved on another machine still runs here with what this host can build.
 
 Before the first step starts, Pipelab checks each destination's account, and the Construct source's login, without uploading anything. If a check is definitive — the Construct account rejects its username and password, the Construct browser profile is signed out, a Poki login is missing, the Itch API key is rejected or the account has no game with the configured project name, Poki denies the login access to the configured game, Steam shows the login no such App ID or Depot, or SteamCMD is not logged in as the configured account — the run fails at once, nothing is built or uploaded, and the run view names the destination and the cause. A check that cannot get a clear answer (for example you are offline) does not block the run. Construct is checked with the account Connection's credentials, or with the browser profile's session when no account is set. A literal Steam App or Depot ID must be digits, and a literal itch.io channel name cannot contain spaces, `:` or `/`; Pipelab refuses to start a run otherwise. An environment binding is not judged until the run resolves it. itch.io creates a channel the first time you push to it, so a new channel name is fine. Steam is checked with SteamCMD's saved login: the account must be logged in, and Steam must list the configured App ID with that Depot ID for it. Pipelab never prompts or asks for a password during the check, and Poki's saved login file is never rewritten. Poki does not publish the endpoint this check uses; if its answer is not one Pipelab recognizes, the game is reported as not verified and the run continues. Run the CLI with `--skip-preflight` to bypass the checks; the run records that they were skipped. `--dry-run` stays offline and does not run them.
 

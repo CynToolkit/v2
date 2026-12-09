@@ -6,10 +6,9 @@
     :header="t('release-wizard.new-workflow')"
     :style="{ width: '720px', maxWidth: '96vw' }"
   >
-    <p v-if="!isReady && !isBrowser" role="status">
+    <p v-if="agentStatus === 'offline' && !isBrowser" role="status">
       {{ t("release-wizard.reconnect-agent") }}
     </p>
-    <p v-else-if="catalogLoading" role="status">{{ t("release-wizard.loading-options") }}</p>
     <div v-else-if="catalogError" role="alert">
       <p>{{ catalogError }}</p>
       <Button :label="t('release-wizard.retry')" text @click="loadCatalog" />
@@ -18,6 +17,7 @@
       v-model:value="step"
       v-tour="'new-workflow-wizard'"
       :linear="!isBrowser"
+      :aria-busy="catalogLoading || (!isReady && !isBrowser && agentStatus !== 'offline')"
       :inert="catalogLoading || (!isBrowser && (!isReady || Boolean(catalogError)))"
     >
       <StepList class="wizard-step-list" :aria-label="t('release-wizard.wizard-steps')">
@@ -60,6 +60,7 @@
                 :label="t('release-wizard.continue')"
                 icon="pi pi-arrow-right"
                 iconPos="right"
+                :loading="catalogLoading"
                 :disabled="!canContinueDetails"
                 @click="step = releaseWizardNextStep(step, activeSteps)"
               />
@@ -238,10 +239,9 @@
                 @click="step = releaseWizardPreviousStep(step, activeSteps)"
               />
               <Button
-                :label="
-                  createPending ? t('release-wizard.create-pending') : t('release-wizard.create')
-                "
+                :label="t('release-wizard.create')"
                 icon="mdi mdi-rocket-launch-outline"
+                :loading="createPending"
                 :disabled="!canCreate"
                 @click="create"
               />
@@ -308,7 +308,7 @@ const emit = defineEmits<ReleaseFlowWizardEmits>();
 const { t } = useI18n();
 const api = useAPI();
 const appStore = useAppStore();
-const { isReady } = useAgentAvailability();
+const { isReady, status: agentStatus } = useAgentAvailability();
 const isBrowser = uiEnvironment === "browser";
 const isOfflineBrowserDraft = computed(() =>
   releaseWizardIsOfflineBrowserDraft(isBrowser, isReady.value),
@@ -428,10 +428,9 @@ const create = async () => {
 const loadCatalog = async () => {
   if (!props.visible) return;
   catalogError.value = "";
-  if (!isReady.value) return;
+  if (!isReady.value || appStore.releaseCatalogLoaded) return;
   const requestId = ++catalogRequest;
   catalogLoading.value = true;
-  catalogError.value = "";
   try {
     await appStore.loadReleaseCatalog();
     if (requestId !== catalogRequest || !props.visible || !isReady.value) return;
@@ -481,6 +480,7 @@ watch(
   async (open) => {
     if (!open) {
       catalogRequest++;
+      catalogLoading.value = false;
       invalidateCreateRequest();
       createError.value = "";
       return;

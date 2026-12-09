@@ -1,7 +1,7 @@
 import { validateReleaseConfigShape } from "./config";
 import { AUTOMATIC_PRODUCER_PREFIX, consumedOutputKeys } from "./usage";
 import { evaluateArtifactAcceptance, matchesArtifact } from "./matcher";
-import { resolveTargetDescriptor } from "./descriptor";
+import { commonArtifactDescriptor, resolveTargetDescriptor } from "./descriptor";
 import type {
   ArtifactAcceptance,
   ArtifactDescriptor,
@@ -117,7 +117,46 @@ const findAutomaticPath = (
 
 export interface ReleasePlanningContext {
   host: ReleaseHostContext;
+  includeBuildInputChoices?: boolean;
 }
+
+const compatibleBuildInputs = (
+  builds: ReleaseBuildProfileConfig[],
+  plan: ReleasePlan,
+  registry: ReleaseRegistry,
+  host: ReleaseHostContext,
+): NonNullable<ReleasePlan["buildInputChoices"]> => {
+  const dependents = new Map<string, string[]>();
+  for (const producer of plan.producers) {
+    for (const input of producer.inputs ?? (producer.input ? [producer.input] : [])) {
+      if ("source" in input) continue;
+      const users = dependents.get(input.producerId) ?? [];
+      users.push(producer.id);
+      dependents.set(input.producerId, users);
+    }
+  }
+
+  return Object.fromEntries(
+    builds.map((build) => {
+      const definition = registry.producers.find((producer) => producer.id === build.engine);
+      if (!definition || definition.inputs === "many") return [build.id, []];
+
+      // Choosing an output from this build or one of its dependents would introduce a cycle.
+      const excluded = new Set([build.id]);
+      for (const id of excluded) {
+        for (const dependent of dependents.get(id) ?? []) excluded.add(dependent);
+      }
+      const inputs = plan.outputs
+        .filter(
+          (output) =>
+            (sourceRef(output.ref) || !excluded.has(output.ref.buildId)) &&
+            Boolean(findAutomaticPath(output, definition, registry, host)),
+        )
+        .map((output) => output.ref);
+      return [build.id, inputs];
+    }),
+  );
+};
 
 export const planRelease = (
   config: ReleaseConfig,
@@ -521,7 +560,7 @@ export const planRelease = (
     for (const target of targetConfigs) {
       const targetDefinition = definition.targets.find((item) => item.id === target.id);
       if (!targetDefinition) continue;
-      if (selectedInputs && !targetDefinition.output) {
+      if (selectedInputs && !targetDefinition.output && !targetDefinition.transform) {
         issues.push(
           error(
             "release.build.target.descriptor",
@@ -532,7 +571,12 @@ export const planRelease = (
         );
         continue;
       }
-      const descriptor = resolveTargetDescriptor(selected.descriptor, targetDefinition);
+      const descriptor = resolveTargetDescriptor(
+        (selectedInputs &&
+          commonArtifactDescriptor(selectedInputs.map((input) => input.descriptor))) ??
+          selected.descriptor,
+        targetDefinition,
+      );
       if (!descriptor) {
         issues.push(
           error(
@@ -844,7 +888,27 @@ export const planRelease = (
       target.enabled = consumed.has(`${producer.id}:${target.id}`);
   }
   for (const validate of deferredValidation) validate();
-  return plan;
+  // Resolving one build can make other builds viable, so planning can revisit the same error.
+  const seenIssues = new Set<string>();
+  const uniqueIssues = issues.filter(({ code, path, severity, message, params }) => {
+    const key = JSON.stringify([
+      code,
+      path,
+      severity,
+      message,
+      Object.entries(params ?? {}).sort(),
+    ]);
+    if (seenIssues.has(key)) return false;
+    seenIssues.add(key);
+    return true;
+  });
+  return {
+    ...plan,
+    issues: uniqueIssues,
+    ...(context.includeBuildInputChoices
+      ? { buildInputChoices: compatibleBuildInputs(configuredBuilds, plan, registry, context.host) }
+      : {}),
+  };
 };
 
 export const planArtifactAccepted = accepted;
