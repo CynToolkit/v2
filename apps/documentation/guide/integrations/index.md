@@ -14,18 +14,16 @@ Connections screen. There is no runtime provider installation or enablement swit
 | Type         | Available providers                                          | Use them to                                                                      |
 | ------------ | ------------------------------------------------------------ | -------------------------------------------------------------------------------- |
 | Sources      | Folder, Web app folder, ZIP, Web app ZIP, Construct 3, Godot | Bring local project files or an exported Construct/Godot project into a workflow |
-| Producers    | Passthrough, Extract ZIP, Godot, Electron, Tauri             | Transform an input or build a desktop/web artifact                               |
+| Producers    | Passthrough, Extract ZIP, Construct, Godot, Electron         | Transform an input or build a desktop/web artifact                               |
 | Destinations | Folder, ZIP, Pipelab Cloud, Steam, itch.io, Poki             | Copy, archive, store, or publish an artifact                                     |
 
 Core folder and ZIP sources, producers, and destinations are provided by
 Pipelab; see [Folder and ZIP providers](./folder-zip). Provider details:
 
-- [Construct 3](./construct) exports a `.c3p` project using a local Chromium
-  profile.
+- [Construct 3](./construct) exports a `.c3p` project as web, WebView2, WKWebView
+  or CEF using a local Chromium profile.
 - [Godot](./godot) exports configured Godot presets to declared targets.
 - [Electron](./electron) packages web applications and previews app URLs.
-- [Tauri](./tauri) packages web applications and previews app URLs. Installer
-  creation is unavailable in this beta.
 - [Pipelab Cloud](../cloud-artifacts) stores selected outputs privately and
   provides optional revocable share links.
 - [Steam](../publishing/steam), [itch.io](../publishing/itch), and

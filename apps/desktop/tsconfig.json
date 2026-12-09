@@ -17,7 +17,6 @@
   "include": ["src/**/*", "tests/**/*", "*.ts", "*.mts", "package.json"],
   "exclude": [
     "node_modules",
-    "./assets/tauri/template/app/src-tauri",
     "dist",
     "out",
     "scripts",

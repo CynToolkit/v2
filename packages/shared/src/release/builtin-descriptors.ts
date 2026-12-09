@@ -146,6 +146,41 @@ export const bundleProducerDescriptor: ReleaseProducerDescriptor = {
   createDefaultConfig: () => ({}),
 };
 
+/**
+ * The platform and architecture folders an existing build can be tagged as. Architectures are named
+ * as Node names them, the way Construct's own export targets are.
+ */
+const EXISTING_BUILD_TARGETS = [
+  { platform: "windows", architecture: "x64", label: "Windows x64" },
+  { platform: "windows", architecture: "arm64", label: "Windows arm64" },
+  { platform: "windows", architecture: "ia32", label: "Windows x86" },
+  { platform: "macos", architecture: "arm64", label: "macOS arm64" },
+  { platform: "macos", architecture: "x64", label: "macOS x64" },
+  { platform: "linux", architecture: "x64", label: "Linux x64" },
+  { platform: "linux", architecture: "arm64", label: "Linux arm64" },
+  { platform: "linux", architecture: "arm", label: "Linux arm" },
+] as const;
+
+/**
+ * Tags a folder the user built elsewhere (an export made by hand, a CI artifact) with the platform
+ * and architecture it runs on, so destinations treat it like any build Pipelab made itself.
+ */
+export const existingBuildProducerDescriptor: ReleaseProducerDescriptor = {
+  id: "@pipelab/core/existing-build",
+  label: "Existing build",
+  description: "Publish a desktop build you made yourself by saying which platform it runs on.",
+  planning: { mode: "build" },
+  accepts: { kind: "files", container: "directory" },
+  targets: EXISTING_BUILD_TARGETS.map(({ platform, architecture, label }) => ({
+    id: `${platform}-${architecture}`,
+    label,
+    buildType: "desktop",
+    output: { kind: "application", platform, architecture, container: "directory" },
+    createDefaultConfig: () => ({}),
+  })),
+  createDefaultConfig: () => ({}),
+};
+
 export const unzipProducerDescriptor: ReleaseProducerDescriptor = {
   id: "@pipelab/core/unzip",
   label: "Extract ZIP",
@@ -180,6 +215,11 @@ export const builtInReleaseDescriptors: ProviderReleaseDescriptor = {
     genericZipSourceDescriptor,
     webZipSourceDescriptor,
   ],
-  producers: [passthroughProducerDescriptor, unzipProducerDescriptor, bundleProducerDescriptor],
+  producers: [
+    passthroughProducerDescriptor,
+    unzipProducerDescriptor,
+    bundleProducerDescriptor,
+    existingBuildProducerDescriptor,
+  ],
   destinations: [folderDestinationDescriptor, zipDestinationDescriptor],
 };

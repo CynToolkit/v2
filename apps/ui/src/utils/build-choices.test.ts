@@ -22,8 +22,8 @@ const choices = [
   choice("electron", "Electron", "windows-x64"),
   choice("electron", "Electron", "linux-arm64"),
   choice("electron", "Electron", "macos-arm64"),
-  choice("tauri", "Tauri", "windows-x64"),
-  choice("tauri", "Tauri", "linux-x64"),
+  choice("godot", "Godot", "windows-x64"),
+  choice("godot", "Godot", "linux-x64"),
 ];
 const none = { query: "", engine: "", platform: "" } as const;
 
@@ -41,7 +41,7 @@ describe("build choices", () => {
 
   it("filters by engine, platform and every search word", () => {
     expect(filterBuildChoices(choices, none)).toHaveLength(5);
-    expect(filterBuildChoices(choices, { ...none, engine: "tauri" })).toHaveLength(2);
+    expect(filterBuildChoices(choices, { ...none, engine: "godot" })).toHaveLength(2);
     expect(filterBuildChoices(choices, { ...none, platform: "windows" })).toHaveLength(2);
     expect(
       filterBuildChoices(choices, { query: "electron arm", engine: "", platform: "" }).map(
@@ -50,7 +50,7 @@ describe("build choices", () => {
     ).toEqual(["linux-arm64", "macos-arm64"]);
     expect(filterBuildChoices(choices, { query: "  ", engine: "", platform: "" })).toHaveLength(5);
     expect(
-      filterBuildChoices(choices, { query: "tauri", engine: "electron", platform: "" }),
+      filterBuildChoices(choices, { query: "godot", engine: "electron", platform: "" }),
     ).toEqual([]);
   });
 
@@ -59,7 +59,7 @@ describe("build choices", () => {
 
     expect(groups.map((group) => [group.engineLabel, group.choices.length])).toEqual([
       ["Electron", 3],
-      ["Tauri", 2],
+      ["Godot", 2],
     ]);
   });
 

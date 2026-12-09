@@ -36,9 +36,17 @@ export interface ReleaseDefaultEntry {
  * can be chained to the slot wins; a source-specific entry replaces a generic one of the same build type.
  */
 export const RELEASE_DEFAULTS: ReleaseDefaultEntry[] = [
+  // A source without a desktop export of its own is wrapped. The Electron engine is hidden from the
+  // editor's engine choices, so this is the only way a build of it is created.
   {
     buildType: "desktop",
     engine: "@pipelab/plugin-electron/producer",
+    target: HOST_RELEASE_TARGET,
+  },
+  {
+    buildType: "desktop",
+    source: "construct",
+    engine: "@pipelab/plugin-construct/producer",
     target: HOST_RELEASE_TARGET,
   },
   {

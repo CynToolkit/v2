@@ -138,36 +138,6 @@ export const electronProviderLogo = [
   "rxln9mTDlz5XCJ6Ta9PLPN8q/5/lNNujHt+UtdUDRK0Wmih7HInExwMZZ3b18SIT3bu4wFvOWVnNAfDS4jOEZTF49xbSaw3JCVuH",
   "Nb6yFb26zV79mEFb3d9xEHwAA==",
 ].join("");
-
-export const tauriProviderLogo = [
-  "data:image/webp;base64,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",
-  "/985aNgdtyfjVxTd4ji8wSM9YW4TsAAAA==",
-].join("");
-
 export const pipelabProviderLogo = [
   "data:image/webp;base64,UklGRrAFAABXRUJQVlA4WAoAAAAQAAAAXwAAXwAAQUxQSPQAAAABgFtbWxzni4hMOKs60PRAGxSA+",
   "8BlmE44synFKoIOiPCRo9+z71/q44iYAFyrjY+5yu6l5TvHD6Nx15Fblh3Jsnof3aZskh1R+bLqhiYMO7I/obmq7XaEu8UVbb+j3",

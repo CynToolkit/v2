@@ -1,7 +1,7 @@
 # @pipelab/providers
 
 Built-in Release and Workflow providers shipped with Pipelab. Construct,
-Electron, Godot, Tauri, Steam, Itch, and Poki keep isolated implementation and
+Electron, Godot, Steam, Itch, and Poki keep isolated implementation and
 test folders under `src/`; this workspace package versions them together.
 
 The single public entry point exports the seven named provider definitions,

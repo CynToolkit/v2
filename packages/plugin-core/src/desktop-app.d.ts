@@ -46,8 +46,4 @@ declare namespace DesktopApp {
     patchExecutable: boolean;
     clearServiceWorkerOnBoot: boolean;
   }
-
-  interface Tauri extends Config {
-    tauriVersion: string;
-  }
 }

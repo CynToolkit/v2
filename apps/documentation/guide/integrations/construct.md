@@ -1,6 +1,6 @@
 # Construct 3
 
-Pipelab can export a Construct project for use as a web application. The Release workflow source accepts a `.c3p` project file, and the **Construct** build engine exports it as a web directory through a local Chromium browser. Electron, Tauri and Poki consume that web build.
+Pipelab can export a Construct project with Construct's own export options: Web (HTML5), Windows (WebView2), macOS (WKWebView) and Linux (CEF). The Release workflow source accepts a `.c3p` project file, and the **Construct** build engine runs the export through a local Chromium browser. Poki consumes the web build; Steam and itch.io take the desktop exports directly.
 
 ## Release workflow source
 
@@ -13,7 +13,7 @@ Add **Construct project** as the source, then choose:
 | Construct account | Optional             | A workflow alias for a Construct Account Connection with username and password fields             |
 | Construct version | Optional             | Empty uses the release saved in the project; anything entered is appended as-is to the editor URL |
 
-The source only provides the project and these settings. They are shared by every Construct build in the workflow. Pipelab adds the **Construct** web build automatically when a destination or packager needs a web app, so you normally do not add it yourself. Its output is an application for **web**, stored as a **directory**, which compatible builds and destinations accept as input.
+The source only provides the project and these settings. They are shared by every Construct build in the workflow. Pipelab adds the **Construct** build automatically when a destination needs one, so you normally do not add it yourself. Each export is an application stored as a **directory**, which compatible builds and destinations accept as input.
 
 Exports run in Chromium's full headless mode by default and do not require
 Xvfb. Native Workflow tasks can set `headless: false` for visual debugging.
@@ -25,19 +25,30 @@ It also disables **Check for updates for installed addons** in Construct
 releases that support that setting (r422 and later). Other saved Construct
 settings are preserved, and the selected Chromium profile stays unchanged.
 
-## Desktop exports
+## Export targets
 
-The Construct engine also declares Construct's own desktop exports as targets:
+The **Construct** engine has one target per build Construct's export types produce. Every target runs the same export task with the export type it belongs to, so they share the source settings, the browser profile and the Construct account.
 
-| Target                  | Construct export   | Output                     |
-| ----------------------- | ------------------ | -------------------------- |
-| `webview2-windows-x64`  | Windows (WebView2) | Windows application folder |
-| `wkwebview-macos-arm64` | macOS (WKWebView)  | macOS application folder   |
-| `cef-linux-x64`         | Linux (CEF)        | Linux application folder   |
+| Target                   | Construct export   | Output                                |
+| ------------------------ | ------------------ | ------------------------------------- |
+| `web`                    | Web (HTML5)        | Web directory                         |
+| `webview2-windows-x64`   | Windows (WebView2) | The `x64` folder of the export        |
+| `webview2-windows-arm64` | Windows (WebView2) | The `arm64` folder of the export      |
+| `webview2-windows-ia32`  | Windows (WebView2) | The `x86` folder of the export        |
+| `wkwebview-macos-arm64`  | macOS (WKWebView)  | Folder with a universal `.app` bundle |
+| `cef-linux-x64`          | Linux (CEF)        | The `x64` folder of the export        |
+| `cef-linux-arm64`        | Linux (CEF)        | The `arm64` folder of the export      |
+| `cef-linux-arm`          | Linux (CEF)        | The `arm` folder of the export        |
 
-These targets are not available yet and cannot be selected. They are never added automatically. Once enabled, each would run its own export from the workflow's Construct source, one after another because they share the browser profile, and Steam and itch.io would accept their outputs. Poki accepts web builds only.
+Construct's Windows and Linux exports hold one self-contained folder per architecture next to each other. Each architecture is its own target and publishes only its folder, so a Steam depot or itch.io upload carries one architecture. Target ids name architectures the way Node does, so the `x86` folder is `ia32`. All targets of one export type come from a single editor export: enabling `cef-linux-x64` and `cef-linux-arm64` together runs Construct's export once and extracts two folders. A target whose folder the export does not contain fails with a missing folder error; older Construct releases, for example, do not export `arm64`. A WebView2 folder holds the game's `.exe`, a `package.json` and the project files; the Steam launch option points at that `.exe`. The macOS export is a single universal `.app` bundle next to Construct's signing and notarization helper scripts, and Pipelab publishes the whole export. The `arm64` in the macOS target id names the architecture Pipelab uses to pick a default for your machine.
 
-A workflow can combine builds: for example a Construct web build feeding an Electron build next to a Construct desktop build. The web build is a normal build you can edit or remove later.
+Pipelab drives Construct's editor in a browser, so every target can be built on any host operating system. Construct decides which exports an account can use: the desktop exports need a Construct plan that includes them, and a target the account cannot use fails with an export type unavailable error.
+
+When a destination needs a desktop build, Pipelab adds the desktop export that matches the operating system and architecture it runs on. Steam and itch.io accept the desktop outputs; Poki accepts web builds only. Pick any other target of the Construct build in a deployment's output list to publish another platform. Targets are exported one after another because they share the browser profile.
+
+Steam features such as achievements are provided by Construct and its Steamworks plugin, not by Pipelab. Pipelab uploads the exported folder.
+
+A workflow can combine builds, for example a Construct web build for Poki next to a Construct desktop build for Steam. The web build is a normal build you can edit or remove later.
 
 ## Requirements and failures
 

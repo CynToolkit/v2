@@ -379,7 +379,7 @@ describe("release flow model", () => {
     expect(buildTargetsFor(catalog, "engine-a", "web").map((target) => target.id)).toEqual(["web"]);
   });
 
-  it("does not offer a hidden engine when creating a build", () => {
+  it("does not offer a hidden engine when creating a build, but keeps it in the catalog", () => {
     const withHidden: ReleaseCatalog = {
       ...catalog,
       producers: catalog.producers.map((producer) =>
@@ -388,6 +388,7 @@ describe("release flow model", () => {
     };
     expect(buildEnginesFor(withHidden, "desktop").map((engine) => engine.id)).toEqual(["engine-a"]);
     expect(createBuildProfile(withHidden, "desktop", "engine-b", "build")).toBeUndefined();
+    expect(withHidden.producers.map((producer) => producer.id)).toContain("engine-b");
   });
 
   it("creates independent profiles for repeated build types", () => {

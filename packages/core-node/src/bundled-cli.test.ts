@@ -24,8 +24,8 @@ describe("bundled CLI resources", () => {
   test("rejects asset packages that are not staged in the CLI", async () => {
     const cliDir = await mkdtemp(join(tmpdir(), "pipelab-cli-"));
 
-    expect(() => resolveBundledAsset("@pipelab/asset-tauri", cliDir)).toThrow(
-      "Bundled asset @pipelab/asset-tauri was not found",
+    expect(() => resolveBundledAsset("@pipelab/asset-missing", cliDir)).toThrow(
+      "Bundled asset @pipelab/asset-missing was not found",
     );
   });
 });

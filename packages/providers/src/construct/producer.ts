@@ -22,13 +22,17 @@ export const constructProducer: ReleaseProducerDefinition = {
     const sourceConfig = context.sourceConfig;
     const steps: WorkflowStep[] = [];
     const artifacts: Record<string, CompiledArtifact> = {};
+    // Targets that are builds of one export type (the architecture folders of a desktop export)
+    // share a single editor export, which is the slow part, and each extracts its own folder.
+    const exportIds = new Map<string, string>();
     for (const target of config.targets.filter((item) => item.enabled)) {
       const definition = constructTargets.find((item) => item.id === target.id);
       if (!definition) throw new Error(`Unknown Construct target: ${target.id}`);
-      const exportId = `${config.id}-${target.id}-export`;
-      const extractId = `${config.id}-${target.id}-extract`;
-      steps.push(
-        {
+      let exportId = exportIds.get(definition.exportType);
+      if (!exportId) {
+        exportId = `${config.id}-${definition.exportType}-export`;
+        exportIds.set(definition.exportType, exportId);
+        steps.push({
           id: exportId,
           uses: "@pipelab/plugin-construct/export-construct-project",
           with: { ...constructExportInputs(sourceConfig), exportType: definition.exportType },
@@ -42,15 +46,19 @@ export const constructProducer: ReleaseProducerDefinition = {
               },
             },
           },
-        },
-        {
-          id: extractId,
-          uses: CORE_WORKFLOW_TASKS.unzip,
-          needs: [exportId],
-          artifactInputs: { file: { stepId: exportId, artifact: "zipFile" } },
-          artifacts: { output: { descriptor: definition.output } },
-        },
-      );
+        });
+      }
+      const extractId = `${config.id}-${target.id}-extract`;
+      steps.push({
+        id: extractId,
+        uses: CORE_WORKFLOW_TASKS.unzip,
+        needs: [exportId],
+        ...(definition.archiveSubdirectory
+          ? { with: { subdirectory: definition.archiveSubdirectory } }
+          : {}),
+        artifactInputs: { file: { stepId: exportId, artifact: "zipFile" } },
+        artifacts: { output: { descriptor: definition.output } },
+      });
       artifacts[target.id] = {
         reference: { stepId: extractId, artifact: "output" },
         descriptor: definition.output,

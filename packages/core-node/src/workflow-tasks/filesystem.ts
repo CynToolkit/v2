@@ -1,5 +1,5 @@
-import { mkdir } from "node:fs/promises";
-import { dirname } from "node:path";
+import { mkdir, stat } from "node:fs/promises";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import {
   copyPath,
   removePath,
@@ -11,6 +11,23 @@ import { extractZip, zipFolder } from "../utils/fs-extras";
 const requiredPath = (value: unknown, description: string): string => {
   if (typeof value !== "string" || !value.trim()) throw new Error(`${description} requires a path`);
   return value;
+};
+
+/**
+ * The folder of an extracted archive that the task publishes. An empty `subdirectory` publishes the
+ * whole extraction; otherwise it must name a folder inside it.
+ */
+const selectExtractedDirectory = async (root: string, subdirectory: unknown): Promise<string> => {
+  if (subdirectory === undefined || subdirectory === "") return root;
+  if (typeof subdirectory !== "string")
+    throw new Error("Filesystem unzip subdirectory must be text");
+  const selected = resolve(root, subdirectory);
+  const fromRoot = relative(root, selected);
+  if (fromRoot.startsWith("..") || isAbsolute(fromRoot))
+    throw new Error(`Filesystem unzip subdirectory "${subdirectory}" must stay inside the archive`);
+  const found = await stat(selected).catch((): undefined => undefined);
+  if (!found?.isDirectory()) throw new Error(`The archive has no "${subdirectory}" folder`);
+  return selected;
 };
 
 export const createCoreFilesystemWorkflowTasks = (): WorkflowTaskRegistry => ({
@@ -51,8 +68,9 @@ export const createCoreFilesystemWorkflowTasks = (): WorkflowTaskRegistry => ({
         ? context.inputs.to
         : context.workspace.root;
     await extractZip(file, output, context.signal);
-    if (context.step.artifacts?.output) context.setArtifact("output", output);
-    return { output, path: output };
+    const published = await selectExtractedDirectory(output, context.inputs.subdirectory);
+    if (context.step.artifacts?.output) context.setArtifact("output", published);
+    return { output: published, path: published };
   },
   [CORE_WORKFLOW_TASKS.passthrough]: async (context) => {
     const path = requiredPath(context.inputs.path, "Passthrough source");

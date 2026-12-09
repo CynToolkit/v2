@@ -1359,7 +1359,6 @@
     "zip-output-path-required": "{name} 需要 ZIP 输出路径。",
     "folder-source-path-required": "需要文件夹路径。",
     "release-build-target-unavailable-host-platform": "{platform} 构建需要 {platform} 主机；当前主机是 {host}。",
-    "release-build-target-unavailable-construct-desktop-unavailable": "Construct 桌面导出暂不可用",
     "connection-unresolved": "{message}",
     "notifications-subject-unknown-variable-plural": "未知模板变量：{names}。",
     "notifications-subject-unknown-variable-singular": "未知模板变量：{names}。",
@@ -1373,8 +1372,7 @@
     "release-destination-none": "发布此工作流之前，请添加一个已启用的目标。"
   },
   "availability": {
-    "host-platform": "{platform} 构建需要 {platform} 主机；当前主机是 {host}。",
-    "construct-desktop-unavailable": "Construct 桌面导出暂不可用"
+    "host-platform": "{platform} 构建需要 {platform} 主机；当前主机是 {host}。"
   },
   "tour": {
     "label": "引导导览",

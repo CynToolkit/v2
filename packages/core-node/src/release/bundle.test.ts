@@ -49,10 +49,14 @@ const desktopBuild = (id: string, engine: string, targetId: string): ReleaseBuil
 });
 
 const electronBuild = desktopBuild("electron", "@pipelab/plugin-electron/producer", "windows-x64");
-const tauriLinuxBuild = desktopBuild("tauri-linux", "@pipelab/plugin-tauri/producer", "linux-x64");
-const tauriMacosBuild = desktopBuild(
-  "tauri-macos",
-  "@pipelab/plugin-tauri/producer",
+const electronLinuxBuild = desktopBuild(
+  "electron-linux",
+  "@pipelab/plugin-electron/producer",
+  "linux-x64",
+);
+const electronMacosBuild = desktopBuild(
+  "electron-macos",
+  "@pipelab/plugin-electron/producer",
   "macos-arm64",
 );
 
@@ -67,8 +71,8 @@ const bundleBuild = (id: string, inputs: ReleaseOutputRef[]): ReleaseBuildProfil
 
 const threeInputs: ReleaseOutputRef[] = [
   { buildId: "electron", targetId: "windows-x64" },
-  { buildId: "tauri-linux", targetId: "linux-x64" },
-  { buildId: "tauri-macos", targetId: "macos-arm64" },
+  { buildId: "electron-linux", targetId: "linux-x64" },
+  { buildId: "electron-macos", targetId: "macos-arm64" },
 ];
 
 const releaseWith = (
@@ -137,7 +141,7 @@ const bundleDestinations: Array<[string, ReleaseDestinationConfig]> = [
 const bundleSlot = (destination: ReleaseDestinationConfig) =>
   planRelease(
     releaseWith(
-      [electronBuild, tauriLinuxBuild, tauriMacosBuild, bundleBuild("bundle", threeInputs)],
+      [electronBuild, electronLinuxBuild, electronMacosBuild, bundleBuild("bundle", threeInputs)],
       [destination],
     ),
     registry,
@@ -220,8 +224,8 @@ describe("core Bundle planning", () => {
     const plan = planRelease(
       releaseWith([
         electronBuild,
-        tauriLinuxBuild,
-        tauriMacosBuild,
+        electronLinuxBuild,
+        electronMacosBuild,
         bundleBuild("bundle", threeInputs),
       ]),
       registry,
@@ -231,8 +235,8 @@ describe("core Bundle planning", () => {
     const bundle = plan.producers.find((producer) => producer.provider === BUNDLE);
     expect(bundle?.inputs).toEqual([
       { producerId: "electron", outputId: "windows-x64" },
-      { producerId: "tauri-linux", outputId: "linux-x64" },
-      { producerId: "tauri-macos", outputId: "macos-arm64" },
+      { producerId: "electron-linux", outputId: "linux-x64" },
+      { producerId: "electron-macos", outputId: "macos-arm64" },
     ]);
     expect(bundle?.input).toBeUndefined();
     expect(plan.outputs.find((output) => output.buildId === "bundle")?.descriptor).toEqual({
@@ -244,7 +248,7 @@ describe("core Bundle planning", () => {
 
   it("compiles one copy step per input and one ZIP step that all of them feed", () => {
     const config = releaseWith(
-      [electronBuild, tauriLinuxBuild, tauriMacosBuild, bundleBuild("bundle", threeInputs)],
+      [electronBuild, electronLinuxBuild, electronMacosBuild, bundleBuild("bundle", threeInputs)],
       [bundleDestinations[0][1]],
     );
     const plan = planRelease(config, registry, context);
@@ -253,8 +257,8 @@ describe("core Bundle planning", () => {
 
     expect(bundleSteps.map((step) => step.id)).toEqual([
       "bundle-input-electron-windows-x64",
-      "bundle-input-tauri-linux-linux-x64",
-      "bundle-input-tauri-macos-macos-arm64",
+      "bundle-input-electron-linux-linux-x64",
+      "bundle-input-electron-macos-macos-arm64",
       "bundle-output",
     ]);
     const workspaceStaging = "${{ variables.workspace }}/bundle-staging";
@@ -272,17 +276,17 @@ describe("core Bundle planning", () => {
         },
       },
       expect.objectContaining({
-        id: "bundle-input-tauri-linux-linux-x64",
-        needs: ["tauri-linux-linux-x64"],
+        id: "bundle-input-electron-linux-linux-x64",
+        needs: ["electron-linux-linux-x64"],
         with: expect.objectContaining({
-          to: `${workspaceStaging}/tauri-linux-linux-x64`,
+          to: `${workspaceStaging}/electron-linux-linux-x64`,
         }),
       }),
       expect.objectContaining({
-        id: "bundle-input-tauri-macos-macos-arm64",
-        needs: ["tauri-macos-macos-arm64"],
+        id: "bundle-input-electron-macos-macos-arm64",
+        needs: ["electron-macos-macos-arm64"],
         with: expect.objectContaining({
-          to: `${workspaceStaging}/tauri-macos-macos-arm64`,
+          to: `${workspaceStaging}/electron-macos-macos-arm64`,
         }),
       }),
     ]);
@@ -291,8 +295,8 @@ describe("core Bundle planning", () => {
       uses: CORE_WORKFLOW_TASKS.zip,
       needs: [
         "bundle-input-electron-windows-x64",
-        "bundle-input-tauri-linux-linux-x64",
-        "bundle-input-tauri-macos-macos-arm64",
+        "bundle-input-electron-linux-linux-x64",
+        "bundle-input-electron-macos-macos-arm64",
       ],
       with: {
         from: workspaceStaging,
@@ -307,14 +311,14 @@ describe("core Bundle planning", () => {
     const config = releaseWith(
       [
         electronBuild,
-        tauriLinuxBuild,
+        electronLinuxBuild,
         bundleBuild("inner", [
           { buildId: "electron", targetId: "windows-x64" },
-          { buildId: "tauri-linux", targetId: "linux-x64" },
+          { buildId: "electron-linux", targetId: "linux-x64" },
         ]),
         bundleBuild("outer", [
           { buildId: "inner", targetId: "zip" },
-          { buildId: "tauri-linux", targetId: "linux-x64" },
+          { buildId: "electron-linux", targetId: "linux-x64" },
         ]),
       ],
       [
@@ -339,7 +343,7 @@ describe("core Bundle planning", () => {
     const workflow = compileReleasePlan(config, plan, registry, context);
     expect(workflow.steps.find((step) => step.id === "outer-output")?.needs).toEqual([
       "outer-input-inner-zip",
-      "outer-input-tauri-linux-linux-x64",
+      "outer-input-electron-linux-linux-x64",
     ]);
   });
 
@@ -364,7 +368,7 @@ describe("core Bundle planning", () => {
 
   it("ZIP destination copies the bundle archive instead of zipping it a second time", () => {
     const config = releaseWith(
-      [electronBuild, tauriLinuxBuild, tauriMacosBuild, bundleBuild("bundle", threeInputs)],
+      [electronBuild, electronLinuxBuild, electronMacosBuild, bundleBuild("bundle", threeInputs)],
       [bundleDestinations[0][1]],
     );
     const plan = planRelease(config, registry, context);
@@ -431,8 +435,8 @@ describe("core Bundle folder output across platforms", () => {
     const config = releaseWith(
       [
         electronBuild,
-        tauriLinuxBuild,
-        tauriMacosBuild,
+        electronLinuxBuild,
+        electronMacosBuild,
         { ...bundleBuild("bundle", threeInputs), targets: [{ id: "folder", config: {} }] },
       ],
       [

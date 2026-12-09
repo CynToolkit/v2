@@ -16,7 +16,7 @@ import { buildHostNeutralRegistry } from "./test-registry";
 
 /**
  * Real-world release scenarios resolved against the built-in registry: Construct, Godot, Electron,
- * Tauri, Steam, itch, Poki, Pipelab Cloud and the core Folder and ZIP providers.
+ * Steam, itch, Poki, Pipelab Cloud and the core Folder and ZIP providers.
  */
 
 const host = { platform: "linux", architecture: "x64" };
@@ -176,36 +176,34 @@ const resolveAndCompile = (config: ReleaseConfig) => {
   return { resolved, plan, steps: summarizeSteps(resolved, workflow.steps) };
 };
 
-describe("Construct to Steam: Electron chained from the Construct web export", () => {
-  it("adds one Construct web build and one Electron Windows build that Steam reads", () => {
+describe("Construct to Steam: Construct's own desktop export", () => {
+  it("adds one Construct desktop build for the host and Steam reads it", () => {
     const { resolved, steps } = resolveAndCompile(
       scenario(constructSource, [steam(slot("windows", { depotId: "480101" }))]),
     );
     expect(summarizeBuilds(resolved)).toEqual([
-      { engine: "construct", enabledTargets: ["web"], input: "source" },
-      { engine: "electron", enabledTargets: ["linux-x64"], input: "b0.web" },
+      { engine: "construct", enabledTargets: ["cef-linux-x64"], input: "source" },
     ]);
     expect(summarizeSlots(resolved)).toEqual([
-      { destination: "steam", slot: "windows", input: "b1.linux-x64" },
+      { destination: "steam", slot: "windows", input: "b0.cef-linux-x64" },
     ]);
     expect(steps).toEqual([
       { id: "release-construct-source", uses: "@pipelab/core/passthrough", needs: [] },
       // The Construct export reads the project from the source config, so it has no needs edge.
       {
-        id: "b0-web-export",
+        id: "b0-cef-export",
         uses: "@pipelab/plugin-construct/export-construct-project",
         needs: [],
       },
-      { id: "b0-web-extract", uses: "@pipelab/core/archive/unzip", needs: ["b0-web-export"] },
       {
-        id: "b1-linux-x64",
-        uses: "@pipelab/plugin-electron/electron:package:v2",
-        needs: ["b0-web-extract"],
+        id: "b0-cef-linux-x64-extract",
+        uses: "@pipelab/core/archive/unzip",
+        needs: ["b0-cef-export"],
       },
       {
         id: "steam-steam-windows",
         uses: "@pipelab/plugin-steam/steam-upload",
-        needs: ["b1-linux-x64"],
+        needs: ["b0-cef-linux-x64-extract"],
       },
     ]);
   });
@@ -230,8 +228,8 @@ describe("Construct to Poki: the web build alone, no Electron", () => {
   });
 });
 
-describe("Construct to Steam, itch and Poki together: one web build and one Electron build", () => {
-  it("shares one web build and one Electron build across all three destinations", () => {
+describe("Construct to Steam, itch and Poki together: one desktop build and one web build", () => {
+  it("shares one desktop build between Steam and itch and gives Poki the web build", () => {
     const { resolved, steps } = resolveAndCompile(
       scenario(constructSource, [
         steam(slot("windows", { depotId: "480101" })),
@@ -240,23 +238,23 @@ describe("Construct to Steam, itch and Poki together: one web build and one Elec
       ]),
     );
     expect(summarizeBuilds(resolved)).toEqual([
+      { engine: "construct", enabledTargets: ["cef-linux-x64"], input: "source" },
       { engine: "construct", enabledTargets: ["web"], input: "source" },
-      { engine: "electron", enabledTargets: ["linux-x64"], input: "b0.web" },
     ]);
-    // Steam reads the Electron build. itch accepts both the web and the Electron output, and reuse
-    // prefers the desktop build type (earlier in the defaults table) over the web build.
+    // itch accepts both the desktop and the web output, and reuse prefers the desktop build type
+    // (earlier in the defaults table) over the web build.
     expect(summarizeSlots(resolved)).toEqual([
-      { destination: "steam", slot: "windows", input: "b1.linux-x64" },
-      { destination: "itch", slot: "windows", input: "b1.linux-x64" },
-      { destination: "poki", slot: "web", input: "b0.web" },
+      { destination: "steam", slot: "windows", input: "b0.cef-linux-x64" },
+      { destination: "itch", slot: "windows", input: "b0.cef-linux-x64" },
+      { destination: "poki", slot: "web", input: "b1.web" },
     ]);
-    expect(steps.filter((step) => step.uses.includes("construct"))).toHaveLength(1);
-    expect(steps.filter((step) => step.uses.includes("electron"))).toHaveLength(1);
+    expect(steps.filter((step) => step.uses.includes("electron"))).toHaveLength(0);
     expect(steps.map((step) => step.id)).toEqual([
       "release-construct-source",
-      "b0-web-export",
-      "b0-web-extract",
-      "b1-linux-x64",
+      "b0-cef-export",
+      "b0-cef-linux-x64-extract",
+      "b1-web-export",
+      "b1-web-extract",
       "steam-steam-windows",
       "itch-itch-windows",
       "poki-poki-web",
@@ -264,28 +262,26 @@ describe("Construct to Steam, itch and Poki together: one web build and one Elec
   });
 });
 
-describe("Construct to Steam with two depot slots: both slots read the same Electron build", () => {
-  it("chains one Electron build and reuses it for the second slot", () => {
+describe("Construct to Steam with two depot slots: both slots read the same desktop build", () => {
+  it("chains one desktop build and reuses it for the second slot", () => {
     const { resolved, steps } = resolveAndCompile(
       scenario(constructSource, [
         steam(slot("windows", { depotId: "480101" }), slot("windows-beta", { depotId: "480102" })),
       ]),
     );
     expect(summarizeBuilds(resolved)).toEqual([
-      { engine: "construct", enabledTargets: ["web"], input: "source" },
-      { engine: "electron", enabledTargets: ["linux-x64"], input: "b0.web" },
+      { engine: "construct", enabledTargets: ["cef-linux-x64"], input: "source" },
     ]);
     expect(summarizeSlots(resolved)).toEqual([
-      { destination: "steam", slot: "windows", input: "b1.linux-x64" },
-      { destination: "steam", slot: "windows-beta", input: "b1.linux-x64" },
+      { destination: "steam", slot: "windows", input: "b0.cef-linux-x64" },
+      { destination: "steam", slot: "windows-beta", input: "b0.cef-linux-x64" },
     ]);
     expect(steps.map((step) => [step.id, step.needs])).toEqual([
       ["release-construct-source", []],
-      ["b0-web-export", []],
-      ["b0-web-extract", ["b0-web-export"]],
-      ["b1-linux-x64", ["b0-web-extract"]],
-      ["steam-steam-windows", ["b1-linux-x64"]],
-      ["steam-steam-windows-beta", ["b1-linux-x64"]],
+      ["b0-cef-export", []],
+      ["b0-cef-linux-x64-extract", ["b0-cef-export"]],
+      ["steam-steam-windows", ["b0-cef-linux-x64-extract"]],
+      ["steam-steam-windows-beta", ["b0-cef-linux-x64-extract"]],
     ]);
   });
 });
@@ -391,8 +387,8 @@ describe("Folder and web folder sources: no chain where the source already fits"
   });
 });
 
-describe("Construct with a user-configured Tauri desktop build and an empty Steam slot", () => {
-  it("reuses the Tauri output for Steam and adds no Electron build", () => {
+describe("Construct with a user-configured Electron desktop build and an empty Steam slot", () => {
+  it("reuses the Electron output for Steam and adds no other build", () => {
     const userBuilds: ReleaseBuildProfileConfig[] = [
       {
         id: "user-web",
@@ -403,9 +399,9 @@ describe("Construct with a user-configured Tauri desktop build and an empty Stea
         targets: [{ id: "web", config: {} }],
       },
       {
-        id: "user-tauri",
+        id: "user-electron",
         type: "desktop",
-        engine: "@pipelab/plugin-tauri/producer",
+        engine: "@pipelab/plugin-electron/producer",
         input: { buildId: "user-web", targetId: "web" },
         config: {},
         targets: [{ id: "windows-x64", config: {} }],
@@ -421,36 +417,35 @@ describe("Construct with a user-configured Tauri desktop build and an empty Stea
     expect(resolved.builds).toEqual(userBuilds);
     expect(summarizeBuilds(resolved)).toEqual([
       { engine: "construct", enabledTargets: ["web"], input: "source" },
-      { engine: "tauri", enabledTargets: ["windows-x64"], input: "b0.web" },
+      { engine: "electron", enabledTargets: ["windows-x64"], input: "b0.web" },
     ]);
     expect(summarizeSlots(resolved)).toEqual([
       { destination: "steam", slot: "windows", input: "b1.windows-x64" },
     ]);
-    expect(steps.map((step) => step.uses)).not.toContain(
-      "@pipelab/plugin-electron/electron:package:v2",
-    );
+    expect(
+      steps.filter((step) => step.uses === "@pipelab/plugin-electron/electron:package:v2"),
+    ).toHaveLength(1);
   });
 });
 
 describe("Construct with the auto-added web build removed and the Steam slot still empty", () => {
-  it("re-adds the same web and Electron chain (current behaviour)", () => {
+  it("re-adds the same desktop build (current behaviour)", () => {
     // Current behaviour: the defaults run on every resolve, so removing the builds in the editor
     // and leaving the slot empty brings the default chain back.
     const { resolved } = resolveAndCompile(
       scenario(constructSource, [steam(slot("windows", { depotId: "480101" }))], []),
     );
     expect(summarizeBuilds(resolved)).toEqual([
-      { engine: "construct", enabledTargets: ["web"], input: "source" },
-      { engine: "electron", enabledTargets: ["linux-x64"], input: "b0.web" },
+      { engine: "construct", enabledTargets: ["cef-linux-x64"], input: "source" },
     ]);
     expect(summarizeSlots(resolved)).toEqual([
-      { destination: "steam", slot: "windows", input: "b1.linux-x64" },
+      { destination: "steam", slot: "windows", input: "b0.cef-linux-x64" },
     ]);
   });
 });
 
 describe("Construct desktop targets (webview2, wkwebview, cef)", () => {
-  it("are never auto-added for Steam, itch, Poki or Pipelab Cloud", () => {
+  it("adds only the host's desktop export for Steam, itch, Poki or Pipelab Cloud", () => {
     const { resolved } = resolveAndCompile(
       scenario(constructSource, [
         steam(slot("windows", { depotId: "480101" })),
@@ -460,37 +455,31 @@ describe("Construct desktop targets (webview2, wkwebview, cef)", () => {
       ]),
     );
     const enabled = summarizeBuilds(resolved).flatMap((build) => build.enabledTargets);
-    expect(enabled).toEqual(["web", "linux-x64"]);
-    expect(enabled.some((target) => CONSTRUCT_DESKTOP_TARGETS.includes(target))).toBe(false);
+    expect(enabled).toEqual(["cef-linux-x64", "web"]);
+    expect(CONSTRUCT_DESKTOP_TARGETS.filter((target) => enabled.includes(target))).toEqual([
+      "cef-linux-x64",
+    ]);
   });
 
-  it.each(CONSTRUCT_DESKTOP_TARGETS)(
-    "using %s fails planning with an unavailable-target error",
-    (targetId) => {
-      const config = scenario(
-        constructSource,
-        // Only a target something uses must be available on the host.
-        [steam(slot("windows", { depotId: "480101" }, { buildId: "construct-desktop", targetId }))],
-        [
-          {
-            id: "construct-desktop",
-            type: "desktop",
-            engine: "@pipelab/plugin-construct/producer",
-            input: { source: true },
-            config: {},
-            targets: [{ id: targetId, config: {} }],
-          },
-        ],
-      );
-      const { plan } = resolveAndPlan(config);
-      expect(errorsOf(plan).map((issue) => ({ code: issue.code, path: issue.path }))).toEqual([
+  // The editor automation drives Construct in a browser, so every desktop export builds on any host.
+  it.each(CONSTRUCT_DESKTOP_TARGETS)("%s builds on this host and Steam reads it", (targetId) => {
+    const config = scenario(
+      constructSource,
+      [steam(slot("windows", { depotId: "480101" }, { buildId: "construct-desktop", targetId }))],
+      [
         {
-          code: "release.build.target.unavailable.construct-desktop-unavailable",
-          path: "builds.0.targets.0",
+          id: "construct-desktop",
+          type: "desktop",
+          engine: "@pipelab/plugin-construct/producer",
+          input: { source: true },
+          config: {},
+          targets: [{ id: targetId, config: {} }],
         },
-      ]);
-    },
-  );
+      ],
+    );
+    const { plan } = resolveAndPlan(config);
+    expect(errorsOf(plan)).toEqual([]);
+  });
 });
 
 describe("Disabled destinations, disabled slots and explicit inputs", () => {
@@ -516,12 +505,9 @@ describe("Disabled destinations, disabled slots and explicit inputs", () => {
         ),
       ]),
     );
-    expect(summarizeBuilds(resolved).map((build) => build.engine)).toEqual([
-      "construct",
-      "electron",
-    ]);
+    expect(summarizeBuilds(resolved).map((build) => build.engine)).toEqual(["construct"]);
     expect(summarizeSlots(resolved)).toEqual([
-      { destination: "steam", slot: "windows-beta", input: "b1.linux-x64" },
+      { destination: "steam", slot: "windows-beta", input: "b0.cef-linux-x64" },
       { destination: "steam", slot: "windows", input: "empty" },
     ]);
   });
@@ -537,7 +523,7 @@ describe("Disabled destinations, disabled slots and explicit inputs", () => {
     );
     expect(summarizeSlots(resolved)).toEqual([
       { destination: "steam", slot: "windows", input: "empty" },
-      { destination: "steam", slot: "windows-beta", input: "b1.linux-x64" },
+      { destination: "steam", slot: "windows-beta", input: "b0.cef-linux-x64" },
     ]);
   });
 
@@ -587,8 +573,8 @@ describe("Disabled destinations, disabled slots and explicit inputs", () => {
   });
 });
 
-describe("Order independence of destinations that need the same chain", () => {
-  it("builds the same chain whether Steam or Poki is resolved first", () => {
+describe("Order independence of destinations that need the same builds", () => {
+  it("builds the same builds whether Steam or Poki is resolved first", () => {
     const steamFirst = resolveAndCompile(
       scenario(constructSource, [steam(slot("windows", { depotId: "480101" })), poki()]),
     ).resolved;
@@ -596,15 +582,19 @@ describe("Order independence of destinations that need the same chain", () => {
       scenario(constructSource, [poki(), steam(slot("windows", { depotId: "480101" }))]),
     ).resolved;
 
-    // Defaults always store explicit inputs, so the saved builds do not depend on resolution order.
-    expect(summarizeBuilds(pokiFirst)).toEqual(summarizeBuilds(steamFirst));
+    // Builds are appended in destination order, so only the set of builds is order independent.
+    const byTarget = (config: ReleaseConfig) =>
+      summarizeBuilds(config).toSorted((left, right) =>
+        left.enabledTargets.join().localeCompare(right.enabledTargets.join()),
+      );
+    expect(byTarget(pokiFirst)).toEqual(byTarget(steamFirst));
     expect(summarizeBuilds(steamFirst)).toEqual([
+      { engine: "construct", enabledTargets: ["cef-linux-x64"], input: "source" },
       { engine: "construct", enabledTargets: ["web"], input: "source" },
-      { engine: "electron", enabledTargets: ["linux-x64"], input: "b0.web" },
     ]);
     expect(summarizeSlots(pokiFirst)).toEqual([
       { destination: "poki", slot: "web", input: "b0.web" },
-      { destination: "steam", slot: "windows", input: "b1.linux-x64" },
+      { destination: "steam", slot: "windows", input: "b1.cef-linux-x64" },
     ]);
   });
 });
@@ -620,7 +610,7 @@ const zipDestination = (input?: ReleaseOutputRef): Destination => ({
 
 const BUNDLE_PROVIDER = "@pipelab/core/bundle";
 
-/** Construct web export, Electron Windows and two Tauri desktop builds, all reading the web export. */
+/** Construct web export, three Electron desktop builds, all reading the web export. */
 const bundleBuilds = (): ReleaseBuildProfileConfig[] => [
   {
     id: "construct-web",
@@ -639,17 +629,17 @@ const bundleBuilds = (): ReleaseBuildProfileConfig[] => [
     targets: [{ id: "windows-x64", config: {} }],
   },
   {
-    id: "tauri-linux",
+    id: "electron-linux",
     type: "desktop",
-    engine: "@pipelab/plugin-tauri/producer",
+    engine: "@pipelab/plugin-electron/producer",
     input: { buildId: "construct-web", targetId: "web" },
     config: {},
     targets: [{ id: "linux-x64", config: {} }],
   },
   {
-    id: "tauri-macos",
+    id: "electron-macos",
     type: "desktop",
-    engine: "@pipelab/plugin-tauri/producer",
+    engine: "@pipelab/plugin-electron/producer",
     input: { buildId: "construct-web", targetId: "web" },
     config: {},
     targets: [{ id: "macos-arm64", config: {} }],
@@ -660,15 +650,15 @@ const bundleBuilds = (): ReleaseBuildProfileConfig[] => [
     engine: BUNDLE_PROVIDER,
     inputs: [
       { buildId: "electron", targetId: "windows-x64" },
-      { buildId: "tauri-linux", targetId: "linux-x64" },
-      { buildId: "tauri-macos", targetId: "macos-arm64" },
+      { buildId: "electron-linux", targetId: "linux-x64" },
+      { buildId: "electron-macos", targetId: "macos-arm64" },
     ],
     config: {},
     targets: [{ id: "zip", config: {} }],
   },
 ];
 
-describe("Construct to a ZIP bundle of Electron and Tauri desktop builds", () => {
+describe("Construct to a ZIP bundle of Electron desktop builds", () => {
   it("bundles three explicit desktop outputs into one ZIP read by the ZIP destination", () => {
     const { resolved, plan, steps } = resolveAndCompile(
       scenario(
@@ -681,8 +671,8 @@ describe("Construct to a ZIP bundle of Electron and Tauri desktop builds", () =>
     expect(summarizeBuilds(resolved).map((build) => build.engine)).toEqual([
       "construct",
       "electron",
-      "tauri",
-      "tauri",
+      "electron",
+      "electron",
       "core/bundle",
     ]);
     expect(summarizeSlots(resolved)).toEqual([
@@ -695,18 +685,18 @@ describe("Construct to a ZIP bundle of Electron and Tauri desktop builds", () =>
       "b0-web-export",
       "b0-web-extract",
       "b1-windows-x64",
-      "b2-linux-x64",
-      "b3-macos-arm64",
+      "b1-linux-linux-x64",
+      "b1-macos-macos-arm64",
       "b4-input-b1-windows-x64",
-      "b4-input-b2-linux-x64",
-      "b4-input-b3-macos-arm64",
+      "b4-input-b1-linux-linux-x64",
+      "b4-input-b1-macos-macos-arm64",
       "b4-output",
       "release-zip-zip-b4",
     ]);
     expect(steps.find((step) => step.id === "b4-output")?.needs).toEqual([
       "b4-input-b1-windows-x64",
-      "b4-input-b2-linux-x64",
-      "b4-input-b3-macos-arm64",
+      "b4-input-b1-linux-linux-x64",
+      "b4-input-b1-macos-macos-arm64",
     ]);
     expect(steps.find((step) => step.id === "release-zip-zip-b4")?.needs).toEqual(["b4-output"]);
   });
@@ -737,7 +727,7 @@ describe("Bundle defaults: resolution never adds or alters a bundle", () => {
 
 describe("Bundle with a missing input build", () => {
   it("fails the plan when one input build is removed", () => {
-    const builds = bundleBuilds().filter((build) => build.id !== "tauri-macos");
+    const builds = bundleBuilds().filter((build) => build.id !== "electron-macos");
     const config = scenario(
       constructSource,
       [zipDestination({ buildId: "bundle", targetId: "zip" })],

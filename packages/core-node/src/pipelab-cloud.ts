@@ -26,7 +26,7 @@ const cloudArtifactOutputId = (artifact: WorkflowArtifactInstance) => {
   if (kind !== "application")
     throw new Error("Pipelab Cloud requires a supported application build output");
   if (platform === "web") return "web.html5";
-  if (technology !== "electron" && technology !== "tauri")
+  if (technology !== "electron")
     throw new Error(`Pipelab Cloud does not support ${technology || "this"} build outputs yet`);
   if (platform === "windows") return `${technology}.windows`;
   if (platform === "linux") return `${technology}.linux`;

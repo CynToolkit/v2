@@ -6,7 +6,7 @@ signed-in Pipelab account. CI uploads and CI tokens are deferred.
 
 Pipelab Cloud is available only in installations that configure a Cloud Worker. Where it is not configured, the **Pipelab Cloud** destination appears as unavailable in the editor and is skipped when the workflow runs, so a workflow saved with it enabled still ships to its other destinations.
 
-Cloud currently supports web HTML5 and Electron or Tauri builds for Windows,
+Cloud currently supports web HTML5 and Electron builds for Windows,
 Linux, and macOS arm64.
 
 ## Add Cloud as a Release Destination

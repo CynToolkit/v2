@@ -15,7 +15,6 @@ import { notificationsMetadata } from "./notifications/metadata";
 import { pipelabCloudMetadata } from "./pipelab-cloud/metadata";
 import { pokiMetadata } from "./poki/metadata";
 import { steamMetadata } from "./steam/metadata";
-import { tauriMetadata } from "./tauri/metadata";
 
 /**
  * Browser-safe entry point (`@pipelab/providers/metadata`): provider identity, integrations and
@@ -29,7 +28,6 @@ export const builtInProviderMetadata: RendererProviderMetadata[] = [
   steamMetadata,
   itchMetadata,
   pokiMetadata,
-  tauriMetadata,
   godotMetadata,
   pipelabCloudMetadata,
   notificationsMetadata,

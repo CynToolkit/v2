@@ -81,9 +81,14 @@ const constructWebBuild = (id = "construct") => ({
   targets: [{ id: "web", config: {} }],
 });
 
-/** The engine target the defaults enable for the planning host (linux x64 CI runs `linux-x64`). */
-const hostElectronTarget = () =>
-  `${({ win32: "windows", darwin: "macos" } as Record<string, string>)[process.platform] ?? "linux"}-${process.arch}`;
+/** The Construct desktop export the defaults enable for the planning host (linux x64 CI runs CEF). */
+const hostConstructDesktopTarget = () =>
+  (
+    {
+      win32: `webview2-windows-${process.arch}`,
+      darwin: "wkwebview-macos-arm64",
+    } as Record<string, string>
+  )[process.platform] ?? `cef-linux-${process.arch}`;
 
 /** A ZIP destination that reads one build output. */
 const zipFrom = (
@@ -726,7 +731,7 @@ describe("CLI release dry-run", () => {
   );
 
   test(
-    "resolves Construct to one Electron Desktop build for Steam",
+    "resolves Construct to its own desktop export for Steam",
     async () => {
       const result = await runDryRun({
         version: "3.1.0",
@@ -738,13 +743,15 @@ describe("CLI release dry-run", () => {
         destinations: [steam()],
       });
 
-      // Construct web export, then one Electron build for the planning host that Steam reads.
-      const host = hostElectronTarget();
-      const [web, desktop] = result.config.builds;
-      expect(result.config.builds).toHaveLength(2);
-      expect(web).toMatchObject({ engine: "@pipelab/plugin-construct/producer", type: "web" });
-      expect(desktop.engine).toBe("@pipelab/plugin-electron/producer");
-      expect(desktop.input).toEqual({ buildId: web.id, targetId: "web" });
+      // One Construct desktop export for the planning host that Steam reads; no Electron build.
+      const host = hostConstructDesktopTarget();
+      const [desktop] = result.config.builds;
+      expect(result.config.builds).toHaveLength(1);
+      expect(desktop).toMatchObject({
+        engine: "@pipelab/plugin-construct/producer",
+        type: "desktop",
+        input: { source: true },
+      });
       expect(desktop.targets).toContainEqual(expect.objectContaining({ id: host }));
       expect(result.plan.destinations[0].slots[0].input).toEqual({
         producerId: desktop.id,
@@ -755,13 +762,15 @@ describe("CLI release dry-run", () => {
         targetId: host,
       });
       expect(
-        result.workflow.steps.find((step: { id: string }) => step.id === `${desktop.id}-${host}`),
-      ).toMatchObject({ needs: [`${web.id}-web-extract`] });
+        result.workflow.steps.find(
+          (step: { id: string }) => step.id === `${desktop.id}-${host}-extract`,
+        ),
+      ).toMatchObject({ needs: [`${desktop.id}-${host.split("-")[0]}-export`] });
       expect(
         result.workflow.steps.filter((step: { uses: string }) =>
           step.uses.includes("plugin-electron"),
         ).length,
-      ).toBe(1);
+      ).toBe(0);
     },
     30 * 60 * 1000,
   );
@@ -901,29 +910,30 @@ describe("CLI release dry-run", () => {
         destinations: [poki(), steam()],
       });
 
-      // One Construct web build feeds Poki and the one Electron build that Steam reads.
+      // One Construct web build feeds Poki and one Construct desktop export feeds Steam.
       const [web, desktop] = result.config.builds;
       expect(result.config.builds).toHaveLength(2);
       expect(web.engine).toBe("@pipelab/plugin-construct/producer");
+      expect(desktop.engine).toBe("@pipelab/plugin-construct/producer");
       expect(result.plan.destinations[0].slots[0].input).toEqual({
         producerId: web.id,
         outputId: "web",
       });
       expect(result.plan.destinations[1].slots[0].input).toEqual({
         producerId: desktop.id,
-        outputId: hostElectronTarget(),
+        outputId: hostConstructDesktopTarget(),
       });
       expect(
         result.workflow.steps.filter(
           (step: { uses: string }) =>
             step.uses === "@pipelab/plugin-construct/export-construct-project",
         ).length,
-      ).toBe(1);
+      ).toBe(2);
       expect(
         result.workflow.steps.filter((step: { uses: string }) =>
           step.uses.includes("plugin-electron"),
         ).length,
-      ).toBe(1);
+      ).toBe(0);
     },
     30 * 60 * 1000,
   );

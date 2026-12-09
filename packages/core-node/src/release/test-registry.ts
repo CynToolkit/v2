@@ -2,21 +2,8 @@ import type { ReleaseRegistry } from "@pipelab/shared";
 import { buildCoreReleaseRegistry } from "./registry";
 
 /**
- * Registry for planning-topology tests that mix targets of several operating systems. Tauri
- * needs a host of its own platform, which would make such a scenario unplannable on any single
- * host, so that rule is dropped here and covered by its own tests.
+ * Registry for planning-topology tests that mix targets of several operating systems. No built-in
+ * engine restricts its targets to the host's platform any more, so this is the core registry; tests
+ * keep using it so a host rule added later does not make their scenarios unplannable on one host.
  */
-export const buildHostNeutralRegistry = (): ReleaseRegistry => {
-  const registry = buildCoreReleaseRegistry();
-  return {
-    ...registry,
-    producers: registry.producers.map((producer) =>
-      /electron|tauri/.test(producer.id)
-        ? {
-            ...producer,
-            targets: producer.targets.map(({ isAvailable: _isAvailable, ...target }) => target),
-          }
-        : producer,
-    ),
-  };
-};
+export const buildHostNeutralRegistry = (): ReleaseRegistry => buildCoreReleaseRegistry();

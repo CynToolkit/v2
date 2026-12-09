@@ -1359,7 +1359,6 @@
     "zip-output-path-required": "Se requiere una ruta de salida ZIP para {name}.",
     "folder-source-path-required": "Se requiere una ruta de carpeta.",
     "release-build-target-unavailable-host-platform": "Las compilaciones de {platform} necesitan un host {platform}; este es {host}.",
-    "release-build-target-unavailable-construct-desktop-unavailable": "Las exportaciones de escritorio de Construct aún no están disponibles",
     "connection-unresolved": "{message}",
     "notifications-subject-unknown-variable-plural": "Variables de plantilla desconocidas: {names}.",
     "notifications-subject-unknown-variable-singular": "Variable de plantilla desconocida: {names}.",
@@ -1373,8 +1372,7 @@
     "release-destination-none": "Añade un destino habilitado antes de publicar este flujo de trabajo."
   },
   "availability": {
-    "host-platform": "Las compilaciones de {platform} necesitan un host {platform}; este es {host}.",
-    "construct-desktop-unavailable": "Las exportaciones de escritorio de Construct aún no están disponibles"
+    "host-platform": "Las compilaciones de {platform} necesitan un host {platform}; este es {host}."
   },
   "tour": {
     "label": "Visita guiada",

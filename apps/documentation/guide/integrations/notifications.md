@@ -28,11 +28,11 @@ Add more than one event with **Add another event**; they are joined with "or". P
 
 The workflow **Settings**, **Notifications** switches **When a run succeeds** and **When a run fails** also apply to the desktop notification and to the **A run succeeds** and **A run fails** events. They do not affect a destination event. A cancelled run never notifies. Notifications are sent when the run ends, not while it is running, and a target with no event is never sent (Pipelab flags it as needing attention).
 
-| Target          | What it sends                                                                                                                                                                                                                                                                          |
+| Target | What it sends |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| Discord         | The rendered template as the message of a Discord webhook. Longer than 2,000 characters is cut with `…`.                                                                                                                                                                               |
-| Slack           | The rendered template as the text of a Slack incoming webhook (`hooks.slack.com`). Values such as an error message have `&`, `<` and `>` escaped so they cannot become links or mentions. Your own template text is sent as written, so Slack formatting such as `<https://example.com | a link>` works. |
-| Generic webhook | A `POST` to the URL whose body is the rendered template, with the content type you set.                                                                                                                                                                                                |
+| Discord | The rendered template as the message of a Discord webhook. Longer than 2,000 characters is cut with `…`. |
+| Slack | The rendered template as the text of a Slack incoming webhook (`hooks.slack.com`). Values such as an error message have `&`, `<` and `>` escaped so they cannot become links or mentions. Your own template text is sent as written, so Slack formatting such as `<https://example.com | a link>` works. |
+| Generic webhook | A `POST` to the URL whose body is the rendered template, with the content type you set. |
 
 For a JSON content type, substituted values are JSON-escaped so the body stays valid. The
 generic webhook can reach any other service that accepts a webhook, for example Microsoft Teams

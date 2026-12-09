@@ -1359,7 +1359,6 @@
     "zip-output-path-required": "Um caminho de saída ZIP é obrigatório para {name}.",
     "folder-source-path-required": "Um caminho de pasta é obrigatório.",
     "release-build-target-unavailable-host-platform": "Builds de {platform} precisam de um host {platform}; este é {host}.",
-    "release-build-target-unavailable-construct-desktop-unavailable": "As exportações desktop do Construct ainda não estão disponíveis",
     "connection-unresolved": "{message}",
     "notifications-subject-unknown-variable-plural": "Variáveis de modelo desconhecidas: {names}.",
     "notifications-subject-unknown-variable-singular": "Variável de modelo desconhecida: {names}.",
@@ -1373,8 +1372,7 @@
     "release-destination-none": "Adicione um destino ativado antes de publicar este fluxo de trabalho."
   },
   "availability": {
-    "host-platform": "Builds de {platform} precisam de um host {platform}; este é {host}.",
-    "construct-desktop-unavailable": "As exportações desktop do Construct ainda não estão disponíveis"
+    "host-platform": "Builds de {platform} precisam de um host {platform}; este é {host}."
   },
   "tour": {
     "label": "Tour guiado",

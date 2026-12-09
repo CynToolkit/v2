@@ -1,11 +1,11 @@
 import type {
-  Availability,
   ReleaseFieldOption,
   ReleaseProducerDescriptor,
   ReleaseSourceDescriptor,
   RendererProviderMetadata,
 } from "@pipelab/shared";
 import { constructProviderLogo } from "../provider-icons";
+import { CONSTRUCT_EXPORT_TYPES, CONSTRUCT_EXPORTS } from "./export-types";
 import type { ConstructTargets } from "./producer.types";
 
 // Whatever is entered as the version is appended to the editor URL as-is; these only save typing.
@@ -53,65 +53,20 @@ export const constructSourceDescriptor: ReleaseSourceDescriptor = {
   createDefaultConfig: () => ({ path: "", profilePath: "", accountConnectionId: "", version: "" }),
 };
 
-const desktopUnavailable: Availability = {
-  available: false,
-  code: "construct-desktop-unavailable",
-  reason: "Construct desktop exports are not available yet",
-};
-
-export const constructTargets: Array<ConstructTargets> = [
-  {
-    id: "web",
-    buildType: "web",
-    exportType: "web",
-    output: {
-      kind: "application",
-      technology: "construct",
-      platform: "web",
-      container: "directory",
-    },
-    isAvailable: () => ({ available: true }),
+/** One producer target per build of each Construct export type; the export table holds what differs. */
+export const constructTargets: Array<ConstructTargets> = CONSTRUCT_EXPORT_TYPES.flatMap(
+  (exportType) => {
+    const { buildType, builds } = CONSTRUCT_EXPORTS[exportType];
+    return builds.map(({ targetId, archiveSubdirectory, output }) => ({
+      id: targetId,
+      buildType,
+      exportType,
+      archiveSubdirectory,
+      output,
+      isAvailable: () => ({ available: true }),
+    }));
   },
-  {
-    id: "webview2-windows-x64",
-    buildType: "desktop",
-    exportType: "webview2",
-    output: {
-      kind: "application",
-      technology: "webview2",
-      platform: "windows",
-      architecture: "x64",
-      container: "directory",
-    },
-    isAvailable: () => desktopUnavailable,
-  },
-  {
-    id: "wkwebview-macos-arm64",
-    buildType: "desktop",
-    exportType: "wkwebview",
-    output: {
-      kind: "application",
-      technology: "wkwebview",
-      platform: "macos",
-      architecture: "arm64",
-      container: "directory",
-    },
-    isAvailable: () => desktopUnavailable,
-  },
-  {
-    id: "cef-linux-x64",
-    buildType: "desktop",
-    exportType: "cef",
-    output: {
-      kind: "application",
-      technology: "cef",
-      platform: "linux",
-      architecture: "x64",
-      container: "directory",
-    },
-    isAvailable: () => desktopUnavailable,
-  },
-];
+);
 
 export const constructProducerDescriptor: ReleaseProducerDescriptor = {
   id: "@pipelab/plugin-construct/producer",
