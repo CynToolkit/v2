@@ -36,7 +36,6 @@
     "test:construct": "vitest run src/construct",
     "test:electron": "vitest run src/electron",
     "test:godot": "vitest run src/godot",
-    "test:tauri": "vitest run src/tauri",
     "test:steam": "vitest run src/steam",
     "test:itch": "vitest run src/itch",
     "test:poki": "vitest run src/poki"

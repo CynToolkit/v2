@@ -1359,7 +1359,6 @@
     "zip-output-path-required": "A ZIP output path is required for {name}.",
     "folder-source-path-required": "A folder path is required.",
     "release-build-target-unavailable-host-platform": "{platform} builds need a {platform} host; this one is {host}.",
-    "release-build-target-unavailable-construct-desktop-unavailable": "Construct desktop exports are not available yet",
     "connection-unresolved": "{message}",
     "notifications-subject-unknown-variable-plural": "Unknown template variables: {names}.",
     "notifications-subject-unknown-variable-singular": "Unknown template variable: {names}.",
@@ -1373,8 +1372,7 @@
     "release-destination-none": "Add an enabled destination before shipping this workflow."
   },
   "availability": {
-    "host-platform": "{platform} builds need a {platform} host; this one is {host}.",
-    "construct-desktop-unavailable": "Construct desktop exports are not available yet"
+    "host-platform": "{platform} builds need a {platform} host; this one is {host}."
   },
   "tour": {
     "label": "Guided tour",

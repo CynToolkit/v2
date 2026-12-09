@@ -1359,7 +1359,6 @@
     "zip-output-path-required": "Un chemin de sortie ZIP est requis pour {name}.",
     "folder-source-path-required": "Un chemin de dossier est requis.",
     "release-build-target-unavailable-host-platform": "Les builds {platform} nécessitent un hôte {platform} ; celui-ci est {host}.",
-    "release-build-target-unavailable-construct-desktop-unavailable": "Les exports desktop Construct ne sont pas encore disponibles",
     "connection-unresolved": "{message}",
     "notifications-subject-unknown-variable-plural": "Variables de modèle inconnues : {names}.",
     "notifications-subject-unknown-variable-singular": "Variable de modèle inconnue : {names}.",
@@ -1373,8 +1372,7 @@
     "release-destination-none": "Ajoute une destination activée avant de publier ce workflow."
   },
   "availability": {
-    "host-platform": "Les builds {platform} nécessitent un hôte {platform} ; celui-ci est {host}.",
-    "construct-desktop-unavailable": "Les exports desktop Construct ne sont pas encore disponibles"
+    "host-platform": "Les builds {platform} nécessitent un hôte {platform} ; celui-ci est {host}."
   },
   "tour": {
     "label": "Visite guidée",

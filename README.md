@@ -2,7 +2,7 @@
 
 ![logo](./readme/full_white_bg_black_text.png)
 
-Pipelab is a desktop app and command-line tool for preparing and shipping game projects. Build Release workflows that take a project (Construct, Godot, Electron, Tauri), produce cross-platform builds, and deliver them to destinations such as Steam, itch.io, and Poki.
+Pipelab is a desktop app and command-line tool for preparing and shipping game projects. Build Release workflows that take a project (Construct, Godot, Electron), produce cross-platform builds, and deliver them to destinations such as Steam, itch.io, and Poki.
 
 ## 🏗️ Orchestration Overview
 
@@ -111,7 +111,7 @@ Both commands build the CLI bundle and ship its UI and asset templates with the 
 - **`apps/cli`**: The headless engine and WebSocket server.
 - **`apps/desktop`**: The Electron lifecycle and IPC handlers.
 - **`apps/ui`**: Rendering and visual graph interaction.
-- **`packages/*`**: Shared logic, constants, and built-in providers (`packages/providers`: Construct, Godot, Electron, Tauri, Steam, itch.io, Poki).
+- **`packages/*`**: Shared logic, constants, and built-in providers (`packages/providers`: Construct, Godot, Electron, Steam, itch.io, Poki).
 
 ---
 

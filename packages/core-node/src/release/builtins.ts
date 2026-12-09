@@ -4,6 +4,7 @@ import {
   bundleProducerDescriptor,
   bundleZipOutput,
   deploymentFolderName,
+  existingBuildProducerDescriptor,
   folderDestinationDescriptor,
   folderOutput,
   folderSourceDescriptor,
@@ -415,8 +416,34 @@ const passthroughProducer: ReleaseProducerDefinition = {
   },
 };
 
+/** Re-publishes the folder under each enabled target's platform and architecture. */
+const existingBuildProducer: ReleaseProducerDefinition = {
+  ...existingBuildProducerDescriptor,
+  validate: () => [],
+  compile: (input, config) => {
+    const steps: WorkflowStep[] = [];
+    const artifacts: Record<string, CompiledArtifact> = {};
+    for (const target of config.targets.filter((item) => item.enabled)) {
+      const descriptor = existingBuildProducerDescriptor.targets.find(
+        (item) => item.id === target.id,
+      )?.output;
+      if (!descriptor) throw new Error(`Unknown existing build target: ${target.id}`);
+      const stepId = `${config.id}-${target.id}`;
+      steps.push({
+        id: stepId,
+        uses: CORE_WORKFLOW_TASKS.passthrough,
+        needs: [input.reference.stepId],
+        artifactInputs: { path: input.reference },
+        artifacts: { output: { descriptor } },
+      });
+      artifacts[target.id] = { reference: { stepId, artifact: "output" }, descriptor };
+    }
+    return { steps, artifacts };
+  },
+};
+
 export const builtInReleaseDefinitions: ProviderReleaseDefinition = {
   sources: [folderSource, webFolderSource, genericZipSource, webZipSource],
-  producers: [passthroughProducer, unzipProducer, bundleProducer],
+  producers: [passthroughProducer, unzipProducer, bundleProducer, existingBuildProducer],
   destinations: [folderDestination, zipDestination],
 };

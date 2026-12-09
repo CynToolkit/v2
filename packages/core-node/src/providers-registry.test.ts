@@ -104,7 +104,6 @@ describe("provider compatibility and composition", () => {
       "@pipelab/plugin-notifications",
       "@pipelab/plugin-poki",
       "@pipelab/plugin-steam",
-      "@pipelab/plugin-tauri",
     ]);
     expect(Object.keys(createBuiltInWorkflowTaskFactories()).toSorted()).toEqual([
       "@pipelab/plugin-construct/export-construct-project",
@@ -114,7 +113,6 @@ describe("provider compatibility and composition", () => {
       "@pipelab/plugin-itch/itch-upload",
       "@pipelab/plugin-poki/poki-upload",
       "@pipelab/plugin-steam/steam-upload",
-      "@pipelab/plugin-tauri/tauri:package:v2",
     ]);
   });
   it("derives metadata and Release definitions directly from the same list", async () => {
@@ -147,7 +145,6 @@ describe("provider compatibility and composition", () => {
       "@pipelab/plugin-electron/prebuilt",
       "@pipelab/plugin-electron/producer",
       "@pipelab/plugin-godot/producer",
-      "@pipelab/plugin-tauri/producer",
     ]);
     expect(contributedIds("destinations")).toEqual([
       "@pipelab/pipelab-cloud/destination",
@@ -165,13 +162,12 @@ describe("Construct outputs in destinations and producers", () => {
   );
   const destinations = builtInProviders.flatMap((provider) => provider.release?.destinations ?? []);
 
-  it("accepts the Construct web output in the Electron, Tauri and Poki web consumers", () => {
+  it("accepts the Construct web output in the Electron and Poki web consumers", () => {
     const webOutput = constructProducer?.targets.find((target) => target.id === "web")?.output;
     expect(webOutput).toBeDefined();
     for (const producerId of [
       "@pipelab/plugin-electron/producer",
       "@pipelab/plugin-electron/prebuilt",
-      "@pipelab/plugin-tauri/producer",
     ]) {
       const accepts = producers.find((producer) => producer.id === producerId)?.accepts;
       expect(matchesArtifact(webOutput!, accepts!)).toBe(true);
@@ -187,7 +183,7 @@ describe("Construct outputs in destinations and producers", () => {
       constructProducer?.targets
         .filter((target) => target.buildType === "desktop")
         .map((target) => target.output) ?? [];
-    expect(constructOutputs).toHaveLength(3);
+    expect(constructOutputs).toHaveLength(7);
     const acceptsAll = (destinationId: string) =>
       constructOutputs.every((output) =>
         matchesArtifact(output!, destinations.find((item) => item.id === destinationId)!.accepts),

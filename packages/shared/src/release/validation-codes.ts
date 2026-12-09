@@ -82,7 +82,6 @@ export const validationCodes = [
   "release.build.target.invalid",
   "release.build.target.type",
   "release.build.target.unavailable",
-  "release.build.target.unavailable.construct-desktop-unavailable",
   "release.build.target.unavailable.host-platform",
   "release.build.target.unknown",
   "release.builds.invalid",

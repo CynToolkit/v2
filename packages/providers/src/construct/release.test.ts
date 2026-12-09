@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import plugin, { constructSource } from "./index";
+import { CONSTRUCT_EXPORT_TYPES, CONSTRUCT_EXPORTS } from "./export-types";
 import { constructProducer } from "./producer";
 
 describe("Construct release validation", () => {
@@ -127,70 +128,99 @@ describe("Construct producer", () => {
     });
   });
 
-  it("declares the web target and the three desktop targets with their descriptors", () => {
+  it("declares the web target and a desktop target per architecture of each desktop export", () => {
     expect(
-      constructProducer.targets.map((item) => ({
-        id: item.id,
-        buildType: item.buildType,
-        output: item.output,
-      })),
+      constructProducer.targets.map((item) => [
+        item.id,
+        item.buildType,
+        item.output?.technology,
+        item.output?.platform,
+        item.output?.architecture,
+      ]),
     ).toEqual([
-      {
-        id: "web",
-        buildType: "web",
-        output: {
-          kind: "application",
-          technology: "construct",
-          platform: "web",
-          container: "directory",
-        },
-      },
-      {
-        id: "webview2-windows-x64",
-        buildType: "desktop",
-        output: {
-          kind: "application",
-          technology: "webview2",
-          platform: "windows",
-          architecture: "x64",
-          container: "directory",
-        },
-      },
-      {
-        id: "wkwebview-macos-arm64",
-        buildType: "desktop",
-        output: {
-          kind: "application",
-          technology: "wkwebview",
-          platform: "macos",
-          architecture: "arm64",
-          container: "directory",
-        },
-      },
-      {
-        id: "cef-linux-x64",
-        buildType: "desktop",
-        output: {
-          kind: "application",
-          technology: "cef",
-          platform: "linux",
-          architecture: "x64",
-          container: "directory",
-        },
-      },
+      ["web", "web", "construct", "web", undefined],
+      ["webview2-windows-x64", "desktop", "webview2", "windows", "x64"],
+      ["webview2-windows-arm64", "desktop", "webview2", "windows", "arm64"],
+      ["webview2-windows-ia32", "desktop", "webview2", "windows", "ia32"],
+      ["wkwebview-macos-arm64", "desktop", "wkwebview", "macos", "arm64"],
+      ["cef-linux-x64", "desktop", "cef", "linux", "x64"],
+      ["cef-linux-arm64", "desktop", "cef", "linux", "arm64"],
+      ["cef-linux-arm", "desktop", "cef", "linux", "arm"],
     ]);
+    for (const item of constructProducer.targets) {
+      expect(item.output).toMatchObject({ kind: "application", container: "directory" });
+    }
   });
 
-  it("makes the web target available and the desktop targets unavailable for now", () => {
-    expect(target("web").isAvailable?.(context.host)).toEqual({ available: true });
-    expect(target("web").fields ?? []).toEqual([]);
-    for (const id of ["webview2-windows-x64", "wkwebview-macos-arm64", "cef-linux-x64"]) {
-      expect(target(id).isAvailable?.(context.host)).toEqual({
-        available: false,
-        code: "construct-desktop-unavailable",
-        reason: "Construct desktop exports are not available yet",
-      });
+  // The export runs in a browser that drives Construct's editor, so no target depends on the host OS.
+  it.each([
+    { platform: "linux", architecture: "x64" },
+    { platform: "win32", architecture: "x64" },
+    { platform: "darwin", architecture: "arm64" },
+  ] as const)("makes every target available on a $platform host", (host) => {
+    for (const item of constructProducer.targets) {
+      expect(item.isAvailable?.(host)).toEqual({ available: true });
     }
+    expect(target("web").fields ?? []).toEqual([]);
+  });
+
+  it("declares one target per build of each export type, built from the shared export table", () => {
+    const builds = CONSTRUCT_EXPORT_TYPES.flatMap((exportType) =>
+      CONSTRUCT_EXPORTS[exportType].builds.map((build) => ({ exportType, ...build })),
+    );
+    expect(constructProducer.targets.map((item) => item.id)).toEqual(
+      builds.map((build) => build.targetId),
+    );
+    for (const { exportType, targetId, output } of builds) {
+      const compiled = constructProducer.compile(input, producerConfig([targetId]), context);
+      expect(compiled.steps[0]).toMatchObject({ with: { exportType } });
+      expect(compiled.artifacts[targetId]?.descriptor).toEqual(output);
+    }
+  });
+
+  it("offers every architecture folder of the Windows and Linux exports, named as Node names them", () => {
+    const architecturesOf = (platform: string) =>
+      constructProducer.targets
+        .filter((item) => item.output?.platform === platform)
+        .map((item) => item.output?.architecture);
+    expect(architecturesOf("windows")).toEqual(["x64", "arm64", "ia32"]);
+    expect(architecturesOf("linux")).toEqual(["x64", "arm64", "arm"]);
+    expect(target("webview2-windows-ia32")).toBeDefined();
+    expect(
+      constructProducer.compile(input, producerConfig(["webview2-windows-ia32"]), context).steps[1],
+    ).toMatchObject({ with: { subdirectory: "x86" } });
+  });
+
+  it("runs the editor export once for all architectures of an export type", () => {
+    const compiled = constructProducer.compile(
+      input,
+      producerConfig(["cef-linux-x64", "cef-linux-arm64", "cef-linux-arm"]),
+      context,
+    );
+    const ids = compiled.steps.map((step) => step.id);
+    expect(ids.filter((id) => id.endsWith("-export"))).toEqual(["construct-cef-export"]);
+    expect(compiled.steps.filter((step) => step.id.endsWith("-extract"))).toEqual([
+      expect.objectContaining({
+        id: "construct-cef-linux-x64-extract",
+        needs: ["construct-cef-export"],
+        with: { subdirectory: "x64" },
+      }),
+      expect.objectContaining({
+        id: "construct-cef-linux-arm64-extract",
+        needs: ["construct-cef-export"],
+        with: { subdirectory: "arm64" },
+      }),
+      expect.objectContaining({
+        id: "construct-cef-linux-arm-extract",
+        needs: ["construct-cef-export"],
+        with: { subdirectory: "arm" },
+      }),
+    ]);
+    expect(Object.keys(compiled.artifacts)).toEqual([
+      "cef-linux-x64",
+      "cef-linux-arm64",
+      "cef-linux-arm",
+    ]);
   });
 
   it("exports the web target with exportType web and unzips it into the web artifact", () => {
@@ -241,27 +271,43 @@ describe("Construct producer", () => {
     );
     expect(compiled.steps).toEqual([
       expect.objectContaining({
-        id: "construct-webview2-windows-x64-export",
+        id: "construct-webview2-export",
         uses: "@pipelab/plugin-construct/export-construct-project",
         with: expect.objectContaining({ exportType: "webview2", file: "/projects/game.c3p" }),
       }),
       expect.objectContaining({
         id: "construct-webview2-windows-x64-extract",
         uses: "@pipelab/core/archive/unzip",
-        needs: ["construct-webview2-windows-x64-export"],
+        needs: ["construct-webview2-export"],
+        // The export holds one folder per architecture; the target publishes its own.
+        with: { subdirectory: "x64" },
         artifacts: { output: { descriptor: target("webview2-windows-x64").output } },
       }),
       expect.objectContaining({
-        id: "construct-cef-linux-x64-export",
+        id: "construct-cef-export",
         with: expect.objectContaining({ exportType: "cef" }),
       }),
-      expect.objectContaining({ id: "construct-cef-linux-x64-extract" }),
+      expect.objectContaining({
+        id: "construct-cef-linux-x64-extract",
+        with: { subdirectory: "x64" },
+      }),
     ]);
     expect(Object.keys(compiled.artifacts)).toEqual(["webview2-windows-x64", "cef-linux-x64"]);
     expect(compiled.artifacts["cef-linux-x64"]).toEqual({
       reference: { stepId: "construct-cef-linux-x64-extract", artifact: "output" },
       descriptor: target("cef-linux-x64").output,
     });
+  });
+
+  it("publishes the whole export for the web and macOS targets, which hold a single build", () => {
+    const compiled = constructProducer.compile(
+      input,
+      producerConfig(["web", "wkwebview-macos-arm64"]),
+      context,
+    );
+    for (const step of compiled.steps.filter((item) => item.id.endsWith("-extract"))) {
+      expect(step).not.toHaveProperty("with");
+    }
   });
 
   it("exports the web target once when web and desktop targets are enabled together", () => {

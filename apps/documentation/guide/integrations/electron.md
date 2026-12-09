@@ -2,6 +2,8 @@
 
 The Electron provider provides a Release workflow producer for web directory artifacts.
 
+Electron stays available when you add a build. Pipelab adds it by default for a source with no desktop export of its own, such as a web app folder. Construct and Godot sources default to the engine's own desktop export, but you can still add an Electron build next to it or instead of it.
+
 ## Patch executable
 
 Enable **Patch executable** (`patchExecutable: true`) when packaging a Windows app to add the `NvOptimusEnablement` and `AmdPowerXpressRequestHighPerformance` exports that request a high-performance GPU. The option defaults to off and applies to the package actions, including Release workflow builds. It is skipped for Linux and macOS targets; installer creation and preview do not apply it.

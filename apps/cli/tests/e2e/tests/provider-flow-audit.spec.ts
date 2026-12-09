@@ -19,8 +19,6 @@ import { createLocalHost, runWorkflow } from "@pipelab/workflow-runtime";
 const flows = [
   ["construct", "electron", "windows-x64", "steam"],
   ["construct", "electron", "windows-x64", "itch"],
-  ["construct", "tauri", "windows-x64", "steam"],
-  ["construct", "tauri", "windows-x64", "itch"],
   ["construct", "direct", "web", "poki"],
   ["construct", "direct", "web", "itch"],
   ["godot", "godot", "windows-x64", "steam"],

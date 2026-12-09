@@ -70,10 +70,10 @@ describe("core Release filesystem providers", () => {
       "@pipelab/core/passthrough",
       "@pipelab/core/unzip",
       "@pipelab/core/bundle",
+      "@pipelab/core/existing-build",
       "@pipelab/plugin-construct/producer",
       "@pipelab/plugin-electron/producer",
       "@pipelab/plugin-electron/prebuilt",
-      "@pipelab/plugin-tauri/producer",
       "@pipelab/plugin-godot/producer",
     ]);
     expect(CORE_WORKFLOW_TASKS).toEqual({
@@ -189,6 +189,75 @@ describe("core Release filesystem providers", () => {
       CORE_WORKFLOW_TASKS.copy,
     ]);
     expect(workflow.steps.at(-1)?.with).toMatchObject({ to: "/output/Deployment 1" });
+  });
+
+  it("tags a folder built elsewhere with its platform so Steam accepts it", () => {
+    const steam = (input: { buildId: string; targetId: string } | { source: true }) => ({
+      id: "steam",
+      provider: "@pipelab/plugin-steam/destination",
+      enabled: true,
+      config: { accountConnectionId: "steam-account", appId: "480100" },
+      slots: [{ id: "windows", enabled: true, input, config: { depotId: "480101" } }],
+    });
+    const existing = {
+      id: "mine",
+      type: "desktop",
+      engine: "@pipelab/core/existing-build",
+      input: { source: true } as const,
+      config: {},
+      targets: [{ id: "windows-x64", config: {} }],
+    };
+    const { workflow } = planAndCompile(
+      release(
+        "@pipelab/core/source/folder",
+        { path: "/my-windows-build" },
+        [existing],
+        [steam({ buildId: "mine", targetId: "windows-x64" })],
+      ),
+    );
+    expect(workflow.steps.find((step) => step.id === "mine-windows-x64")).toMatchObject({
+      uses: CORE_WORKFLOW_TASKS.passthrough,
+      artifacts: {
+        output: {
+          descriptor: {
+            kind: "application",
+            platform: "windows",
+            architecture: "x64",
+            container: "directory",
+          },
+        },
+      },
+    });
+
+    // The untagged folder alone is not a Windows build, so Steam still refuses it.
+    const refused = planRelease(
+      release(
+        "@pipelab/core/source/folder",
+        { path: "/my-windows-build" },
+        [],
+        [steam({ source: true })],
+      ),
+      buildCoreReleaseRegistry(),
+      { host },
+    );
+    expect(refused.issues.some((issue) => issue.severity === "error")).toBe(true);
+  });
+
+  it("offers an existing-build target for every platform and architecture Steam can take", () => {
+    const engine = buildCoreReleaseRegistry().producers.find(
+      (producer) => producer.id === "@pipelab/core/existing-build",
+    )!;
+    expect(engine.targets.map((target) => target.id)).toEqual([
+      "windows-x64",
+      "windows-arm64",
+      "windows-ia32",
+      "macos-arm64",
+      "macos-x64",
+      "linux-x64",
+      "linux-arm64",
+      "linux-arm",
+    ]);
+    expect(new Set(engine.targets.map((target) => target.buildType))).toEqual(new Set(["desktop"]));
   });
 
   it("requires a build for Folder destinations and no other built-in destination", () => {

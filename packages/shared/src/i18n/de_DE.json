@@ -1359,7 +1359,6 @@
     "zip-output-path-required": "Für {name} ist ein ZIP-Ausgabepfad erforderlich.",
     "folder-source-path-required": "Ein Ordnerpfad ist erforderlich.",
     "release-build-target-unavailable-host-platform": "{platform}-Builds benötigen einen {platform}-Host; dieser ist {host}.",
-    "release-build-target-unavailable-construct-desktop-unavailable": "Construct-Desktop-Exporte sind noch nicht verfügbar",
     "connection-unresolved": "{message}",
     "notifications-subject-unknown-variable-plural": "Unbekannte Vorlagenvariablen: {names}.",
     "notifications-subject-unknown-variable-singular": "Unbekannte Vorlagenvariable: {names}.",
@@ -1373,8 +1372,7 @@
     "release-destination-none": "Füge ein aktiviertes Ziel hinzu, bevor du diesen Workflow veröffentlichst."
   },
   "availability": {
-    "host-platform": "{platform}-Builds benötigen einen {platform}-Host; dieser ist {host}.",
-    "construct-desktop-unavailable": "Construct-Desktop-Exporte sind noch nicht verfügbar"
+    "host-platform": "{platform}-Builds benötigen einen {platform}-Host; dieser ist {host}."
   },
   "tour": {
     "label": "Geführte Tour",

@@ -6,6 +6,8 @@ export interface ConstructTargets {
   id: string;
   buildType: "web" | "desktop";
   exportType: ConstructExportType;
+  /** Folder of the unzipped export that holds this target's build; see `ConstructExportDefinition`. */
+  archiveSubdirectory?: string;
   output: ArtifactDescriptor;
   isAvailable: () => Availability;
 }

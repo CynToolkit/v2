@@ -44,7 +44,6 @@ export default defineConfig({
             { text: "Construct 3", link: "/guide/integrations/construct" },
             { text: "Godot", link: "/guide/integrations/godot" },
             { text: "Electron", link: "/guide/integrations/electron" },
-            { text: "Tauri", link: "/guide/integrations/tauri" },
             { text: "Publishing overview", link: "/guide/publishing/" },
             { text: "Steam", link: "/guide/publishing/steam" },
             { text: "itch.io", link: "/guide/publishing/itch" },

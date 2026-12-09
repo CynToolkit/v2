@@ -102,7 +102,7 @@ describe("public provider helper API", () => {
     ).rejects.toThrow(/abort|cancel/i);
   });
 
-  it.each(["electron", "tauri"])(
+  it.each(["electron"])(
     "resolves bundled %s assets through the explicit host",
     async (provider) => {
       const resolver = vi.spyOn(context, "resolveBundledAsset");

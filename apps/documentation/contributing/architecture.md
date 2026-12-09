@@ -12,7 +12,7 @@ This is an implementation map for contributors, not a promise of a stable public
 | `packages/core-node`        | Node-side context, HTTP/WebSocket server, handlers, build history, persistence, and adapters that host providers/workflows.                 |
 | `packages/shared`           | Shared types, schemas, configuration, provider definitions, and Release workflow planning/compiler contracts.                               |
 | `packages/workflow-runtime` | Host-abstracted version 1 task execution contracts and runtime.                                                                             |
-| `packages/providers`        | Construct, Electron, Godot, Tauri, Steam, Itch, and Poki implementations and tests, isolated in provider folders and versioned together.    |
+| `packages/providers`        | Construct, Electron, Godot, Steam, Itch, and Poki implementations and tests, isolated in provider folders and versioned together.           |
 | `packages/plugin-core`      | Generic filesystem, archive, download, process and package helpers below providers; no core-node dependency.                                |
 | `workers/*`, `supabase/`    | Cloudflare Worker APIs and database migrations/functions for cloud services.                                                                |
 

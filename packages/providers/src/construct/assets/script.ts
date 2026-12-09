@@ -13,7 +13,11 @@ import type {
   ConstructLoginFailure,
   WaitForLocatorWithAbortOptions,
 } from "./script.types";
-import { CONSTRUCT_EXPORT_TYPES, type ConstructExportType } from "../export-types";
+import {
+  CONSTRUCT_EXPORT_TYPES,
+  CONSTRUCT_EXPORTS,
+  type ConstructExportType,
+} from "../export-types";
 
 const CONSTRUCT_READY_TIMEOUT_MS = 15_000;
 const CONSTRUCT_SETTINGS_SEED_TIMEOUT_MS = 15_000;
@@ -28,20 +32,6 @@ const DESKTOP_OPTIONS_DIALOG_TIMEOUT_MS = 10_000;
 
 export { CONSTRUCT_EXPORT_TYPES, type ConstructExportType };
 
-const CONSTRUCT_EXPORT_TYPE_LABELS: Record<ConstructExportType, string> = {
-  web: "Web (HTML5)",
-  webview2: "Windows (WebView2)",
-  wkwebview: "macOS (WKWebView)",
-  cef: "Linux (CEF)",
-};
-
-const CONSTRUCT_EXPORT_ITEM_TEXT: Record<ConstructExportType, string | RegExp> = {
-  web: "Web (HTML5)",
-  webview2: /WebView2/,
-  wkwebview: /WKWebView/,
-  cef: /CEF/,
-};
-
 export const parseConstructExportType = (value: unknown): ConstructExportType => {
   if (value === undefined || value === "") return "web";
   const exportType = CONSTRUCT_EXPORT_TYPES.find((type) => type === value);
@@ -50,10 +40,10 @@ export const parseConstructExportType = (value: unknown): ConstructExportType =>
 };
 
 export const constructExportTypeLabel = (exportType: ConstructExportType): string =>
-  CONSTRUCT_EXPORT_TYPE_LABELS[exportType];
+  CONSTRUCT_EXPORTS[exportType].label;
 
 export const constructExportItemText = (exportType: ConstructExportType): string | RegExp =>
-  CONSTRUCT_EXPORT_ITEM_TEXT[exportType];
+  CONSTRUCT_EXPORTS[exportType].itemText;
 
 class ConstructExportTypeUnavailableError extends Error {}
 
