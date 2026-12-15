@@ -45,3 +45,4 @@ export {
 } from "./strict-config-persistence";
 
 export { getPipelabCloudDownloadUrl } from "./pipelab-cloud";
+export * from "./telemetry";

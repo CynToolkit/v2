@@ -20,6 +20,7 @@
     <DevBenefitsOverride v-if="isDevMode" />
     <WebFilePicker v-if="uiStore.isFilePickerVisible" />
     <ConnectionTestPromptDialog />
+    <TelemetryConsent />
     <Toast />
   </div>
 </template>
@@ -28,6 +29,8 @@
 import { defineAsyncComponent, onMounted, onUnmounted, ref, provide, watch } from "vue";
 import { useRouter } from "vue-router";
 import { handle } from "./composables/handlers";
+import { applyTelemetryChoice } from "./plugins/posthog";
+import TelemetryConsent from "./components/TelemetryConsent.vue";
 import type { Locales } from "@pipelab/shared";
 import { resolveLocale } from "@pipelab/shared";
 import { useLogger, MessageSchema } from "@pipelab/shared";
@@ -173,6 +176,13 @@ watch(
       setDateLocale(supportedLocale);
     }
   },
+  { immediate: true },
+);
+
+// Reporting starts only once the settings say "granted"; it stops again when they are changed.
+watch(
+  () => (settingsStore.loaded ? settingsStore.settings?.telemetry : undefined),
+  (choice) => applyTelemetryChoice(choice),
   { immediate: true },
 );
 

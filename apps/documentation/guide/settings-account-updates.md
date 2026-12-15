@@ -6,8 +6,9 @@ development mode.
 
 ## General and advanced settings
 
-The General section includes autosave, theme, language, time format, and
-onboarding tour controls.
+The General section includes autosave, theme, language, time format, usage and
+crash reports, and onboarding tour controls. Reports are off until you allow
+them; see [Privacy and usage reports](./privacy.md).
 
 **Language** is **Automatic** by default: it follows the language of your
 browser or system and falls back to English when Pipelab is not translated into

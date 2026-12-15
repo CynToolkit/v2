@@ -901,7 +901,9 @@
     "package-cache-confirm-message": "Are you sure you want to clean the package cache? The application will restart automatically to complete the operation.",
     "package-cache-cleared-restarting": "Package cache cleared. Relaunching the application…",
     "package-cache-clear-failed": "Failed to clear package cache.",
-    "unable-restart-dashboard-guide": "Unable to restart the dashboard guide."
+    "unable-restart-dashboard-guide": "Unable to restart the dashboard guide.",
+    "telemetry": "Usage and crash reports",
+    "telemetry-description": "Send anonymous usage and crash reports to help fix problems. Off until you allow it."
   },
   "auth": {
     "welcome-back": "Welcome Back",
@@ -1568,5 +1570,13 @@
   "project-settings": {
     "description": "Settings that belong to this project only. The app's own settings are in Settings.",
     "sections": "Project settings sections"
+  },
+  "telemetry-consent": {
+    "title": "Help improve Pipelab?",
+    "body": "Allow anonymous usage and crash reports. They never include your workflows, connections or account details, and you can change this any time in Settings.",
+    "allow": "Allow",
+    "decline": "No thanks",
+    "more": "What is sent",
+    "region-label": "Help improve Pipelab?"
   }
 }

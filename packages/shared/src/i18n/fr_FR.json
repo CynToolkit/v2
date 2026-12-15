@@ -901,7 +901,9 @@
     "package-cache-confirm-message": "Voulez-vous vraiment nettoyer le cache des paquets ? L'application redémarrera automatiquement pour terminer l'opération.",
     "package-cache-cleared-restarting": "Cache des paquets nettoyé. Redémarrage de l'application…",
     "package-cache-clear-failed": "Échec du nettoyage du cache des paquets.",
-    "unable-restart-dashboard-guide": "Impossible de redémarrer le guide du tableau de bord."
+    "unable-restart-dashboard-guide": "Impossible de redémarrer le guide du tableau de bord.",
+    "telemetry": "Rapports d'utilisation et de plantage",
+    "telemetry-description": "Envoie des rapports anonymes d'utilisation et de plantage pour aider à corriger les problèmes. Désactivé tant que vous ne l'autorisez pas."
   },
   "auth": {
     "welcome-back": "Bon retour",
@@ -1568,5 +1570,13 @@
   "project-settings": {
     "description": "Réglages propres à ce projet. Les paramètres de l’application sont dans Paramètres.",
     "sections": "Sections des paramètres du projet"
+  },
+  "telemetry-consent": {
+    "title": "Aider à améliorer Pipelab ?",
+    "body": "Autoriser les rapports anonymes d'utilisation et de plantage. Ils n'incluent jamais vos workflows, connexions ou données de compte, et vous pouvez changer d'avis à tout moment dans les réglages.",
+    "allow": "Autoriser",
+    "decline": "Non merci",
+    "more": "Ce qui est envoyé",
+    "region-label": "Aider à améliorer Pipelab ?"
   }
 }

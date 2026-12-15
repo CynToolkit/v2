@@ -10,6 +10,11 @@ export interface CrashReportClient {
 export interface CrashReporterOptions {
   /** `undefined` disables reporting (non-production builds). */
   client: CrashReportClient | undefined;
+  /**
+   * Asked before every report and flush, so a user who turns reporting off stops it immediately.
+   * Omitted means always allowed.
+   */
+  isEnabled?: () => boolean;
   /** Identifies the reporting process, e.g. `desktop-main-process`. */
   distinctId: string;
   version: string;
@@ -52,13 +57,20 @@ const withTimeout = async (work: Promise<unknown>, timeoutMs: number): Promise<v
 
 export const createCrashReporter = (options: CrashReporterOptions): CrashReporter => {
   const { client, distinctId, version } = options;
+  const isEnabled = () => {
+    try {
+      return options.isEnabled?.() ?? true;
+    } catch {
+      return false;
+    }
+  };
   const platform = options.platform ?? process.platform;
   const homeDirectory = options.homeDirectory ?? homedir();
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
   return {
     async report(event, error) {
-      if (!client) return;
+      if (!client || !isEnabled()) return;
       try {
         const message = error instanceof Error ? error.message : String(error);
         const stack = error instanceof Error ? error.stack : undefined;
