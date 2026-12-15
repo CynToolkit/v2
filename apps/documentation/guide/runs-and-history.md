@@ -43,7 +43,7 @@ The run detail page shows:
 - each workflow step and its status, with a progress ring in place of the spinner and its percentage at the end of the title line for a running step that reports one, such as a Steam upload (hover it for what the step is doing), or a short note while it waits;
 - provider phases nested under steps, including skipped, failed, and unreported work; a finished phase shows only its title, with its duration at the right end of the line, and its detail is a hover away, while a running, skipped or failed phase and any warning keep their text visible;
 - step logs, which can be filtered by step;
-- artifacts produced by build steps, each with the step that made it and its technology;
+- artifacts produced by build steps, each with the step that made it, its technology and its size (a single file also gets a SHA-256 checksum; a folder gets none);
 - destination delivery results, grouped by destination (named as configured when the run started), each line naming the artifact delivered and the step that made it, with its time at the right.
 
 The header gives the status, start time, duration, how many steps have finished

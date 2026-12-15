@@ -106,6 +106,7 @@ describe("release beforeDeploy hook", () => {
         stage: "beforeDeploy",
         input: workspaceRoot,
         copy: true,
+        staging: join(root, "run-staging", "before-deploy"),
         command,
         destinationId: "destination-id",
         slotId: "slot-id",
@@ -135,6 +136,8 @@ describe("release beforeDeploy hook", () => {
       const { workspaceRoot, staged } = await runHook("echo hooked > marker.txt");
 
       expect(staged.startsWith(workspaceRoot)).toBe(false);
+      // The copy lives in the run's own staging folder, not in a temporary one.
+      expect(staged).toContain(join("run-staging", "before-deploy"));
       await expect(readFile(join(staged, "marker.txt"), "utf8")).resolves.toBe("hooked\n");
       await expect(readFile(join(staged, "index.html"), "utf8")).resolves.toBe("<html></html>");
       await expect(access(join(workspaceRoot, "marker.txt"))).rejects.toThrow();

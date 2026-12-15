@@ -2,6 +2,7 @@ import {
   chmod,
   cp,
   lstat,
+  mkdir,
   mkdtemp,
   readlink,
   readdir,
@@ -218,12 +219,12 @@ export const releaseHookWorkflowTask: WorkflowTask<ProviderServices> = async (co
     throw new Error("Hook input must be a local file or directory.");
   if (directory) await assertNoExternalSymlinks(source);
   ensureNotAborted(signal);
-  // Stage in Pipelab's temp folder, never inside the workspace: the input can be the workspace
-  // root itself (a decompressed export), and a directory cannot be copied into itself.
+  // Stage in the run's staging folder, never inside the workspace: the input can be the workspace
+  // root itself (a decompressed export), and a directory cannot be copied into itself. The folder
+  // belongs to the run, so it stays with the artifact and is removed with the run.
   const staging =
-    inputs.copy === true
-      ? await context.services.context.createTempFolder("release-hook-")
-      : undefined;
+    inputs.copy === true ? requiredString(inputs.staging, "staging folder") : undefined;
+  if (staging) await mkdir(staging, { recursive: true });
   const artifact = staging ? join(staging, basename(input)) : source;
   const cwd = directory ? artifact : dirname(artifact);
   try {
