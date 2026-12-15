@@ -98,7 +98,7 @@ describe("Steam upload progress", () => {
   it("reports the upload percentage, and names the pass when SteamCMD counts from 0% again", async () => {
     workspace = await mkdtemp(join(tmpdir(), "pipelab-steam-progress-"));
     const upload = vi.mocked(runWithLiveLogs);
-    upload.mockResolvedValueOnce(undefined).mockImplementationOnce(async (...args) => {
+    upload.mockImplementationOnce(async (...args) => {
       const onStdout = args[4]?.onStdout;
       for (const chunk of [
         "\u001b[0m\nUploading content...\n.\u001b[0m 100.0MB (50%)\r\u001b[0m",
@@ -148,7 +148,6 @@ describe("Steam upload progress", () => {
 
     expect(result.status).toBe("completed");
     expect(progress).toEqual([
-      { message: "Logging in to Steam", percent: undefined },
       { message: "Uploading to Steam", percent: undefined },
       { message: "Uploading to Steam", percent: 50 },
       { message: "Uploading to Steam", percent: 100 },

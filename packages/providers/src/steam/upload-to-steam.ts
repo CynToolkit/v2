@@ -39,16 +39,6 @@ export const runSteamCmdExclusively = async <TResult>(
 export const steamStepDirectoryName = (stepId: string): string =>
   stepId.replace(/[^A-Za-z0-9._-]+/g, "_");
 
-export const createSteamLoginArgs = (username: string): string[] => [
-  "+@ShutdownOnFailedCommand",
-  "1",
-  "+@NoPromptForPassword",
-  "1",
-  "+login",
-  username,
-  "+quit",
-];
-
 export const createSteamUploadArgs = (username: string, appBuildPath: string): string[] => [
   "+@ShutdownOnFailedCommand",
   "1",
@@ -217,21 +207,6 @@ export const createSteamUploadTask =
     await runSteamCmdExclusively(
       steamcmdPath,
       async () => {
-        reportProgress({ message: "Logging in to Steam" });
-        try {
-          authPrompt = false;
-          await runSteamCommand(createSteamLoginArgs(username));
-          if (authPrompt) throw new Error("SteamCMD requires an interactive login");
-        } catch (error) {
-          if (signal.aborted || (error instanceof Error && error.name === "AbortError"))
-            throw error;
-          const reason = error instanceof Error ? error.message : String(error);
-          throw new Error(
-            `SteamCMD could not reuse the saved login for ${username}. Run this command in a terminal to authenticate the same SteamCMD installation, then retry:\n\n${manualLoginCommand}\n\n${reason}`,
-            { cause: error },
-          );
-        }
-
         reportProgress({ message: "Uploading to Steam" });
         try {
           authPrompt = false;
@@ -243,7 +218,7 @@ export const createSteamUploadTask =
           if (authPrompt) {
             const reason = error instanceof Error ? error.message : String(error);
             throw new Error(
-              `SteamCMD lost the saved login for ${username}. Run this command in a terminal to authenticate the same SteamCMD installation, then retry:\n\n${manualLoginCommand}\n\n${reason}`,
+              `SteamCMD could not reuse the saved login for ${username}. Run this command in a terminal to authenticate the same SteamCMD installation, then retry:\n\n${manualLoginCommand}\n\n${reason}`,
               { cause: error },
             );
           }
