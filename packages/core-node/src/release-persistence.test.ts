@@ -1192,7 +1192,7 @@ describe("ReleasePersistence", () => {
     );
 
     const load = new ReleasePersistence(context).loadWithProject("workflow-1", "project-1");
-    await expect(load).rejects.toThrow("does not belong to integration '@pipelab/plugin-steam'");
+    await expect(load).rejects.toThrow("does not belong to integration 'Steam Account'");
   });
 
   it("preflights unbound aliases and rejects a wrong explicit Desktop binding", async () => {

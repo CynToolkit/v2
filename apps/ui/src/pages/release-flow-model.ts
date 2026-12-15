@@ -1,5 +1,6 @@
 import { availabilityText, validationIssueText } from "../utils/validation-issue-text";
 import { toRaw } from "vue";
+import type { ReleaseStatusKind } from "../components/ReleaseStatus.types";
 import { targetDisplayLabel, targetIconClass } from "../utils/target-display";
 import {
   BUNDLE_PATHS_KEY,
@@ -752,20 +753,13 @@ export const deploymentSlotLabel = (
     ? translate("release-flow.deployment-default", { index: index + 1 })
     : `Deployment ${index + 1}`);
 
-export const readinessLabel = (
+export const readinessStatus = (
   enabled: boolean,
   configured: boolean,
   hasIssues: boolean,
-  translate?: ReleaseTranslate,
-) => {
-  if (!enabled) return translate ? translate("release-flow.disabled") : "Disabled";
-  return configured && !hasIssues
-    ? translate
-      ? translate("release-flow.ready")
-      : "Ready"
-    : translate
-      ? translate("release-flow.needs-attention")
-      : "Needs attention";
+): ReleaseStatusKind => {
+  if (!enabled) return "disabled";
+  return configured && !hasIssues ? "ready" : "attention";
 };
 
 export type ReleaseRepairRoute = "connections" | "builds" | "configuration" | "issues";

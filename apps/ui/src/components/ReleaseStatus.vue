@@ -15,38 +15,40 @@
 import LoadingIndicator from "./LoadingIndicator.vue";
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import type { ReleaseStatusProps } from "./ReleaseStatus.types";
+import type { ReleaseStatusKind, ReleaseStatusProps } from "./ReleaseStatus.types";
 
 /**
  * Quiet readiness indicator: a dot for things that need work, nothing visible for "Ready", and
- * muted text for neutral states such as "Disabled". The label stays available to assistive tech.
+ * muted text for neutral states such as "Disabled". The text stays available to assistive tech.
  */
 const props = defineProps<ReleaseStatusProps>();
 const { t } = useI18n();
-const kind = computed(() =>
-  props.label === "Ready"
-    ? "ready"
-    : props.label === "Checking"
-      ? "checking"
-      : props.label === "Needs attention" || props.label === "Output required"
-        ? "problem"
-        : "neutral",
-);
-const translatedLabel = computed(() => {
-  const keyByLabel: Record<string, string> = {
-    Ready: "app.ready",
-    "Needs attention": "app.needs-attention",
-    "Output required": "app.output-required",
-    Disabled: "app.disabled",
-    Unavailable: "app.unavailable",
-    "Not configured": "app.not-configured",
-    Checking: "app.checking",
-    "Not used": "app.not-used",
-    "Ready to ship": "app.ready-to-ship",
-  };
-  const key = keyByLabel[props.label];
-  return key ? t(key) : props.label;
+
+const LABEL_KEYS: Record<ReleaseStatusKind, string> = {
+  ready: "app.ready",
+  attention: "app.needs-attention",
+  "output-required": "app.output-required",
+  checking: "app.checking",
+  disabled: "app.disabled",
+  unavailable: "app.unavailable",
+  "not-configured": "app.not-configured",
+  "not-used": "app.not-used",
+};
+
+const kind = computed(() => {
+  switch (props.status) {
+    case "ready":
+      return "ready";
+    case "checking":
+      return "checking";
+    case "attention":
+    case "output-required":
+      return "problem";
+    default:
+      return "neutral";
+  }
 });
+const translatedLabel = computed(() => props.label ?? t(LABEL_KEYS[props.status]));
 </script>
 
 <style scoped>

@@ -1,12 +1,18 @@
 import { isRecord } from "../guards";
 import type { InferOutput } from "valibot";
-import { object, string, optional, literal, array } from "valibot";
+import { object, string, optional, literal, array, record } from "valibot";
 import { isSafePersistedId } from "../persisted-id";
 
 export const FileRepoProjectValidator = object({
   id: string(),
   name: string(),
   description: string(),
+  /**
+   * The connection chosen for each editor-only integration (`IntegrationDefinition.editorOnly`),
+   * keyed by provider package name. It lives in this local index, never in a workflow, so it is not
+   * shared with other machines and never reaches a run.
+   */
+  integrations: optional(record(string(), string())),
 });
 
 export const SaveLocationWorkflowValidator = object({
@@ -56,6 +62,14 @@ const assertFileRepo: (value: unknown) => asserts value is FileRepo = (value) =>
         issues.push(`projects.${index}.${key} must be non-empty.`);
     if (typeof candidate.description !== "string")
       issues.push(`projects.${index}.description must be a string.`);
+    if (
+      candidate.integrations !== undefined &&
+      !(
+        isRecord(candidate.integrations) &&
+        Object.values(candidate.integrations).every((value) => typeof value === "string")
+      )
+    )
+      issues.push(`projects.${index}.integrations must map provider names to connection IDs.`);
     if (typeof candidate.id === "string") {
       if (!isSafePersistedId(candidate.id))
         issues.push(`projects.${index}.id must be a safe non-empty persisted ID.`);

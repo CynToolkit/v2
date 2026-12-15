@@ -115,7 +115,12 @@ const itchDestination = (...slots: ReleaseDestinationSlot[]) =>
   destination("itch", ITCH, { accountConnectionId: "itch-account", project: "space-game" }, slots);
 
 const pokiDestination = (...slots: ReleaseDestinationSlot[]) =>
-  destination("poki", POKI, { project: "space-game", name: "1.0.0", notes: "Weekly build" }, slots);
+  destination(
+    "poki",
+    POKI,
+    { accountConnectionId: "poki", project: "space-game", name: "1.0.0", notes: "Weekly build" },
+    slots,
+  );
 
 const folderDestination = (...slots: ReleaseDestinationSlot[]) =>
   destination(

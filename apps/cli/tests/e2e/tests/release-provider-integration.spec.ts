@@ -160,7 +160,7 @@ describe("release provider integration wiring", () => {
           id: "poki",
           provider: "@pipelab/plugin-poki/destination",
           enabled: true,
-          config: { project: "game", name: "1.0", notes: "release" },
+          config: { accountConnectionId: "poki", project: "game", name: "1.0", notes: "release" },
           slots: [
             { id: "web", enabled: true, input: { buildId: "godot", targetId: "web" }, config: {} },
           ],
@@ -195,7 +195,7 @@ describe("release provider integration wiring", () => {
           id: "poki",
           provider: "@pipelab/plugin-poki/destination",
           enabled: true,
-          config: { project: "game", name: "1.0", notes: "release" },
+          config: { accountConnectionId: "poki", project: "game", name: "1.0", notes: "release" },
           slots: [{ id: "web", enabled: true, input: { source: true }, config: {} }],
         },
       ],

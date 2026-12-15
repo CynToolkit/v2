@@ -87,6 +87,27 @@ const exchangeToken = async (token: string): Promise<PokiAuthConfig> => {
   return parseAuthConfig(await response.json());
 };
 
+/**
+ * The exchange token in the address the browser ended on after signing in. That address is
+ * `http://localhost:<port>/?exchange_token=…`, whichever device the browser is on.
+ */
+export const exchangeTokenFromReturnUrl = (pasted: string, callbackOrigin: string): string => {
+  let url: URL;
+  try {
+    url = new URL(pasted.trim());
+  } catch {
+    throw new Error("That is not a URL. Paste the address the browser ended on after signing in.");
+  }
+  if (url.origin !== callbackOrigin || url.pathname !== "/") {
+    throw new Error(
+      `Paste the final return URL from the browser. It starts with ${callbackOrigin}.`,
+    );
+  }
+  const token = url.searchParams.get("exchange_token");
+  if (!token) throw new Error("The pasted URL does not contain a Poki sign-in token.");
+  return token;
+};
+
 const openBrowser = (url: string) => {
   const command =
     process.platform === "win32" ? "cmd.exe" : process.platform === "darwin" ? "open" : "xdg-open";
@@ -126,6 +147,8 @@ export const loginToPoki = async (options: LoginToPokiOptions = {}): Promise<voi
   let rejectAuth!: (reason: Error) => void;
   let callbackHandled = false;
   let manualPrompt: ReturnType<typeof createInterface> | undefined;
+  const promptSignal = new AbortController();
+  const terminal = options.terminal !== false;
   const authResult = new Promise<PokiAuthConfig>((resolve, reject) => {
     resolveAuth = resolve;
     rejectAuth = reject;
@@ -167,7 +190,7 @@ export const loginToPoki = async (options: LoginToPokiOptions = {}): Promise<voi
 
     callbackHandled = true;
     response.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
-    response.end("Poki sign-in completed. Return to the terminal.");
+    response.end("Poki sign-in completed. You can close this tab and return to Pipelab.");
     server.close();
     void exchangeToken(token).then(resolveAuth, (error: unknown) => {
       rejectAuth(error instanceof Error ? error : new Error("Poki sign-in failed."));
@@ -191,40 +214,74 @@ export const loginToPoki = async (options: LoginToPokiOptions = {}): Promise<voi
     const callbackOrigin = `http://localhost:${address.port}`;
     const callbackUrl = callbackOrigin;
     const signInUrl = `https://app.poki.dev/signin/?cli=${encodeURIComponent(callbackUrl)}`;
-    console.log(
-      `Open this Poki sign-in link on a device with a browser:\n${signInUrl}\nAfter signing in, paste the final URL from the browser address bar here. This command only saves the login; it will not upload a build.`,
-    );
-    openBrowser(signInUrl);
+    if (terminal) {
+      console.log(
+        `Open this Poki sign-in link on a device with a browser:\n${signInUrl}\nAfter signing in, paste the final URL from the browser address bar here. This command only saves the login; it will not upload a build.`,
+      );
+    }
+    // With a prompt the person's own screen shows the link, and opens it on the device they use.
+    if (!options.prompt) openBrowser(signInUrl);
 
-    manualPrompt = createInterface({ input: process.stdin, output: process.stdout });
-    void (async () => {
-      while (!callbackHandled) {
-        let pastedUrl: string;
-        try {
-          pastedUrl = await manualPrompt!.question("Final browser URL (paste here): ");
-        } catch {
-          return;
-        }
-        try {
-          const parsedUrl = new URL(pastedUrl.trim());
-          if (parsedUrl.origin !== callbackOrigin || parsedUrl.pathname !== "/") {
-            throw new Error("Paste the final 127.0.0.1 return URL from the browser.");
+    if (terminal) manualPrompt = createInterface({ input: process.stdin, output: process.stdout });
+    if (manualPrompt)
+      void (async () => {
+        while (!callbackHandled) {
+          let pastedUrl: string;
+          try {
+            pastedUrl = await manualPrompt!.question("Final browser URL (paste here): ");
+          } catch {
+            return;
           }
-          const token = parsedUrl.searchParams.get("exchange_token");
-          if (!token) throw new Error("The pasted URL does not contain a Poki sign-in token.");
-          resolveAuth(await exchangeToken(token));
-          return;
-        } catch (error) {
-          console.error(error instanceof Error ? error.message : "Could not read that return URL.");
+          try {
+            resolveAuth(await exchangeToken(exchangeTokenFromReturnUrl(pastedUrl, callbackOrigin)));
+            return;
+          } catch (error) {
+            console.error(
+              error instanceof Error ? error.message : "Could not read that return URL.",
+            );
+          }
         }
-      }
-    })();
+      })();
+    if (options.prompt) {
+      const ask = options.prompt;
+      void (async () => {
+        let error: string | undefined;
+        while (!callbackHandled) {
+          let pastedUrl: string;
+          try {
+            pastedUrl = await ask(
+              { title: "Sign in to Poki", url: signInUrl, error },
+              promptSignal.signal,
+            );
+          } catch (cancelled) {
+            rejectAuth(
+              cancelled instanceof Error ? cancelled : new Error("Poki sign-in cancelled."),
+            );
+            return;
+          }
+          try {
+            resolveAuth(await exchangeToken(exchangeTokenFromReturnUrl(pastedUrl, callbackOrigin)));
+            return;
+          } catch (invalid) {
+            error = invalid instanceof Error ? invalid.message : "Could not read that return URL.";
+          }
+        }
+      })();
+    }
 
     timeout = setTimeout(() => rejectAuth(new Error("Poki sign-in timed out.")), loginTimeoutMs);
+    options.signal?.addEventListener(
+      "abort",
+      () => rejectAuth(new Error("Poki sign-in cancelled.")),
+      {
+        once: true,
+      },
+    );
     const auth = await authResult;
     await writeAuthFile(configRoot, auth);
   } finally {
     if (timeout) clearTimeout(timeout);
+    promptSignal.abort();
     manualPrompt?.close();
     server.close();
   }

@@ -11,8 +11,15 @@ export const pokiDestinationDescriptor: ReleaseDestinationDescriptor = {
       type: "connection",
       integration: "@pipelab/plugin-poki",
       label: "Poki account",
+      required: true,
     },
-    { key: "project", type: "text", label: "Poki project", required: true },
+    {
+      key: "project",
+      type: "text",
+      label: "Poki project",
+      required: true,
+      discovered: true,
+    },
   ],
   createDefaultConfig: () => ({ accountConnectionId: "", project: "" }),
 };
@@ -28,14 +35,9 @@ export const pokiMetadata = {
     {
       name: "Poki Account",
       testable: true,
-      fields: [
-        {
-          key: "account",
-          label: "Account name",
-          type: "text",
-          placeholder: "e.g., studio",
-        },
-      ],
+      description:
+        "Pipelab opens Poki in your browser so you can sign in when you press Test or Connect & Save. The login is kept for this connection only.",
+      fields: [{ key: "account", label: "Account", type: "text", generated: "id" }],
     },
   ],
   release: { destinations: [pokiDestinationDescriptor] },

@@ -11,10 +11,15 @@ import {
   looseObject,
 } from "valibot";
 
+/** How times are written: follow the interface language, or force 24-hour or 12-hour. */
+export const TIME_FORMATS = ["auto", "24h", "12h"] as const;
+export type TimeFormat = (typeof TIME_FORMATS)[number];
+
 export const AppSettingsValidator = object({
   theme: union([literal("light"), literal("dark")]),
   version: literal("1.0.0"),
   locale: union([
+    literal("auto"),
     literal("en-US"),
     literal("fr-FR"),
     literal("pt-BR"),
@@ -34,6 +39,8 @@ export const AppSettingsValidator = object({
     /** Ids of the first-visit page tours already shown (or declined). */
     seen: optional(array(string())),
   }),
+  /** Optional, so existing settings files stay valid; missing means "auto". */
+  timeFormat: optional(union([literal("auto"), literal("24h"), literal("12h")])),
   autosave: boolean(),
   agents: array(
     object({

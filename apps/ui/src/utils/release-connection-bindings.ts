@@ -1,6 +1,9 @@
 import { forEachUsedValue, usedSelectionFromConfig } from "@pipelab/shared";
+import { providerOwning } from "./provider-icons";
 import type {
   ConnectionsConfig,
+  IconType,
+  ReleaseFieldOption,
   IntegrationDefinition,
   RendererProviderMetadata,
   ReleaseCatalog,
@@ -11,6 +14,7 @@ import type {
   WorkflowConnectionBinding,
 } from "@pipelab/shared";
 import { connectionIntegrationFieldValue } from "./connection-field-values";
+import { initialConnectionValues } from "./connection-record";
 import type {
   ConnectionDraftMatchesIntegrationDraft,
   RenameWorkflowConnectionAliasResult,
@@ -117,7 +121,7 @@ export const releaseWorkflowConnectionAliases = (
   catalog: ReleaseCatalog,
 ) => [...new Set(releaseConnectionReferences(config, catalog).map(({ alias }) => alias))];
 
-const connectionValues = (
+export const connectionValues = (
   connection: ConnectionsConfig["connections"][number],
   definition: IntegrationDefinition,
 ) =>
@@ -150,7 +154,7 @@ export const connectionDraftForIntegration = (
   return {
     integration: provider.packageName || provider.id,
     integrationName: definition.name,
-    values: Object.fromEntries(definition.fields.map(({ key }) => [key, ""])),
+    values: initialConnectionValues(definition.fields),
   };
 };
 
@@ -162,10 +166,12 @@ export const connectionDraftMatchesIntegration = (
     integration && (draft.integration === integration || draft.integrationName === integration),
   );
 
+/** Saved connections as picker options, each with its provider's icon when `providers` is given. */
 export const connectionOptionsForIntegration = (
   connections: readonly ConnectionsConfig["connections"][number][],
   integration?: string,
-) =>
+  providers: readonly { packageName: string; icon?: IconType }[] = [],
+): ReleaseFieldOption[] =>
   connections
     .filter(
       (connection) =>
@@ -173,10 +179,14 @@ export const connectionOptionsForIntegration = (
         connection.pluginName === integration ||
         connection.integrationName === integration,
     )
-    .map((connection) => ({
-      label: `${connection.name.trim() || connection.id} · ${connection.integrationName || connection.pluginName}`,
-      value: connection.id,
-    }));
+    .map((connection) => {
+      const icon = providerOwning(providers, connection.pluginName)?.icon;
+      return {
+        label: `${connection.name.trim() || connection.id} · ${connection.integrationName || connection.pluginName}`,
+        value: connection.id,
+        ...(icon ? { icon } : {}),
+      };
+    });
 
 export interface ReleaseDestinationAccountPreview {
   destinationId: string;
@@ -312,17 +322,7 @@ export const releaseDestinationConnectionPreviews = (
   return previews;
 };
 
-export const suggestUniqueConnectionBinding = (
-  connections: readonly ConnectionsConfig["connections"][number][],
-  integration?: string,
-  existingBinding = "",
-) => {
-  if (!integration || existingBinding) return undefined;
-  const matches = connectionOptionsForIntegration(connections, integration);
-  return matches.length === 1 ? matches[0] : undefined;
-};
-
-const integrationForReference = (
+export const integrationForReference = (
   integration: string | undefined,
   providers: readonly RendererProviderMetadata[],
 ): IntegrationDefinition => {
@@ -367,6 +367,30 @@ export const connectionFieldsForIntegration = (
     throw new Error(`Provider Connection schema '${definition.name}' does not define any fields.`);
   return definition.fields;
 };
+
+/**
+ * Aliases the workflow uses that have no remembered Connection on this machine yet. Unlike
+ * {@link resolveDesktopWorkflowConnectionValues}, which stops at the first problem, this lists all
+ * of them so every field using one can be flagged.
+ */
+export const unchosenWorkflowConnectionAliases = (
+  config: ReleaseConfig,
+  catalog: ReleaseCatalog,
+  connections: ConnectionsConfig,
+  plan?: ReleasePlan,
+): string[] => [
+  ...new Set(
+    usedConnectionReferences(config, catalog, plan)
+      .map(({ alias }) => alias)
+      .filter(
+        (alias) =>
+          connectionAliasPattern.test(alias) &&
+          !connections.workflowBindings?.some(
+            (binding) => binding.workflowId === config.id && binding.alias === alias,
+          ),
+      ),
+  ),
+];
 
 export const resolveDesktopWorkflowConnectionValues = (
   config: ReleaseConfig,

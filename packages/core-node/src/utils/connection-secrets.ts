@@ -41,6 +41,12 @@ const secretFields = (connection: Connection): [string, unknown][] =>
 export const hasPlaintextSecrets = (config: ConnectionsConfig) =>
   config.connections.some((connection) => secretFields(connection).length > 0);
 
+/** The connections that carry integration values in clear text. */
+export const plaintextSecretIds = (config: ConnectionsConfig): string[] =>
+  config.connections
+    .filter((connection) => secretFields(connection).length > 0)
+    .map((connection) => connection.id);
+
 /** True when at least one connection is sealed. */
 export const hasSealedSecrets = (config: ConnectionsConfig) =>
   config.connections.some((connection) => isSealed(connection.protectedValues));

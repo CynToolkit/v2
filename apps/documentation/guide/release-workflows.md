@@ -121,6 +121,9 @@ The arrow next to **Ship** offers _Ship without checking destinations_ (the CLI'
 `--skip-preflight`, for one run) and _View plan_. Configuration is the main view for the source and
 destinations. Its settings save automatically as you edit; there is no Save
 button. Opening a workflow does not change its saved build or routing choices.
+Above the source, **Trigger** says what starts a build. It is **Manual** by
+default: you start builds with **Ship**. See [Triggers](#triggers) for the
+automatic ones.
 Choose **Add destination** to open the provider picker. Provider-specific
 settings remain in each destination's edit view. The picker stays available
 for providers already in the workflow, so you can add the same provider more
@@ -193,6 +196,11 @@ All hooks receive `PIPELAB_RUN_ID`, `PIPELAB_WORKFLOW_ID`, `PIPELAB_PROJECT_ID`,
 `PIPELAB_BUILD_TARGET_ID`. Deployment hooks receive `PIPELAB_DESTINATION_ID`,
 and before-deployment hooks also receive `PIPELAB_DEPLOYMENT_SLOT_ID`.
 
+Each hook section is closed while it holds no hook, and shows how many it has; open it with its title or **Add hook**. Under the commands, **Variables available to the command** lists the variables the stage receives as chips. Hover a chip to read what the variable holds, and select it to copy its name. A chip shows its value
+when the editor knows it (the stage, the build, destination or deployment ID);
+the others, which only exist while the run goes, show a placeholder such as
+`<run id>`.
+
 A preparation hook that exits with an error blocks its consumers. The
 workflow’s **Stop on first failure** setting determines whether independent
 work can continue. Successful uploads remain published. An after-deployment
@@ -215,6 +223,62 @@ metadata is shown only when the run provides it. Local artifacts can be opened
 and cloud artifacts downloaded when those actions are available. Each artifact
 links back to its originating run. The **Runs** section remains available for
 run status, logs, and delivery details.
+
+## Triggers
+
+A workflow can start its own builds. Open **Configuration**, then **Triggers**,
+and choose **Add trigger**. **Manual** is always there: you can start a build
+yourself with **Ship** or from the CLI, whatever triggers are set.
+
+Triggers are alternatives (_or_): a build starts as soon as **any** of them
+fires. You can add several, for example a nightly schedule and a build whenever
+the version changes. A workflow can have any number of schedules, and one
+_When the source changes_ and one _When the source declares a new version_
+trigger. Combining triggers with _and_ (for example, a schedule that builds only
+if the version changed) is not possible; use the new-version trigger for that.
+
+Pick one of the kinds below:
+
+- **On a schedule**: a five-field cron expression (`minute hour day-of-month
+  month day-of-week`), read in the time zone of the machine that runs Pipelab.
+  `0 3 * * *` is every day at 3:00, `0 9 * * 1` every Monday at 9:00 and
+  `*/15 * * * *` every 15 minutes. Lists (`1,15`), ranges (`1-5`), steps (`*/10`),
+  `@hourly`, `@daily`, `@weekly` and `@monthly` work too. Builds must be at least
+  5 minutes apart. The dialog shows the next three times as you type, and has
+  presets for the usual ones.
+- **When the source changes**: a build starts once the source file or folder has
+  stopped changing for the chosen number of seconds (30 by default). That wait
+  is a debounce: every new change restarts it, so a build never starts in the
+  middle of a save. Changes in `.git` and `node_modules` are ignored, and so are
+  changes made while a build of the same workflow is running, because a build
+  writes files too.
+- **When the source declares a new version**: Pipelab watches the source like
+  _When the source changes_ does, waits 30 seconds after the last change, then
+  reads the version the source declares and builds only when it differs from the
+  version of the workflow's last build. It also reads the version when Pipelab
+  starts, which catches a bump made while it was closed, and once an hour, for
+  sources that cannot be watched (network drives). A workflow that never built
+  takes the version it finds as its starting point and builds on the next one,
+  so turning this on does not release what is already there. A version whose
+  build failed is not tried again by itself: fix the problem and choose
+  **Ship**.
+
+Automatic builds run on the machine that hosts Pipelab (the desktop app, or
+`pipelab serve`) and only while it is running. A build that was due while
+Pipelab was closed is not run later, and a schedule starts counting again each
+time Pipelab starts. A workflow never runs two builds at once: a trigger that
+fires while its build is still running is skipped.
+
+With nobody at the editor, an automatic build takes its **version from the
+source** (so _Prefill the version from the source_ in the workflow settings must
+stay on), and uses the **Connections saved for the workflow**, the ones you
+chose in its destinations. A build that cannot start, for example because the
+source declares no version or a Connection is missing, is not recorded in the
+runs; the reason is written to the Pipelab log with the `[triggers]` prefix.
+
+Automatic builds ship to the destinations like any other build, so check the
+destinations before turning one on. Triggers started by an outside request, such
+as a webhook, are not available yet.
 
 ## Sources, builds, and destinations
 
@@ -274,9 +338,9 @@ artifacts, and detail view.
 
 Build targets can be limited by the machine that runs the workflow. The built-in engines currently build every target on any host: Electron builds macOS included (an Electron macOS package is not signed or notarized off a Mac), and Construct drives its editor in a browser. A target the host cannot build, and every deployment that takes its output, is shown as unavailable in the editor (the Plan keeps drawing it, faded) and skipped when the workflow runs, so a workflow saved on another machine still runs here with what this host can build.
 
-Before the first step starts, Pipelab checks each destination's account, and the Construct source's login, without uploading anything. If a check is definitive — the Construct account rejects its username and password, the Construct browser profile is signed out, a Poki login is missing, the Itch API key is rejected or the account has no game with the configured project name, Poki denies the login access to the configured game, Steam shows the login no such App ID or Depot, or SteamCMD is not logged in as the configured account — the run fails at once, nothing is built or uploaded, and the run view names the destination and the cause. A check that cannot get a clear answer (for example you are offline) does not block the run. Construct is checked with the account Connection's credentials, or with the browser profile's session when no account is set. A literal Steam App or Depot ID must be digits, and a literal itch.io channel name cannot contain spaces, `:` or `/`; Pipelab refuses to start a run otherwise. An environment binding is not judged until the run resolves it. itch.io creates a channel the first time you push to it, so a new channel name is fine. Steam is checked with SteamCMD's saved login: the account must be logged in, and Steam must list the configured App ID with that Depot ID for it. Pipelab never prompts or asks for a password during the check, and Poki's saved login file is never rewritten. Poki does not publish the endpoint this check uses; if its answer is not one Pipelab recognizes, the game is reported as not verified and the run continues. Run the CLI with `--skip-preflight` to bypass the checks; the run records that they were skipped. `--dry-run` stays offline and does not run them.
+Every run starts with a **Preflight checks** step, in the run view and in the CLI. Each check is one of its sub-steps, so you see it run, pass, be skipped or fail. Pipelab first checks every connection the run uses, once each (the same check as **Test** on the Connections page), then what is left of each destination and of the Construct source, without uploading anything. A destination whose connection failed is skipped. Every other step waits for the preflight, so no check ever happens in the middle of a run. If a check is definitive — the Construct account rejects its username and password, the Construct browser profile gives no session, a Poki login is missing, the Itch API key is rejected or the account has no game with the configured project name, Poki denies the login access to the configured game, or SteamCMD cannot log in as the configured Steam account — the run fails at once, nothing is built or uploaded, and the run view names the destination and the cause. A check that cannot get a clear answer (for example you are offline) does not block the run, except for a Construct browser profile: when Pipelab cannot confirm that it has a Construct session at all, the run fails before the export starts. A profile that is signed out is only a warning, because the export goes on as a visitor on the free edition. Construct is checked with the account Connection's credentials, or with the browser profile's session when no account is set. A literal Steam App or Depot ID must be digits, and a literal itch.io channel name cannot contain spaces, `:` or `/`; Pipelab refuses to start a run otherwise. An environment binding is not judged until the run resolves it. itch.io creates a channel the first time you push to it, so a new channel name is fine. Steam is checked with a real SteamCMD login using the saved session, and Pipelab installs SteamCMD first when it is missing. Whether the account can reach the App ID or Depot ID is not checked: a wrong one fails at upload with Steam's own message. Pipelab never prompts or asks for a password during the check, and Poki's saved login file is never rewritten. A Poki destination needs a Poki account Connection, like Steam and itch.io. Poki does not publish the endpoint this check uses; if its answer is not one Pipelab recognizes, the game is reported as not verified and the run continues. A verified check says what it confirmed (for example the account it signed in as); the Connections dialog lists it under **Verified** and the run's preflight log repeats it. The Connections page shows each connection's last verified or failed result and keeps it across restarts, for as long as the connection's values do not change; the next **Test** or the next run's preflight of the same values replaces it. A run with `--skip-persistence` does not update it. Run the CLI with `--skip-preflight` to bypass the checks; the run records that they were skipped. `--dry-run` stays offline and does not run them.
 
-By default a failed step does not stop the others: a destination that already shipped cannot be rolled back, so the remaining independent steps still run, the run finishes with errors, and each step that could not run names the step it was waiting on. Turn on **Stop on first failure** in the workflow's **Settings** tab to stop starting new steps after the first failure. In the run view, destination steps use the same name and icon as their destination in the editor. A failed step is shown in red with its reason. When Pipelab can tell where the problem is, the failure also has a **Fix** button that opens the right place: **Connections**, opened on the account the failing destination uses, for a rejected or expired account, the deployment's settings for a missing or wrong provider setting or an empty output, or **Builds** for a failing build step. A failed preflight check is reported on the destination that failed, and nothing is run.
+By default a failed step does not stop the others: a destination that already shipped cannot be rolled back, so the remaining independent steps still run, the run finishes with errors, and each step that could not run names the step it was waiting on. Turn on **Stop on first failure** in the workflow's **Settings** tab to stop starting new steps after the first failure. In the run view, destination steps use the same name and icon as their destination in the editor. A failed step is shown in red with its reason. When Pipelab can tell where the problem is, the failure also has a **Fix** button that opens the right place: **Connections**, opened on the account the failing destination uses, for a rejected or expired account, the deployment's settings for a missing or wrong provider setting or an empty output, or **Builds** for a failing build step. A failed preflight check fails the **Preflight checks** step and names the check that failed. Every other step is skipped, so nothing is built or run.
 
 ## Workflow settings
 
@@ -292,7 +356,7 @@ The **Settings** tab of a workflow holds options that apply to every run of that
   - **Artifact files:** keep the files of only the last N runs, and/or delete files older than N days. The run stays in history without its files, so you can keep a long history and a short artifact window.
   - **Failed runs:** delete failed runs (and runs completed with errors) older than N days, independently of the history rules.
   - **Always keep the latest successful run** (on by default) protects the newest successful run from every rule above. The run that just finished and runs in progress are never pruned. Run counts include the run that just finished.
-  - A **Preview** below the rules updates as you edit them, and its **Apply now** button (with a confirmation) applies the saved policy immediately. It lists the runs that would be deleted, the runs that would only lose their files, any run kept by the latest-successful protection, and the space that would be freed, measured against the workflow's current history.
+  - A **Preview** below the rules updates as you edit them, and its **Apply now** button (with a confirmation) applies the saved policy immediately. It lists the runs that would be deleted, the runs that would only lose their files, any run kept by the latest-successful protection, and the space that would be freed, measured against the workflow's current history. After you apply it, the result states how much space was freed.
 - **Notifications:** which finished runs are announced, both on by default: when a run succeeds and when it fails. A run that completes with errors counts as a failure and a cancelled run never notifies. Pipelab shows a desktop notification for runs started from the app while it is open (it asks for permission the first time you ship), and sends a message to every [notification target](/guide/integrations/notifications) you add, for runs started from the app or the CLI.
 
 Release workflows are not scheduled by Pipelab's current workflow format. The

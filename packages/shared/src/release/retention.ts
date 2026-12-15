@@ -11,6 +11,14 @@ export interface RetentionPlan {
   deleteArtifacts: BuildHistoryEntry[];
 }
 
+/** What a run's stored artifacts weigh, from the sizes recorded in its history entry. */
+export const artifactBytes = (entry: BuildHistoryEntry) =>
+  (entry.artifacts ?? []).reduce(
+    (sum, artifact) =>
+      sum + ("size" in artifact && typeof artifact.size === "number" ? artifact.size : 0),
+    0,
+  );
+
 const isFailure = (entry: BuildHistoryEntry) =>
   entry.status === "failed" || entry.status === "completed-with-errors";
 

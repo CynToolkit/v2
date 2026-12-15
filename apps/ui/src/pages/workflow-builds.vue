@@ -223,7 +223,7 @@
                   </div>
                 </div>
                 <ReleaseStatus
-                  :label="buildReadiness(build, index)"
+                  :status="buildReadiness(build, index)"
                   :detail="buildIssueDetail(index)"
                 />
                 <Button
@@ -442,9 +442,6 @@
           :options="fieldOptions(field)"
           :input-id="`build-${draftBuild.id}-${field.key}`"
           :connection-binding="connectionBindingFor(fieldValue(draftBuild.config, field.key))"
-          :connection-binding-suggestion="
-            connectionBindingSuggestionFor(fieldValue(draftBuild.config, field.key), field)
-          "
           :issues="producerFieldIssues(draftBuild, field.key)"
           @update:value="
             field.type === 'connection'
@@ -475,9 +472,6 @@
             :options="fieldOptions(field)"
             :input-id="`target-${draftBuild.id}-${target.id}-${field.key}`"
             :connection-binding="connectionBindingFor(fieldValue(target.config, field.key))"
-            :connection-binding-suggestion="
-              connectionBindingSuggestionFor(fieldValue(target.config, field.key), field)
-            "
             :issues="producerTargetFieldIssues(draftBuild, target.id, field.key)"
             @update:value="
               field.type === 'connection'
@@ -496,11 +490,13 @@
         "
         v-model="draftBuild.beforeBuild"
         stage="beforeBuild"
+        :values="{ PIPELAB_BUILD_PROFILE_ID: draftBuild.id }"
         :supported="Boolean(producerDefinition(draftBuild.engine)?.supportsBeforeBuildHooks)"
       />
       <ReleaseHooks
         v-model="draftBuild.afterBuild"
         stage="afterBuild"
+        :values="{ PIPELAB_BUILD_PROFILE_ID: draftBuild.id }"
         :exporter="producerDefinition(draftBuild.engine)?.outputStage === 'export'"
       />
     </div>
@@ -533,42 +529,16 @@
     </template>
   </Dialog>
 
-  <Dialog
-    class="pl-dialog"
-    v-model:visible="connectionVisible"
-    modal
-    :header="$t('workflow-builds.add-connection-title')"
-    :style="dialogStyle"
-  >
-    <div class="settings-grid">
-      <div class="release-field">
-        <label for="build-connection-name">{{ $t("workflow-builds.name") }}</label>
-        <InputText
-          id="build-connection-name"
-          v-model="connectionDraft.name"
-          :placeholder="$t('workflow-builds.my-account')"
-        />
-      </div>
-      <div v-for="field in connectionFields" :key="field.key" class="release-field">
-        <label :for="`build-connection-${field.key}`">{{ field.label }}</label>
-        <InputText
-          :id="`build-connection-${field.key}`"
-          v-model="connectionDraft.values[field.key]"
-          :type="field.type === 'password' ? 'password' : 'text'"
-          :placeholder="field.placeholder || $t('workflow-builds.stored-securely')"
-        />
-      </div>
-    </div>
-    <template #footer>
-      <Button :label="$t('base.cancel')" text @click="connectionVisible = false" />
-      <Button
-        :label="$t('workflow-builds.add-connection')"
-        :loading="connectionSaving"
-        :disabled="!connectionDraft.name.trim() || !connectionHasValue"
-        @click="createConnection"
-      />
-    </template>
-  </Dialog>
+  <AddConnectionDialog
+    v-model:name="connectionDraft.name"
+    v-model:values="connectionDraft.values"
+    :visible="connectionVisible"
+    :integration="connectionDraft.integration"
+    :integration-name="connectionDraft.integrationName"
+    :saving="connectionSaving"
+    @cancel="connectionVisible = false"
+    @save="createConnection"
+  />
   <ConfirmDialog />
 </template>
 
@@ -663,7 +633,6 @@ import {
   connectionDraftMatchesIntegration,
   renameWorkflowConnectionAliasWithDraft,
   setWorkflowConnectionBinding,
-  suggestUniqueConnectionBinding,
   workflowConnectionBindingValue,
 } from "../utils/release-connection-bindings";
 import {
@@ -679,8 +648,10 @@ import InputText from "primevue/inputtext";
 import Message from "primevue/message";
 import Select from "primevue/select";
 import ReleaseStatus from "../components/ReleaseStatus.vue";
+import type { ReleaseStatusKind } from "../components/ReleaseStatus.types";
 import ReleaseFieldControl from "../components/ReleaseFieldControl.vue";
 import ReleaseHooks from "../components/ReleaseHooks.vue";
+import AddConnectionDialog from "../components/AddConnectionDialog.vue";
 import type { ConnectionDraft } from "../utils/release-connection-bindings.types";
 import type { PendingFieldConnection } from "../utils/release-connection-bindings.types";
 import { targetDisplayLabel } from "../utils/target-display";
@@ -781,14 +752,6 @@ const connectionBindingFor = (alias: string) =>
     flow.value?.id || flowId.value,
     alias,
   );
-const connectionBindingSuggestionFor = (alias: string, field: ReleaseFieldDefinition) =>
-  alias
-    ? suggestUniqueConnectionBinding(
-        connections.value,
-        field.integration,
-        connectionBindingFor(alias),
-      )
-    : undefined;
 const setConnectionBinding = async (alias: string, connectionId: string) => {
   if (!flow.value || connectionsStore.status !== "ready") return;
   try {
@@ -1051,16 +1014,20 @@ const buildUnavailableHere = (build: ReleaseBuildProfileConfig) => {
     targets.every((target) => unavailableOutput(flow.value!, catalog.value, build.id, target.id))
   );
 };
-const buildReadiness = (build: ReleaseBuildProfileConfig, index: number) => {
-  if (!plan.value || planning.value) return "Checking";
-  if (buildIssues(index).length) return "Needs attention";
-  if (!usedTargetLabels(build).length) return "Not used";
-  if (buildUnavailableHere(build)) return "Unavailable";
-  return "Ready";
+const buildReadiness = (build: ReleaseBuildProfileConfig, index: number): ReleaseStatusKind => {
+  if (!plan.value || planning.value) return "checking";
+  if (buildIssues(index).length) return "attention";
+  if (!usedTargetLabels(build).length) return "not-used";
+  if (buildUnavailableHere(build)) return "unavailable";
+  return "ready";
 };
 const sourceFieldOptions = (field: ReleaseFieldDefinition) =>
   field.type === "connection"
-    ? connectionOptionsForIntegration(connections.value, field.integration)
+    ? connectionOptionsForIntegration(
+        connections.value,
+        field.integration,
+        appStore.providerDefinitions,
+      )
     : producerInspectionOptions.value[field.key] || field.options || [];
 const fieldOptions = (field: ReleaseFieldDefinition) => sourceFieldOptions(field);
 const producerFieldIssues = (build: ReleaseBuildProfileConfig, key: string) => {
@@ -1612,51 +1579,23 @@ const createConnection = async () => {
   const fieldAtStart = pendingFieldConnection;
   connectionSaving.value = true;
   try {
-    const integration = connectionDraft.value.integration;
-    const record = {
-      id: nanoid(),
-      pluginName: integration,
-      integrationName: connectionDraft.value.integrationName || undefined,
-      name: connectionDraft.value.name.trim(),
-      ...Object.fromEntries(
-        Object.entries(connectionDraft.value.values).map(([key, value]) => [key, value.trim()]),
-      ),
-      createdAt: new Date().toISOString(),
-      isDefault: false,
-    };
-    let workflowBindings = localConnectionsConfig.value.workflowBindings || [];
     let fieldAlias: string | undefined;
-    if (
-      fieldAtStart &&
-      flow.value &&
-      fieldAtStart.field.integration &&
-      connectionDraftMatchesIntegration(fieldAtStart.field.integration, connectionDraft.value)
-    ) {
+    await connectionsStore.addConnection(connectionDraft.value, (id, current) => {
+      if (
+        !fieldAtStart ||
+        !flow.value ||
+        !fieldAtStart.field.integration ||
+        !connectionDraftMatchesIntegration(fieldAtStart.field.integration, connectionDraft.value)
+      )
+        return current;
       fieldAlias = resolveFieldConnectionAlias(
         fieldValue(fieldAtStart.config, fieldAtStart.field.key),
         fieldAtStart.field.label || fieldAtStart.field.key,
         connections.value.map((connection) => connection.id),
         releaseWorkflowConnectionAliases(flow.value, catalog.value),
       );
-      workflowBindings = setWorkflowConnectionBinding(
-        workflowBindings,
-        flow.value.id,
-        fieldAlias,
-        record.id,
-      );
-    }
-    const result = await api.execute("connections:save", {
-      data: {
-        ...localConnectionsConfig.value,
-        connections: [...connections.value, record],
-        workflowBindings,
-      },
+      return setWorkflowConnectionBinding(current, flow.value.id, fieldAlias, id);
     });
-    if (result.type === "error") {
-      buildInputError.value = result.ipcError;
-      return;
-    }
-    await connectionsStore.load(true);
     if (fieldAtStart && fieldAlias)
       setField(fieldAtStart.config, fieldAtStart.field.key, fieldAlias);
     if (fieldAtStart === pendingFieldConnection) pendingFieldConnection = undefined;

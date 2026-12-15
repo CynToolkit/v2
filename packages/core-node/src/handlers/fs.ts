@@ -5,6 +5,7 @@ import { writeFile, readFile, readdir, stat, mkdir, access } from "node:fs/promi
 import { constants } from "node:fs";
 import { homedir, platform } from "node:os";
 import { join } from "node:path";
+import { checkDirectoryCleanup } from "@pipelab/workflow-runtime";
 import { isPathBlacklisted } from "../fs-utils";
 
 import type { PipelabContext } from "../context";
@@ -172,6 +173,24 @@ export const registerFsHandlers = (_context: PipelabContext) => {
         data: {
           type: "error",
           ipcError: error instanceof Error ? error.message : "Unable to check path blacklist",
+        },
+      });
+    }
+  });
+
+  handle("fs:checkCleanup", async (event, { value, send }) => {
+    try {
+      send({
+        type: "end",
+        data: { type: "success", result: { status: await checkDirectoryCleanup(value.path) } },
+      });
+    } catch (error) {
+      logger().error("Failed to check whether a path may be cleared:", error);
+      send({
+        type: "end",
+        data: {
+          type: "error",
+          ipcError: error instanceof Error ? error.message : "Unable to check the folder",
         },
       });
     }

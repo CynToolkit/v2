@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  addConnectionTestProgress,
+  connectionTestButtonLabel,
   connectionTestFingerprint,
   connectionTestMessage,
+  connectionTestProgressDetails,
+  connectionTestSummary,
   currentConnectionTest,
   decideConnectionSave,
+  type ConnectionTestProgressState,
 } from "./connection-test";
 
 const fp = connectionTestFingerprint("@pipelab/plugin-itch", { apiKey: "a" });
@@ -58,5 +63,37 @@ describe("connectionTestMessage", () => {
     expect(connectionTestMessage({ status: "verified" })).toBe("Connection verified");
     expect(connectionTestMessage({ status: "failed", message: "no" })).toBe("no");
     expect(connectionTestMessage({ status: "unverifiable", reason: "offline" })).toBe("offline");
+  });
+});
+
+describe("connectionTestSummary", () => {
+  it("lists what a verified test confirmed, or the reason otherwise", () => {
+    expect(
+      connectionTestSummary({ status: "verified", details: ["Signed in as pipelab", "Checked"] }),
+    ).toBe("Signed in as pipelab\nChecked");
+    expect(connectionTestSummary({ status: "verified" })).toBe("");
+    expect(connectionTestSummary({ status: "failed", message: "no" })).toBe("no");
+  });
+});
+
+describe("connection test progress", () => {
+  it("keeps one line per action and the latest percent", () => {
+    let state = addConnectionTestProgress(undefined, { message: "Downloading", percent: 10 });
+    state = addConnectionTestProgress(state, { message: "Downloading", percent: 55.4 });
+    state = addConnectionTestProgress(state, { message: "Installing" });
+    expect(state.percent).toBeUndefined();
+    expect(connectionTestProgressDetails(state)).toBe("Downloading (55%)\nInstalling");
+    expect(connectionTestButtonLabel("Test", state)).toBe("Test");
+    state = addConnectionTestProgress(state, { message: "Installing", percent: 99.6 });
+    expect(connectionTestButtonLabel("Test", state)).toBe("Test 100%");
+  });
+
+  it("keeps only the latest lines", () => {
+    let state: ConnectionTestProgressState | undefined;
+    for (let step = 0; step < 12; step++) {
+      state = addConnectionTestProgress(state, { message: `Step ${step}` });
+    }
+    expect(state?.lines).toHaveLength(8);
+    expect(state?.lines.at(-1)?.message).toBe("Step 11");
   });
 });

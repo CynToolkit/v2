@@ -1,5 +1,7 @@
 import type { Locator, Page, Response } from "playwright";
 import { join } from "node:path";
+import { createPercentMilestones } from "@pipelab/plugin-core";
+import type { WorkflowStepProgress } from "@pipelab/workflow-runtime";
 import {
   registerInstallButtonListener,
   registerWebglErrorListener,
@@ -455,6 +457,18 @@ const awaitWithAbort = async <T>(promise: Promise<T>, signal: AbortSignal): Prom
   }
 };
 
+/**
+ * Construct answers the session exchange "ok" even for a visitor who is not logged in, and then
+ * grants the free licence with a reason that says so. The export carries on as that visitor.
+ */
+export const isAnonymousConstructSession = (payload: unknown): boolean => {
+  if (!isRecord(payload) || !isRecord(payload.response)) return false;
+  const license = payload.response.license;
+  return (
+    isRecord(license) && typeof license.reason === "string" && /not logged in/i.test(license.reason)
+  );
+};
+
 const isConstructTokenResponse = (response: Response, accountOrigin: string) => {
   const responseUrl = new URL(response.url());
   return responseUrl.origin === accountOrigin && responseUrl.pathname === "/token.json";
@@ -625,11 +639,43 @@ const waitForLocatorWithAbort = async (
   }
 };
 
+/**
+ * Reports a Construct progress bar while it is on screen. Its `value` runs from 0 to 1; the
+ * percentage never goes back, and the log gets a line every 10% instead of one per poll.
+ * Returns the function that stops the polling.
+ */
+const watchConstructProgressBar = (
+  progressBar: Locator,
+  message: string,
+  reportProgress: (progress: WorkflowStepProgress) => void,
+  log: typeof console.log,
+): (() => void) => {
+  const isMilestone = createPercentMilestones();
+  let highest = 0;
+  const interval = setInterval(async () => {
+    try {
+      const text = await progressBar.getAttribute("value", { timeout: 100 });
+      if (text === null) return;
+      const fraction = parseFloat(text);
+      const percent = Number.isFinite(fraction)
+        ? Math.min(100, Math.max(0, Math.round(fraction * 100)))
+        : 0;
+      highest = Math.max(highest, percent);
+      reportProgress({ message, percent: highest });
+      if (isMilestone(highest)) log(`${message}: ${highest}%`);
+    } catch {
+      clearInterval(interval);
+    }
+  }, 500);
+  return () => clearInterval(interval);
+};
+
 export const waitForConstructProjectLoad = async (
   page: Page,
   timeoutMs: number,
   abortSignal: AbortSignal,
   log: typeof console.log,
+  reportProgress: (progress: WorkflowStepProgress) => void = () => undefined,
 ) => {
   const progressDialog = page.locator("#progressDialog");
   const progressBar = progressDialog.locator(".progressBar");
@@ -640,17 +686,12 @@ export const waitForConstructProjectLoad = async (
   logElapsed(log, "Construct project loading dialog appeared after", projectLoadStartedAt);
   log("Got loading progress dialog");
 
-  const progressInterval = setInterval(async () => {
-    try {
-      const text = await progressBar.getAttribute("value", { timeout: 100 });
-      if (text === null) return;
-      const textAsNumber = parseFloat(text);
-      const finalText = Number.isNaN(textAsNumber) ? 0 : textAsNumber;
-      log("progress", `${finalText * 100}%`);
-    } catch {
-      clearInterval(progressInterval);
-    }
-  }, 500);
+  const stopWatchingProgress = watchConstructProgressBar(
+    progressBar,
+    "Loading the project",
+    reportProgress,
+    log,
+  );
 
   log("Waiting for progress dialog to disapear");
   const projectReadyStartedAt = Date.now();
@@ -662,7 +703,7 @@ export const waitForConstructProjectLoad = async (
     );
     logElapsed(log, "Construct project loading dialog dismissed after", projectReadyStartedAt);
   } finally {
-    clearInterval(progressInterval);
+    stopWatchingProgress();
   }
 };
 
@@ -896,8 +937,10 @@ export const script = async (
   exportTimeoutMs: number,
   reuseCachedAccountSession = false,
   exportType: ConstructExportType = "web",
+  reportProgress: (progress: WorkflowStepProgress) => void = () => undefined,
 ) => {
   throwIfAborted(abortSignal);
+  reportProgress({ message: "Starting Construct" });
   let _url = "https://editor.construct.net/";
   if (version) {
     _url += version;
@@ -945,8 +988,9 @@ export const script = async (
 
   log("after event");
   const projectOpenStartedAt = Date.now();
+  reportProgress({ message: "Opening the project" });
   await openConstructProjectFile(page, filePath, abortSignal, log, downloadDir);
-  await waitForConstructProjectLoad(page, exportTimeoutMs, abortSignal, log);
+  await waitForConstructProjectLoad(page, exportTimeoutMs, abortSignal, log, reportProgress);
   logElapsed(log, "Construct project opened after", projectOpenStartedAt);
 
   const freeEditionDialog = page.locator("#okDialog");
@@ -965,6 +1009,7 @@ export const script = async (
     throw new Error(`Construct reports a missing addon${details ? `: ${details}` : ""}`);
   }
 
+  reportProgress({ message: "Choosing the export options" });
   const exportOptionsStartedAt = Date.now();
   const exportMenuStartedAt = Date.now();
   let actionStartedAt = Date.now();
@@ -1139,13 +1184,26 @@ export const script = async (
     log('"Next" clicked');
   }
   log("Waiting for Construct to finish preparing its project download");
-  const downloadButton = await waitForConstructExportDownload(
-    page,
-    exportTimeoutMs,
-    downloadDir,
-    abortSignal,
-    isDesktopExport ? exportTypeLabel : undefined,
+  reportProgress({ message: "Preparing the export" });
+  const stopWatchingExport = watchConstructProgressBar(
+    page.locator("#progressDialog").locator(".progressBar"),
+    "Preparing the export",
+    reportProgress,
+    log,
   );
+  let downloadButton: Locator;
+  try {
+    downloadButton = await waitForConstructExportDownload(
+      page,
+      exportTimeoutMs,
+      downloadDir,
+      abortSignal,
+      isDesktopExport ? exportTypeLabel : undefined,
+    );
+  } finally {
+    stopWatchingExport();
+  }
+  reportProgress({ message: "Downloading the export" });
   const download = await clickConstructDownload(page, downloadButton, exportTimeoutMs);
   await page.getByRole("button", { name: "OK" }).click();
   log('"Download" clicked');

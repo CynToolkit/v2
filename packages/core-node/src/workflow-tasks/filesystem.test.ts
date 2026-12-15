@@ -52,6 +52,7 @@ const unzipWith = async (inputs: Record<string, unknown>, root: string) => {
     signal: new AbortController().signal,
     log: vi.fn(),
     logStream: vi.fn(),
+    reportProgress: vi.fn(),
     setArtifact,
     withPhases: () => ({ phase: async () => undefined }),
   };

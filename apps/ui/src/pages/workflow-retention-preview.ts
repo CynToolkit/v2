@@ -1,4 +1,5 @@
 import {
+  artifactBytes,
   planRetention,
   type BuildHistoryEntry,
   type ReleaseRetentionPolicy,
@@ -19,13 +20,6 @@ export interface RetentionPreview {
   /** Finished runs of the workflow, before pruning. */
   total: number;
 }
-
-const artifactBytes = (entry: BuildHistoryEntry) =>
-  (entry.artifacts ?? []).reduce(
-    (sum, artifact) =>
-      sum + ("size" in artifact && typeof artifact.size === "number" ? artifact.size : 0),
-    0,
-  );
 
 /** What the policy would remove from the workflow's runs if it were applied right now. */
 export const retentionPreview = (

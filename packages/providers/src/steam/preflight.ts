@@ -1,134 +1,85 @@
-import { access, readFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { runWithLiveLogs, type PipelabContext } from "@pipelab/plugin-core";
-import type { ConnectionTestContext, PreflightContext, PreflightResult } from "@pipelab/shared";
+import type {
+  ConnectionTestContext,
+  ConnectionTestPrepareContext,
+  PreflightResult,
+} from "@pipelab/shared";
 import { failed, unverifiable, verified } from "../preflight";
+import { ensureSteamCmd } from "./ensure";
+import { isPlausibleSteamWebApiKey, listSteamApps, SteamWebApiError } from "./web-api";
 
 export interface SteamPreflightServices {
   context: PipelabContext;
 }
 
-const exists = (path: string) =>
-  access(path).then(
-    () => true,
-    () => false,
-  );
-
-/** Directories where SteamCMD keeps `config/config.vdf`, which records logged-in accounts. */
-const steamConfigCandidates = (context: PipelabContext): string[] => [
-  join(context.getThirdPartyPath("steamcmd", process.platform), "config", "config.vdf"),
-  join(homedir(), ".steam", "steam", "config", "config.vdf"),
-  join(homedir(), ".local", "share", "Steam", "config", "config.vdf"),
-  join(homedir(), "Steam", "config", "config.vdf"),
-  join(homedir(), "Library", "Application Support", "Steam", "config", "config.vdf"),
-];
-
-const accountsBlock = (vdf: string): string => {
-  const start = vdf.search(/"Accounts"\s*\{/);
-  if (start < 0) return "";
-  let depth = 0;
-  for (let index = vdf.indexOf("{", start); index < vdf.length; index++) {
-    if (vdf[index] === "{") depth++;
-    if (vdf[index] === "}" && --depth === 0) return vdf.slice(start, index);
-  }
-  return vdf.slice(start);
-};
-
-const steamLoginState = async (
-  username: string,
-  context: PipelabContext,
-): Promise<"logged-in" | "logged-out" | "no-cache"> => {
-  const configs: string[] = [];
-  for (const path of steamConfigCandidates(context)) {
-    if (!(await exists(path))) continue;
-    try {
-      configs.push(await readFile(path, "utf8"));
-    } catch {
-      // An unreadable cache says nothing about the login.
-    }
-  }
-  if (!configs.length) return "no-cache";
-  const wanted = username.toLowerCase();
-  return configs.some((vdf) =>
-    [...accountsBlock(vdf).matchAll(/"([^"]+)"\s*\{/g)].some(
-      (match) => match[1] !== "Accounts" && match[1].toLowerCase() === wanted,
-    ),
-  )
-    ? "logged-in"
-    : "logged-out";
-};
+const STEAM_LOGIN_TIMEOUT_MS = 30_000;
 
 const notLoggedInMessage = (username: string) =>
   `SteamCMD is not logged in as '${username}'. Run \`pipelab settings integrations steam login\` in an interactive terminal, then rerun this workflow.`;
 
-/**
- * The one Steam account check, used by the run preflight and by the Connections test. It looks only
- * at SteamCMD's saved login cache: it never starts SteamCMD or logs in, so there is no Steam Guard
- * prompt and no session invalidation. A missing login fails a run's preflight, but only
- * "cannot verify" when testing a connection, since the login can follow saving it.
- */
-const verifySteamAccount = async (
-  username: string,
-  context: PipelabContext,
-  loginMissing: "failed" | "unverifiable",
-): Promise<PreflightResult> => {
-  if (!username) return failed("The Steam account connection has no username.");
-  const state = await steamLoginState(username, context);
-  if (state === "no-cache") return unverifiable("No SteamCMD login cache was found to inspect.");
-  if (state === "logged-in") return verified();
-  return loginMissing === "failed"
-    ? failed(notLoggedInMessage(username))
-    : unverifiable(notLoggedInMessage(username));
-};
+type SteamLogin = "accepted" | "rejected" | { unverifiable: string };
 
-/** Depot IDs listed under an app in `app_info_print` output; undefined when Steam shows no such app. */
-export const parseSteamAppDepots = (output: string, appId: string): string[] | undefined => {
-  const header = output.indexOf(`AppID : ${appId},`);
-  if (header < 0) return undefined;
-  const block = output.slice(header);
-  // An app the account cannot see comes back as an empty block.
-  if (!/"common"\s*\{/.test(block)) return undefined;
-  const start = block.search(/"depots"\s*\{/);
-  if (start < 0) return [];
-  const depots: string[] = [];
-  let depth = 0;
-  for (let index = block.indexOf("{", start); index < block.length; index++) {
-    if (block[index] === "{") depth++;
-    else if (block[index] === "}" && --depth === 0) break;
-    else if (depth === 1 && block[index] === '"') {
-      const end = block.indexOf('"', index + 1);
-      const key = block.slice(index + 1, end);
-      if (/^\d+$/.test(key) && /^\s*\{/.test(block.slice(end + 1))) depots.push(key);
-      index = end;
-    }
+const logins = new Map<string, Promise<SteamLogin>>();
+
+/** A Steam Publisher connection has a Web API key and no account name. */
+const isPublisherConnection = (values: Record<string, string>) =>
+  !String(values.username || "").trim() && Boolean(String(values.webApiKey || "").trim());
+
+const testPublisherKey = async (key: string, signal?: AbortSignal): Promise<PreflightResult> => {
+  if (!isPlausibleSteamWebApiKey(key)) return failed("The publisher Web API key is not valid.");
+  try {
+    const apps = await listSteamApps(key, signal);
+    return verified(
+      "Publisher Web API key accepted",
+      `${apps.length} ${apps.length === 1 ? "app" : "apps"} visible to this key`,
+    );
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    if (error instanceof SteamWebApiError)
+      return error.kind === "rejected" ? failed(error.message) : unverifiable(error.message);
+    return unverifiable("Steam could not be queried.");
   }
-  return depots;
 };
 
-const STEAM_APP_LOOKUP_TIMEOUT_MS = 30_000;
-const appLookups = new Map<string, Promise<string[] | undefined | "unavailable">>();
+/**
+ * Installs SteamCMD when it is missing, reporting what it is doing. It is not subject to the
+ * check's timeout, which only starts once SteamCMD is there.
+ */
+export const prepareSteamConnection = async ({
+  values,
+  services,
+  signal,
+  report,
+}: ConnectionTestPrepareContext<SteamPreflightServices>): Promise<void> => {
+  // A publisher connection only calls the Web API; it has no use for SteamCMD.
+  if (isPublisherConnection(values)) return;
+  await ensureSteamCmd(services.context, () => {}, signal, report);
+};
 
 /**
- * Asks Steam, through SteamCMD's saved login, which depots the account sees for an app. Steam shows
- * nothing for an app the account has no access to. Never installs or prompts; concurrent lookups of
- * the same app share one SteamCMD run.
+ * One real SteamCMD login with the saved session.
+ * `@NoPromptForPassword` makes a missing, expired or revoked session fail instead of waiting for a
+ * password, so there is never a prompt. Steam being unreachable or rate limiting says nothing about
+ * the credentials, so it is unverifiable. Callers asking for the same account share one SteamCMD
+ * run.
  */
-const lookupSteamApp = (
+const login = (
   username: string,
-  appId: string,
   context: PipelabContext,
   signal?: AbortSignal,
-) => {
-  const key = `${username}\0${appId}`;
-  const running = appLookups.get(key);
+): Promise<SteamLogin> => {
+  const running = logins.get(username);
   if (running) return running;
-  const lookup = (async () => {
-    const directory = context.getThirdPartyPath("steamcmd", process.platform);
-    const launcher = join(directory, process.platform === "win32" ? "steamcmd.exe" : "steamcmd.sh");
-    if (!(await exists(launcher))) return "unavailable" as const;
+  const attempt = (async (): Promise<SteamLogin> => {
+    let launcher: string;
+    try {
+      launcher = await ensureSteamCmd(context, () => {}, signal);
+    } catch (error) {
+      return { unverifiable: error instanceof Error ? error.message : String(error) };
+    }
     let output = "";
-    const timeout = AbortSignal.timeout(STEAM_APP_LOOKUP_TIMEOUT_MS);
+    const append = (data: string): void => void (output += data);
+    const timeout = AbortSignal.timeout(STEAM_LOGIN_TIMEOUT_MS);
     try {
       await runWithLiveLogs(
         launcher,
@@ -139,70 +90,48 @@ const lookupSteamApp = (
           "1",
           "+login",
           username,
-          "+app_info_update",
-          "1",
-          "+app_info_print",
-          appId,
           "+quit",
         ],
-        { cwd: directory, shell: false },
+        { cwd: context.getThirdPartyPath("steamcmd", process.platform), shell: false },
         () => {},
-        { onStdout: (data) => void (output += data), onStderr: () => {} },
+        { onStdout: append, onStderr: append },
         signal ? AbortSignal.any([signal, timeout]) : timeout,
       );
+      return "accepted";
     } catch {
-      return "unavailable" as const;
+      if (/rate limit|no connection|timeout|could not connect/i.test(output)) {
+        return {
+          unverifiable: "Steam could not be reached or is rate limiting logins; try again later.",
+        };
+      }
+      if (/FAILED|login failure|cached credentials|password|two-factor|steam guard/i.test(output)) {
+        return "rejected";
+      }
+      return { unverifiable: "SteamCMD could not complete a login." };
     }
-    return parseSteamAppDepots(output, appId);
-  })().finally(() => appLookups.delete(key));
-  appLookups.set(key, lookup);
-  return lookup;
+  })().finally(() => logins.delete(username));
+  logins.set(username, attempt);
+  return attempt;
 };
 
-const verifySteamApp = async (
-  username: string,
-  appId: string,
-  depotId: string,
-  context: PipelabContext,
-  signal?: AbortSignal,
-): Promise<PreflightResult> => {
-  if (!/^\d+$/.test(appId)) return verified();
-  const depots = await lookupSteamApp(username, appId, context, signal);
-  if (depots === "unavailable") return unverifiable("SteamCMD could not look up the app.");
-  if (!depots) {
-    return failed(
-      `Steam shows no App ID ${appId} for '${username}'. Check the App ID, and that this account is on the app's Steamworks team.`,
-    );
-  }
-  if (/^\d+$/.test(depotId) && !depots.includes(depotId)) {
-    return failed(
-      `Depot ${depotId} is not one of App ${appId}'s depots (${depots.join(", ") || "none"}).`,
-    );
-  }
-  return verified();
-};
-
-export const checkSteamPreflight = async ({
-  inputs,
-  connectionValues,
-  services,
-  signal,
-}: PreflightContext<SteamPreflightServices>): Promise<PreflightResult> => {
-  const alias = String(inputs.accountConnectionId || "").trim();
-  const username = String(connectionValues[alias]?.username || "").trim();
-  const account = await verifySteamAccount(username, services.context, "failed");
-  if (account.status !== "verified") return account;
-  return verifySteamApp(
-    username,
-    String(inputs.appId ?? "").trim(),
-    String(inputs.depotId ?? "").trim(),
-    services.context,
-    signal,
-  );
-};
-
+/**
+ * The Steam check, run once per connection before a run and by the Connections test. The login is
+ * the only thing worth validating: Steam rejecting the saved session is `failed`. Whether the
+ * account can reach an App ID or Depot ID is left to the upload, which reports Steam's own error.
+ */
 export const testSteamConnection = async ({
   values,
   services,
-}: ConnectionTestContext<SteamPreflightServices>): Promise<PreflightResult> =>
-  verifySteamAccount(String(values.username || "").trim(), services.context, "unverifiable");
+  signal,
+}: ConnectionTestContext<SteamPreflightServices>): Promise<PreflightResult> => {
+  if (isPublisherConnection(values))
+    return testPublisherKey(String(values.webApiKey).trim(), signal);
+  const username = String(values.username || "").trim();
+  if (!username) return failed("The Steam account connection has no username.");
+  const result = await login(username, services.context, signal);
+  if (result === "accepted") {
+    return verified(`Signed in to Steam as ${username}`, "Checked with SteamCMD's saved login");
+  }
+  if (result === "rejected") return failed(notLoggedInMessage(username));
+  return unverifiable(result.unverifiable);
+};

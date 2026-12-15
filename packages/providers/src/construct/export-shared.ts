@@ -1,11 +1,11 @@
 import { stringInput } from "@pipelab/shared";
 import type { InputsDefinition } from "@pipelab/plugin-core";
+import type { WorkflowStepProgress } from "@pipelab/workflow-runtime";
 import {
   createNumberParam,
   createPasswordParam,
   createPathParam,
   createStringParam,
-  runWithLiveLogs,
   type fetchPackage,
 } from "@pipelab/plugin-core";
 import {
@@ -18,11 +18,11 @@ import {
 import type { BrowserContext, Video } from "playwright";
 import type { Dirent } from "node:fs";
 import { createHash } from "node:crypto";
-import { dirname, join, delimiter, resolve, sep } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { mkdir, readdir, stat, copyFile, chmod, rm, open } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { loadConstructPlaywright } from "./playwright-runtime.js";
+import { ensureConstructChromium, loadConstructPlaywright } from "./playwright-runtime.js";
 import lockfile from "proper-lockfile";
 import {
   formatRendererCrash,
@@ -135,6 +135,11 @@ export const sharedParams = {
   }),
 } satisfies InputsDefinition;
 
+/**
+ * Skipped when seeding the managed profile. Not "Service Worker": without it Construct's account
+ * site never answers the session exchange of a profile whose token expired, so the editor cannot
+ * even carry on as a visitor.
+ */
 const transientProfileEntries = new Set([
   "Cache",
   "Code Cache",
@@ -142,7 +147,6 @@ const transientProfileEntries = new Set([
   "DawnCache",
   "GrShaderCache",
   "ShaderCache",
-  "Service Worker",
   "Sessions",
   "Current Session",
   "Current Tabs",
@@ -436,6 +440,7 @@ export interface ConstructExportExecutionContext {
   abortSignal: AbortSignal;
   context: Parameters<typeof fetchPackage>[2]["context"];
   projectId: string;
+  reportProgress: (progress: WorkflowStepProgress) => void;
 }
 
 const profileScope = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -463,6 +468,7 @@ export const exportc3p = async (
     abortSignal,
     context: ctx,
     projectId,
+    reportProgress,
   }: ConstructExportExecutionContext,
 ): Promise<Exportc3pResult> => {
   const logElapsed = (label: string, startedAt: number) => {
@@ -492,7 +498,7 @@ export const exportc3p = async (
   try {
     throwIfAborted(abortSignal);
 
-    const { thirdparty, node } = paths;
+    const { node } = paths;
 
     const browserName = "chromium";
 
@@ -500,42 +506,16 @@ export const exportc3p = async (
     const { packageDir: playwrightPkgPath, playwright } = await loadConstructPlaywright(ctx);
     throwIfAborted(abortSignal);
     logElapsed("Playwright package resolved after", packageResolutionStartedAt);
-    const playwrightCli = join(playwrightPkgPath, "cli.js");
-    const browsersPath =
-      process.env.PLAYWRIGHT_BROWSERS_PATH || join(thirdparty, "playwright-browsers");
-
-    process.env.PLAYWRIGHT_BROWSERS_PATH = browsersPath;
-
     const browserInstance = playwright[browserName];
-    const browserExecutable = browserInstance.executablePath();
 
     const browserBinaryStartedAt = Date.now();
-    if (existsSync(browserExecutable)) {
-      log("Browser already exists at", browsersPath, "- skipping download");
-    } else {
-      log("Downloading browser to", browsersPath);
-      await runWithLiveLogs(
-        node,
-        [playwrightCli, "install", browserName, "--no-shell"],
-        {
-          env: {
-            ...process.env,
-            PLAYWRIGHT_BROWSERS_PATH: browsersPath,
-            PATH: `${dirname(node)}${delimiter}${process.env.PATH}`,
-          },
-          cancelSignal: abortSignal,
-        },
-        log,
-        {
-          onStdout(data) {
-            log(data);
-          },
-          onStderr(data) {
-            log(data);
-          },
-        },
-      );
-    }
+    await ensureConstructChromium({
+      packageDir: playwrightPkgPath,
+      playwright,
+      node,
+      abortSignal,
+      log,
+    });
     throwIfAborted(abortSignal);
     logElapsed("Construct browser binary ready after", browserBinaryStartedAt);
 
@@ -545,6 +525,7 @@ export const exportc3p = async (
     log("Browser downloaded to", downloadDir);
 
     log("Exporting construct project");
+    reportProgress({ message: "Preparing the browser" });
 
     let version = typeof inputs.version === "string" ? inputs.version.trim() : "";
     if (version.toLowerCase() === "latest") version = "";
@@ -661,6 +642,7 @@ export const exportc3p = async (
       exportTimeoutMs,
       useConnectionAccountSession && managedProfileInitialized,
       exportType,
+      reportProgress,
     );
 
     log("Setting output result to ", result);

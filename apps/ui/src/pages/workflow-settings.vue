@@ -248,9 +248,10 @@ import ConfirmDialog from "primevue/confirmdialog";
 import InputNumber from "primevue/inputnumber";
 import Message from "primevue/message";
 import type { ReleaseRetentionLimits } from "@pipelab/shared";
+import { formatDate } from "../utils/format-date";
 
 const route = useRoute();
-const { t, locale } = useI18n();
+const { t } = useI18n();
 const actionsTarget = useWorkflowTab(() => {
   void workflowDoc.sync();
   void loadHistory();
@@ -445,12 +446,7 @@ const previewSummary = computed(() => {
 });
 const runLabel = (entry: BuildHistoryEntry) =>
   entry.version ? `v${entry.version}` : t("workflow-settings.run-id", { id: entry.id.slice(0, 8) });
-const runDate = (entry: BuildHistoryEntry) =>
-  new Date(entry.createdAt).toLocaleDateString(locale.value, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+const runDate = (entry: BuildHistoryEntry) => formatDate(entry.createdAt);
 const previewAction = (action: RetentionPreviewRow["action"]) =>
   action === "delete-run"
     ? t("workflow-settings.delete-run")
@@ -485,6 +481,7 @@ const applyRetentionNow = async () => {
     applyResult.value = t("workflow-settings.apply-result", {
       runs: result.result.runs,
       files: result.result.files,
+      bytes: formatBytes(result.result.bytes),
     });
     await loadHistory();
   } catch (cause) {

@@ -11,8 +11,12 @@
       :aria-label="actionsDisabled ? undefined : linkLabel"
     >
       <span class="editor-list-item-name" :title="name">{{ name }}</span>
-      <span v-if="description" class="editor-list-item-description" :title="description">
-        {{ description }}
+      <span
+        v-if="description || $slots.description"
+        class="editor-list-item-description"
+        :title="$slots.description ? undefined : description"
+      >
+        <slot name="description">{{ description }}</slot>
       </span>
     </component>
     <div class="editor-list-item-end">

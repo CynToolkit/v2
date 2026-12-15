@@ -8,115 +8,185 @@
         cancelFeedback
       }}</Message>
       <header class="run-header">
-        <div class="run-title-row">
-          <div class="run-title">
-            <div class="title-line">
-              <Tag :value="statusLabel(entry.status)" :severity="statusSeverity(entry.status)" />
-              <span v-if="entry.status === 'running'" class="live-indicator"
-                ><i />{{ $t("run-detail.live") }}</span
-              >
-            </div>
-            <div class="run-meta">
-              <span>{{ formatDate(entry.startTime) }}</span><span>{{ duration }}</span
-              ><button
-                type="button"
-                class="run-id-copy"
-                :title="
-                  runIdCopied
-                    ? $t('run-detail.copied')
-                    : $t('run-detail.copy-run-id', { id: fullRunId })
-                "
-                :aria-label="$t('run-detail.copy-run-id', { id: fullRunId })"
-                @click="copyRunId"
-              >
-                <code>#{{ shortId }}</code><i :class="runIdCopied ? 'pi pi-check' : 'pi pi-copy'" />
-              </button>
-            </div>
+        <div class="run-heading">
+          <div class="run-status">
+            <Tag :value="statusLabel(entry.status)" :severity="statusSeverity(entry.status)" />
+            <span v-if="entry.status === 'running'" class="live-indicator"
+              ><i aria-hidden="true" />{{ $t("run-detail.live") }}</span
+            >
+          </div>
+          <div class="run-meta">
+            <span
+              ><i class="mdi mdi-calendar-blank-outline" aria-hidden="true" />{{
+                formatDateTime(entry.startTime)
+              }}</span
+            >
+            <span><i class="mdi mdi-timer-outline" aria-hidden="true" />{{ duration }}</span>
+            <span v-if="entry.steps.length"
+              ><i class="mdi mdi-format-list-checks" aria-hidden="true" />{{
+                $t("run-detail.progress", { done: finishedSteps, total: entry.steps.length })
+              }}</span
+            >
+            <button
+              type="button"
+              class="run-id-copy"
+              :title="
+                runIdCopied
+                  ? $t('run-detail.copied')
+                  : $t('run-detail.copy-run-id', { id: fullRunId })
+              "
+              :aria-label="$t('run-detail.copy-run-id', { id: fullRunId })"
+              @click="copyRunId"
+            >
+              <code>#{{ shortId }}</code><i :class="runIdCopied ? 'pi pi-check' : 'pi pi-copy'" />
+            </button>
           </div>
         </div>
-        <nav class="detail-tabs" :aria-label="$t('run-detail.sections')">
-          <button
-            :class="{ active: activePanel === 'logs' }"
-            :aria-current="activePanel === 'logs' ? 'page' : undefined"
-            @click="activePanel = 'logs'"
-          >
-            <i class="mdi mdi-console-line" />{{ $t("base.logs") }}
-          </button>
-          <button
-            :class="{ active: activePanel === 'artifacts' }"
-            :aria-current="activePanel === 'artifacts' ? 'page' : undefined"
-            @click="activePanel = 'artifacts'"
-          >
-            <i class="mdi mdi-package-variant-closed" />{{ $t("cloud.artifacts") }}
-            <span>{{ entry.artifacts?.length || 0 }}</span>
-          </button>
-          <button
-            :class="{ active: activePanel === 'deliveries' }"
-            :aria-current="activePanel === 'deliveries' ? 'page' : undefined"
-            @click="activePanel = 'deliveries'"
-          >
-            <i class="mdi mdi-cloud-upload-outline" />{{ $t("run-detail.deliveries") }}
-            <span>{{ entry.deliveries?.length || 0 }}</span>
-          </button>
-        </nav>
-        <Button
-          v-if="playwrightVideoPath"
-          :label="videoCopied ? $t('run-detail.copied') : $t('run-detail.copy-video-path')"
-          :icon="videoCopied ? 'pi pi-check' : 'mdi mdi-video-outline'"
-          text
-          size="small"
-          :title="playwrightVideoPath"
-          @click="copyVideoPath"
-        />
-        <Button
-          v-if="entry.status === 'running'"
-          :label="$t('run-detail.cancel-run')"
-          icon="pi pi-stop-circle"
-          severity="danger"
-          outlined
-          :loading="cancelling"
-          @click="cancel"
-        />
-      </header>
-      <section
-        v-for="diagnostic in failureDiagnostics"
-        :key="diagnostic.id"
-        class="failure-diagnostic"
-        :aria-label="$t('run-detail.failure-diagnosis')"
-      >
-        <i class="mdi mdi-alert-circle-outline failure-icon" aria-hidden="true" />
-        <div class="failure-body">
-          <p>
-            <strong>{{ diagnosticTitle(diagnostic) }}</strong> · {{ diagnostic.summary }}
-            {{ diagnostic.nextAction }}
-          </p>
-          <p v-if="diagnostic.destination" class="failure-context">
-            {{ diagnostic.destination
-            }}<template v-if="diagnostic.slotId"> · {{ diagnostic.slotId }}</template>
-          </p>
-          <details v-if="diagnostic.rawMessage" class="failure-raw">
-            <summary>{{ $t("run-detail.technical-details") }}</summary>
-            <code v-if="diagnostic.errorCode">{{ diagnostic.errorCode }}</code>
-            <pre>{{ diagnostic.rawMessage }}</pre>
-            <pre v-if="diagnostic.rawStack">{{ diagnostic.rawStack }}</pre>
-          </details>
-        </div>
-        <div class="failure-buttons">
+        <div class="run-actions">
           <Button
-            v-if="diagnostic.fix"
-            :label="diagnostic.fix.label"
-            icon="mdi mdi-wrench-outline"
-            size="small"
-            @click="applyFailureFix(diagnostic.fix)"
-          />
-          <Button
-            :label="$t(diagnostic.stepId ? 'run-detail.view-logs' : 'run-detail.view-run-logs')"
-            icon="mdi mdi-console-line"
+            v-if="playwrightVideoPath"
+            :label="videoCopied ? $t('run-detail.copied') : $t('run-detail.copy-video-path')"
+            :icon="videoCopied ? 'pi pi-check' : 'mdi mdi-video-outline'"
             text
             size="small"
-            @click="viewFailureLogs(diagnostic)"
+            :title="playwrightVideoPath"
+            @click="copyVideoPath"
+          />
+          <Button
+            v-if="entry.status !== 'running' && flowId && projectId"
+            v-tooltip.bottom="$t('run-detail.run-again-tooltip')"
+            :label="$t('run-detail.run-again')"
+            icon="pi pi-replay"
+            outlined
+            size="small"
+            @click="runAgain"
+          />
+          <Button
+            v-if="entry.status === 'running'"
+            :label="$t('run-detail.cancel-run')"
+            icon="pi pi-stop-circle"
+            severity="danger"
+            outlined
+            size="small"
+            :loading="cancelling"
+            @click="cancel"
           />
         </div>
+        <div
+          v-if="entry.status === 'running' && entry.steps.length"
+          class="run-progress"
+          role="progressbar"
+          :aria-label="
+            $t('run-detail.progress', { done: finishedSteps, total: entry.steps.length })
+          "
+          aria-valuemin="0"
+          :aria-valuemax="entry.steps.length"
+          :aria-valuenow="finishedSteps"
+        >
+          <i :style="{ width: `${(finishedSteps / entry.steps.length) * 100}%` }" />
+        </div>
+      </header>
+      <nav class="detail-tabs" :aria-label="$t('run-detail.sections')">
+        <button
+          :class="{ active: activePanel === 'logs' }"
+          :aria-current="activePanel === 'logs' ? 'page' : undefined"
+          @click="activePanel = 'logs'"
+        >
+          <i class="mdi mdi-console-line" />{{ $t("base.logs") }}
+        </button>
+        <button
+          :class="{ active: activePanel === 'artifacts' }"
+          :aria-current="activePanel === 'artifacts' ? 'page' : undefined"
+          @click="activePanel = 'artifacts'"
+        >
+          <i class="mdi mdi-package-variant-closed" />{{ $t("cloud.artifacts") }}
+          <span>{{ entry.artifacts?.length || 0 }}</span>
+        </button>
+        <button
+          :class="{ active: activePanel === 'deliveries' }"
+          :aria-current="activePanel === 'deliveries' ? 'page' : undefined"
+          @click="activePanel = 'deliveries'"
+        >
+          <i class="mdi mdi-cloud-upload-outline" />{{ $t("run-detail.deliveries") }}
+          <span>{{ entry.deliveries?.length || 0 }}</span>
+        </button>
+      </nav>
+      <section
+        v-if="failureDiagnostics.length"
+        class="failure-panel"
+        :aria-label="$t('run-detail.failure-diagnosis')"
+      >
+        <header class="failure-panel-heading">
+          <i class="mdi mdi-alert-circle-outline failure-icon" aria-hidden="true" />
+          <strong>{{
+            $t("run-detail.failures-count", { count: failureDiagnostics.length })
+          }}</strong>
+          <Button
+            :label="failuresOpen ? $t('run-detail.hide-failures') : $t('run-detail.show-failures')"
+            :icon="failuresOpen ? 'mdi mdi-chevron-up' : 'mdi mdi-chevron-down'"
+            text
+            size="small"
+            severity="secondary"
+            :aria-expanded="failuresOpen"
+            @click="failuresOpen = !failuresOpen"
+          />
+        </header>
+        <ul v-if="failuresOpen" class="failure-list">
+          <li v-for="diagnostic in failureDiagnostics" :key="diagnostic.id" class="failure-row">
+            <div class="failure-line">
+              <button
+                type="button"
+                class="failure-toggle"
+                :aria-expanded="failureExpanded(diagnostic.id)"
+                @click="toggleFailure(diagnostic.id)"
+              >
+                <i
+                  class="mdi"
+                  :class="failureExpanded(diagnostic.id) ? 'mdi-chevron-down' : 'mdi-chevron-right'"
+                  aria-hidden="true"
+                />
+                <strong>{{ diagnosticTitle(diagnostic) }}</strong>
+                <span v-if="!failureExpanded(diagnostic.id)" class="failure-brief">{{
+                  diagnostic.summary
+                }}</span>
+              </button>
+              <div class="failure-buttons">
+                <Button
+                  v-if="diagnostic.fix"
+                  :label="diagnostic.fix.label"
+                  icon="mdi mdi-wrench-outline"
+                  size="small"
+                  @click="applyFailureFix(diagnostic.fix)"
+                />
+                <Button
+                  v-tooltip.top="
+                    $t(diagnostic.stepId ? 'run-detail.view-logs' : 'run-detail.view-run-logs')
+                  "
+                  icon="mdi mdi-console-line"
+                  text
+                  size="small"
+                  :aria-label="
+                    $t(diagnostic.stepId ? 'run-detail.view-logs' : 'run-detail.view-run-logs')
+                  "
+                  @click="viewFailureLogs(diagnostic)"
+                />
+              </div>
+            </div>
+            <div v-if="failureExpanded(diagnostic.id)" class="failure-body">
+              <p>{{ diagnostic.summary }} {{ diagnostic.nextAction }}</p>
+              <p v-if="diagnostic.destination" class="failure-context">
+                {{ diagnostic.destination
+                }}<template v-if="diagnostic.slotId"> · {{ diagnostic.slotId }}</template>
+              </p>
+              <details v-if="diagnostic.rawMessage" class="failure-raw">
+                <summary>{{ $t("run-detail.technical-details") }}</summary>
+                <code v-if="diagnostic.errorCode">{{ diagnostic.errorCode }}</code>
+                <pre>{{ diagnostic.rawMessage }}</pre>
+                <pre v-if="diagnostic.rawStack">{{ diagnostic.rawStack }}</pre>
+              </details>
+            </div>
+          </li>
+        </ul>
       </section>
 
       <section
@@ -125,7 +195,10 @@
         :aria-label="$t('run-detail.execution-logs')"
       >
         <aside class="step-sidebar" :aria-label="$t('run-detail.execution-steps')">
-          <div class="sidebar-heading">{{ $t("run-detail.steps") }}</div>
+          <div class="sidebar-heading">
+            {{ $t("run-detail.steps")
+            }}<span v-if="entry.steps.length">{{ finishedSteps }} / {{ entry.steps.length }}</span>
+          </div>
           <button
             class="step-item all-logs"
             :class="{ selected: selectedStep === null }"
@@ -147,24 +220,40 @@
               @click="onStepClick(step.id)"
             >
               <span class="step-icon" :class="`status-${step.status}`"
-                ><i :class="statusIcon(step.status)" aria-hidden="true"
+                ><StepProgressRing
+                  v-if="step.status === 'running' && step.progress?.percent !== undefined"
+                  :progress="{
+                    message: step.progress.message,
+                    percent: step.progress.percent,
+                  }" /><i v-else :class="statusIcon(step.status)" aria-hidden="true"
               /></span>
               <span class="step-label"
-                ><strong :title="step.id"
-                  ><img
-                    v-if="providerIconImage(stepIcon(step))"
-                    class="step-provider-icon"
-                    :src="providerIconImage(stepIcon(step))"
-                    alt=""
-                  /><i
-                    v-else-if="stepIcon(step)"
-                    class="step-provider-icon"
-                    :class="providerIconClass(stepIcon(step))"
-                    aria-hidden="true"
-                  />{{ stepTitle(step) }}</strong
+                ><span class="step-title-row"
+                  ><strong :title="step.id"
+                    ><img
+                      v-if="providerIconImage(stepIcon(step))"
+                      class="step-provider-icon"
+                      :src="providerIconImage(stepIcon(step))"
+                      alt=""
+                    /><i
+                      v-else-if="stepIcon(step)"
+                      class="step-provider-icon"
+                      :class="providerIconClass(stepIcon(step))"
+                      aria-hidden="true"
+                    />{{ stepTitle(step) }}</strong
+                  ><small
+                    v-if="stepTrailing(step)"
+                    class="step-trailing"
+                    :title="runningPercent(step) === undefined ? undefined : step.progress?.message"
+                    >{{ stepTrailing(step) }}</small
+                  ></span
                 ><small v-if="skipReason(step)">{{ skipReason(step) }}</small
-                ><small v-else-if="stepDuration(step)">{{ stepDuration(step) }}</small></span
-              >
+                ><StepProgress
+                  v-else-if="
+                    step.status === 'running' && step.progress && runningPercent(step) === undefined
+                  "
+                  :progress="step.progress"
+              /></span>
               <i
                 v-if="step.phases?.length"
                 class="mdi step-chevron"
@@ -184,12 +273,21 @@
                 <span class="phase-status" :aria-label="phaseStatusLabel(phase.status)">
                   <i :class="statusIcon(phase.status)" aria-hidden="true" />
                 </span>
-                <span class="phase-detail">
-                  <strong>{{ phase.title }}</strong>
-                  <small v-if="phase.duration !== undefined">{{
-                    formatDurationMs(phase.duration)
-                  }}</small>
-                  <small v-if="phase.message" class="phase-message">{{ phase.message }}</small>
+                <span
+                  class="phase-detail"
+                  :title="phase.status === 'completed' ? phase.message : undefined"
+                >
+                  <span class="phase-heading">
+                    <strong>{{ phase.title }}</strong>
+                    <small v-if="phase.duration !== undefined">{{
+                      formatDurationMs(phase.duration)
+                    }}</small>
+                  </span>
+                  <small
+                    v-if="phase.message && phase.status !== 'completed'"
+                    class="phase-message"
+                    >{{ phase.message }}</small
+                  >
                   <small v-if="phase.error" class="phase-message phase-error">
                     {{ phase.error.message }}
                   </small>
@@ -214,13 +312,25 @@
         </aside>
         <div class="log-panel">
           <header class="log-heading">
-            <div>
+            <div class="log-title">
               <h3>
                 {{ selectedStepEntry ? stepTitle(selectedStepEntry) : $t("run-detail.all-logs") }}
               </h3>
+              <small
+                v-if="selectedStepEntry"
+                class="log-subtitle"
+                :class="`status-${selectedStepEntry.status}`"
+                ><i :class="statusIcon(selectedStepEntry.status)" aria-hidden="true" />{{
+                  statusLabel(selectedStepEntry.status)
+                }}<template
+                  v-if="stepDuration(selectedStepEntry) && selectedStepEntry.status !== 'running'"
+                >
+                  · {{ stepDuration(selectedStepEntry) }}</template
+                ></small
+              >
             </div>
-            <span v-if="entry.status === 'running'" class="streaming"
-              ><i />{{ $t("run-detail.streaming") }}</span
+            <span v-if="liveSelection" class="streaming"
+              ><i aria-hidden="true" />{{ $t("run-detail.streaming") }}</span
             >
           </header>
           <div v-if="selectedStepEntry?.error && !failureDiagnostics.length" class="step-error">
@@ -240,11 +350,13 @@
             "
           >
             <div v-if="!visibleLogs.length" class="terminal-empty">
-              {{
-                entry.status === "running"
-                  ? $t("run-detail.waiting-for-log-output")
-                  : (selectedStepEntry && skipReason(selectedStepEntry)) || $t("run-detail.no-logs")
-              }}
+              <i
+                v-if="liveSelection"
+                class="mdi mdi-loading terminal-spinner"
+                role="img"
+                :aria-label="$t('run-detail.waiting-for-log-output')"
+              />
+              <template v-else>{{ emptyLogMessage }}</template>
             </div>
             <div
               v-for="(log, index) in visibleLogs"
@@ -261,7 +373,7 @@
               }}</span>
               <pre>{{ log.message }}</pre>
             </div>
-            <span v-if="entry.status === 'running'" class="cursor" aria-hidden="true" />
+            <span v-if="liveSelection && visibleLogs.length" class="cursor" aria-hidden="true" />
           </div>
           <Button
             v-if="!followTail && visibleLogs.length"
@@ -305,27 +417,12 @@
               />
               <Tag v-if="artifactCloud(artifact)" :value="$t('home.cloud')" severity="info" />
             </span>
-            <div class="artifact-actions">
-              <Button
-                v-if="'path' in artifact && artifact.path"
-                :label="$t('home.open')"
-                icon="mdi mdi-folder-open-outline"
-                text
-                size="small"
-                :aria-label="$t('run-detail.open-artifact', { name: artifactTitle(artifact) })"
-                :data-artifact-path="artifact.path"
-                @click="openArtifact(artifact.path)"
-              />
-              <Button
-                v-if="artifactCloud(artifact)"
-                :label="$t('cloud.download')"
-                icon="mdi mdi-download"
-                text
-                size="small"
-                :aria-label="$t('run-detail.download-artifact', { name: artifactTitle(artifact) })"
-                @click="downloadArtifact(artifactCloud(artifact)!.hostedArtifactId)"
-              />
-            </div>
+            <ArtifactActions
+              :name="artifactTitle(artifact)"
+              :path="artifact.path"
+              :hosted-artifact-id="artifactCloud(artifact)?.hostedArtifactId"
+              @error="error = $event"
+            />
           </article>
         </div>
       </section>
@@ -347,7 +444,7 @@
                 />
               </div>
               <div>
-                <strong>{{ group.name }}</strong
+                <strong>{{ deliveryGroupName(group) }}</strong
                 ><small
                   >{{ group.items.length }}
                   {{
@@ -372,8 +469,11 @@
                   $t(delivery.status === "completed" ? "run-detail.succeeded" : "run-detail.failed")
                 }}</span
               >
-              <span>{{ delivery.slotId }}</span
-              ><span>{{ formatDurationMs(delivery.duration) }}</span>
+              <span v-if="deliveredArtifact(delivery)" class="delivery-artifact">
+                <strong>{{ artifactTitle(deliveredArtifact(delivery)!) }}</strong>
+                <small>{{ artifactDescription(deliveredArtifact(delivery)!) }}</small>
+              </span>
+              <span class="delivery-duration">{{ formatDurationMs(delivery.duration) }}</span>
               <span v-if="delivery.error" class="delivery-error">{{ delivery.error }}</span>
             </div>
           </article>
@@ -409,7 +509,6 @@ import type { BuildHistoryEntry, ExecutionStep } from "@pipelab/shared";
 import { loadRunEntryWithRetry } from "./run-detail-loader";
 import { useAgentAvailability } from "@renderer/composables/useAgentAvailability";
 import {
-  artifactDisplayName,
   artifactDisplayDescription,
   autoSelectInitialRunStep,
   buildRunFailureDiagnostics,
@@ -421,6 +520,7 @@ import {
   reconcileRunEntry,
   workflowCancellationFeedback,
   selectRunStep,
+  stepErrorLogs,
   applyWorkflowEventToRunEntry,
   type RunFailureDiagnostic,
   type RunFailureFix,
@@ -428,12 +528,18 @@ import {
 import { subscribeToRunEvents } from "./run-events";
 import { runStepLabel } from "../utils/run-step-label";
 import ServiceIcon from "../components/ServiceIcon.vue";
+import StepProgress from "../components/StepProgress.vue";
+import StepProgressRing from "../components/StepProgressRing.vue";
+import ArtifactActions from "../components/ArtifactActions.vue";
+import { artifactDisplayName } from "../utils/artifact-display";
+import { formatSize } from "../utils/format-size";
 import { useDestinationIcon } from "../composables/useDestinationIcon";
 import { useAppStore } from "../store/app";
 import { useConnectionsStore } from "../store/connections";
 import { useWorkflowDocument } from "../composables/useWorkflowDocument";
 import { releaseDestinationConnectionPreviews } from "../utils/release-connection-bindings";
 import {
+  coreTaskIcon,
   providerIconClass,
   providerIconImage,
   providerMetadataIcon,
@@ -444,6 +550,8 @@ import type {
   PhaseToggleStep,
   DeliveryGroup,
 } from "./run-detail.types";
+import { formatDateTime } from "../utils/format-date";
+import { writeClipboard } from "../utils/clipboard";
 
 type Panel = "logs" | "artifacts" | "deliveries";
 const route = useRoute();
@@ -458,14 +566,15 @@ const stepDestination = (step: ExecutionStep) =>
   step.destinationId
     ? appStore.releaseCatalog.destinations.find((item) => item.id === step.destinationId)
     : undefined;
-const stepTitle = (step: ExecutionStep): string => {
+const baseStepTitle = (step: ExecutionStep): string => {
   const definition = stepDestination(step);
   if (!definition) return runStepLabel(step);
-  const base = step.destinationName
-    ? `${definition.label} — ${step.destinationName}`
-    : definition.label;
-  const siblings =
-    entry.value?.steps.filter((item) => item.destinationId === step.destinationId) ?? [];
+  return step.destinationName ? `${definition.label} — ${step.destinationName}` : definition.label;
+};
+// Steps that would read the same are numbered, so each one can be told apart in the list.
+const stepTitle = (step: ExecutionStep): string => {
+  const base = baseStepTitle(step);
+  const siblings = entry.value?.steps.filter((item) => baseStepTitle(item) === base) ?? [];
   return siblings.length > 1
     ? `${base} · ${siblings.findIndex((item) => item.id === step.id) + 1}`
     : base;
@@ -473,7 +582,10 @@ const stepTitle = (step: ExecutionStep): string => {
 const stepIcon = (step: ExecutionStep) => {
   const definition = stepDestination(step);
   if (definition) return destinationIconFor(definition.id, definition.icon);
-  return step.uses ? providerMetadataIcon(appStore.providerDefinitions, step.uses) : undefined;
+  return (
+    (step.uses ? providerMetadataIcon(appStore.providerDefinitions, step.uses) : undefined) ??
+    coreTaskIcon(step.uses)
+  );
 };
 const entry = ref<BuildHistoryEntry>();
 const error = ref("");
@@ -488,6 +600,14 @@ const activePanel = ref<Panel>("logs");
 const failureDiagnostics = computed(() =>
   entry.value ? buildRunFailureDiagnostics(entry.value, t) : [],
 );
+// Many failures would push the logs off the screen: they list on one line each, and open on demand.
+// A single failure opens by itself, since there is nothing else to read.
+const failuresOpen = ref(true);
+const failureToggled = reactive<Record<string, boolean>>({});
+const failureExpanded = (id: string) => failureToggled[id] ?? failureDiagnostics.value.length === 1;
+const toggleFailure = (id: string) => {
+  failureToggled[id] = !failureExpanded(id);
+};
 const diagnosticTitle = (diagnostic: FailureDiagnosticRef) => {
   const step = entry.value?.steps.find((candidate) => candidate.id === diagnostic.stepId);
   return step ? t("run-detail.failed-step", { name: stepTitle(step) }) : diagnostic.title;
@@ -548,15 +668,34 @@ const duration = computed(() =>
 const selectedStepEntry = computed(() =>
   entry.value?.steps.find((step) => step.id === selectedStep.value),
 );
+const finishedSteps = computed(
+  () => entry.value?.steps.filter((step) => step.status === "completed").length ?? 0,
+);
+// The output is still arriving for what is on screen: the whole run, or a step that is running.
+const liveSelection = computed(
+  () =>
+    entry.value?.status === "running" &&
+    (selectedStep.value === null || selectedStepEntry.value?.status === "running"),
+);
+const emptyLogMessage = computed(() => {
+  const step = selectedStepEntry.value;
+  if (!step) return t("run-detail.no-logs");
+  if (step.status === "skipped") return skipReason(step) || t("run-detail.skipped");
+  if (step.status === "pending") return t("run-detail.step-not-started");
+  return t("run-detail.no-logs");
+});
 const allLogs = computed(() => {
   const logs = entry.value?.logs?.length
     ? entry.value.logs
     : entry.value?.steps.flatMap((step) => step.logs) || [];
-  return [...logs].toSorted((a, b) => a.timestamp - b.timestamp);
+  const errors = entry.value?.steps.flatMap(stepErrorLogs) ?? [];
+  return [...logs, ...errors].toSorted((a, b) => a.timestamp - b.timestamp);
 });
-const visibleLogs = computed(() =>
-  selectedStep.value === null ? allLogs.value : selectedStepEntry.value?.logs || [],
-);
+const visibleLogs = computed(() => {
+  const step = selectedStepEntry.value;
+  if (selectedStep.value === null) return allLogs.value;
+  return step ? [...step.logs, ...stepErrorLogs(step)] : [];
+});
 // Follow new output while the reader is at the bottom; stop as soon as they
 // scroll up, and resume when they return to the bottom or press "Latest".
 const followTail = ref(true);
@@ -603,8 +742,6 @@ const formatDurationMs = (milliseconds: number) => {
   const minutes = Math.floor(seconds / 60);
   return seconds % 60 ? `${minutes}m ${seconds % 60}s` : `${minutes}m`;
 };
-const formatDate = (timestamp: number) =>
-  new Date(timestamp).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 const formatLogTime = (timestamp: number) =>
   new Date(timestamp).toLocaleTimeString(undefined, {
     hour: "2-digit",
@@ -612,45 +749,30 @@ const formatLogTime = (timestamp: number) =>
     second: "2-digit",
     fractionalSecondDigits: 3,
   });
-const formatSize = (bytes?: number) => {
-  if (bytes == null || bytes < 0) return "—";
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ["KB", "MB", "GB", "TB"];
-  let size = bytes / 1024;
-  let unit = 0;
-  while (size >= 1024 && unit < units.length - 1) {
-    size /= 1024;
-    unit++;
-  }
-  return `${size.toFixed(size >= 10 ? 0 : 1)} ${units[unit]}`;
-};
 const artifactTitle = (artifact: NonNullable<BuildHistoryEntry["artifacts"]>[number]) =>
   artifactDisplayName(artifact);
 const artifactCloud = (artifact: NonNullable<BuildHistoryEntry["artifacts"]>[number]) =>
   artifact.cloud;
-const artifactDescription = (artifact: NonNullable<BuildHistoryEntry["artifacts"]>[number]) =>
-  artifactDisplayDescription(artifact, entry.value?.steps || [], t);
-const artifactKind = (artifact: NonNullable<BuildHistoryEntry["artifacts"]>[number]) =>
-  artifact.descriptor.format || artifact.descriptor.kind;
-const openArtifact = async (path: string) => {
-  try {
-    const response = await api.openPath(path);
-    if (response.type === "error") error.value = response.ipcError;
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause);
-  }
+/** Which step made the artifact, named as the step list names it. */
+const artifactDescription = (artifact: NonNullable<BuildHistoryEntry["artifacts"]>[number]) => {
+  const step = entry.value?.steps.find((candidate) => candidate.id === artifact.stepId);
+  return step ? stepTitle(step) : artifactDisplayDescription(artifact, [], t);
 };
-const downloadArtifact = async (hostedArtifactId: string) => {
-  const response = await api.execute("pipelab-cloud:artifact-download-url", { hostedArtifactId });
-  if (response.type === "error") {
-    error.value = response.ipcError;
-    return;
-  }
-  const link = document.createElement("a");
-  link.href = response.result.url;
-  link.target = "_blank";
-  link.rel = "noopener noreferrer";
-  link.click();
+const artifactKind = (artifact: NonNullable<BuildHistoryEntry["artifacts"]>[number]) =>
+  artifact.descriptor.technology || artifact.descriptor.format || artifact.descriptor.kind;
+const deliveredArtifact = (delivery: NonNullable<BuildHistoryEntry["deliveries"]>[number]) =>
+  entry.value?.artifacts?.find((artifact) => artifact.id === delivery.artifactId);
+const deliveryGroupName = (group: DeliveryGroup) =>
+  group.items.find((delivery) => delivery.destinationName)?.destinationName ||
+  appStore.releaseCatalog.destinations.find((item) => item.id === group.id)?.label ||
+  group.name;
+/** A running step's percentage, shown on its title line so the step keeps a single line. */
+const runningPercent = (step: ExecutionStep) =>
+  step.status === "running" ? step.progress?.percent : undefined;
+/** The right end of a step's title line: its percentage while it reports one, else its time. */
+const stepTrailing = (step: ExecutionStep) => {
+  const percent = runningPercent(step);
+  return percent === undefined ? stepDuration(step) : `${percent}%`;
 };
 const stepDuration = (step: ExecutionStep) =>
   step.duration != null
@@ -705,22 +827,13 @@ const statusSeverity = (status: string) =>
           ? "info"
           : "secondary";
 const destinationIconFor = useDestinationIcon();
+// The editor owns validation, connections and the release dialog: the run opens it with this version.
+const runAgain = () =>
+  router.push({
+    path: `/workflows/${flowId.value}/${projectId.value}`,
+    query: { rerun: entry.value?.version ?? "" },
+  });
 const backToRuns = () => router.push(`/workflows/${flowId.value}/${projectId.value}/runs`);
-const writeClipboard = async (text: string) => {
-  if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(text);
-    return;
-  }
-  const input = document.createElement("textarea");
-  input.value = text;
-  input.style.position = "fixed";
-  input.style.opacity = "0";
-  document.body.append(input);
-  input.select();
-  const copied = document.execCommand("copy");
-  input.remove();
-  if (!copied) throw new Error("Clipboard access is unavailable");
-};
 const copyVideoPath = async () => {
   if (!playwrightVideoPath.value) return;
   try {
@@ -802,6 +915,14 @@ watch(
   () => entry.value?.status,
   (status) => {
     if (status && status !== "running") stopHistoryRefresh();
+  },
+);
+// Until a step is picked by hand, the log follows the step that is running.
+watch(
+  () => entry.value?.steps.map((step) => `${step.id}:${step.status}`).join(),
+  () => {
+    if (entry.value && activePanel.value === "logs")
+      autoSelectInitialRunStep(stepSelection, entry.value.steps);
   },
 );
 const load = async () => {
@@ -910,93 +1031,55 @@ onUnmounted(() => {
   container: run-detail / inline-size;
 }
 .run-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: calc(100vh - 225px);
+  min-height: 480px;
   color: var(--p-text-color);
 }
-.run-navigation {
-  margin: -8px 0 8px -8px;
-}
-.video-output {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 12px;
-  padding: 12px;
-  border: 1px solid var(--pl-border);
-  border-radius: 8px;
-  background: var(--pl-sunken);
-}
-.video-output > i {
-  color: var(--pl-accent);
-  font-size: 20px;
-}
-.video-path {
-  display: grid;
+.run-page > .execution-layout,
+.run-page > .output-panel {
   flex: 1;
-  gap: 4px;
-  min-width: 0;
+  min-height: 0;
 }
-.video-path strong {
-  font-size: 0.82rem;
-}
-.video-path code {
-  overflow-wrap: anywhere;
-  color: var(--pl-muted);
-  font-size: 0.75rem;
-  user-select: all;
-}
-.video-path small {
-  color: var(--pl-muted);
-  font-size: 0.72rem;
-}
+
+/* Header: what the run is, then what can be done to it */
 .run-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 0 0 16px;
-  border-bottom: 1px solid var(--pl-border);
+  gap: 8px 16px;
 }
-.run-title-row {
+.run-heading {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
   min-width: 0;
 }
-.status-mark {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  flex: 0 0 auto;
-  margin-top: 2px;
-  border-radius: 50%;
-  font-size: 22px;
-}
-.status-running {
-  animation: spin 1.3s linear infinite;
-}
-.run-title {
-  min-width: 0;
-}
-.title-line {
+.run-status {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex-wrap: wrap;
-}
-.title-line h2 {
-  margin: 0;
-  font-size: 1.1rem;
-  font-weight: 650;
 }
 .run-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
-  margin-top: 5px;
+  gap: 4px 16px;
   color: var(--pl-muted);
   font-size: 0.8rem;
+}
+.run-meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.run-meta > span > i {
+  font-size: 15px;
 }
 .run-meta code {
   color: var(--p-text-color);
@@ -1017,49 +1100,72 @@ onUnmounted(() => {
 .run-id-copy:focus-visible i {
   color: var(--p-text-color);
 }
-.run-summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 9px 20px;
-  min-height: 45px;
-  border-bottom: 1px solid var(--pl-border);
-  color: var(--pl-muted);
-  font-size: 0.8rem;
+.run-id-copy:focus-visible {
+  outline: 2px solid var(--pl-focus);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
-.run-summary > span {
+.run-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.run-progress {
+  flex-basis: 100%;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--pl-sunken);
+  overflow: hidden;
+}
+.run-progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--pl-info);
+  transition: width 0.3s ease;
+}
+.live-indicator,
+.streaming {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-}
-.run-summary i {
-  font-size: 15px;
+  gap: 7px;
+  font-size: 0.78rem;
 }
 .live-indicator {
-  color: var(--pl-accent);
+  color: var(--pl-ok);
+  font-weight: 600;
+}
+.streaming {
+  color: var(--pl-muted);
 }
 .live-indicator i,
 .streaming i {
+  display: inline-block;
+  flex: 0 0 auto;
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--green-500, #22c55e);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green-500, #22c55e) 16%, transparent);
+  background: var(--pl-ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pl-ok) 18%, transparent);
+  animation: pulse 1.8s ease-in-out infinite;
 }
+
+/* Sections */
 .detail-tabs {
-  display: flex;
-  gap: 4px;
-  margin: 12px 0;
-  border-bottom: 1px solid var(--pl-border);
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--pl-sunken);
 }
 .detail-tabs button {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  margin-bottom: -1px;
-  padding: 9px 12px;
+  padding: 6px 14px;
   border: 0;
-  border-bottom: 2px solid transparent;
+  border-radius: 8px;
   background: transparent;
   color: var(--pl-muted);
   font: inherit;
@@ -1068,78 +1174,110 @@ onUnmounted(() => {
 }
 .detail-tabs button:hover {
   color: var(--p-text-color);
-  background: var(--pl-sunken);
 }
 .detail-tabs button:focus-visible {
   outline: 2px solid var(--pl-focus);
   outline-offset: -2px;
 }
 .detail-tabs button.active {
-  border-bottom-color: var(--pl-accent);
+  background: var(--pl-card);
   color: var(--p-text-color);
   font-weight: 600;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.08);
 }
 .detail-tabs button span {
-  min-width: 19px;
-  padding: 1px 5px;
-  border-radius: 10px;
-  background: var(--pl-sunken);
-  text-align: center;
-  font-size: 0.7rem;
+  color: var(--pl-muted);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
 }
+
+/* Steps and logs */
 .execution-layout {
   display: grid;
-  grid-template-columns: minmax(220px, 270px) minmax(0, 1fr);
-  min-height: min(62vh, 660px);
+  grid-template-columns: minmax(230px, 280px) minmax(0, 1fr);
   border: 1px solid var(--pl-border);
-  border-radius: 8px;
+  border-radius: 14px;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.05);
   overflow: hidden;
 }
 .step-sidebar {
-  padding: 8px;
+  min-height: 0;
+  padding: 10px;
   border-right: 1px solid var(--pl-border);
-  background: var(--pl-sunken);
-}
-.step-group + .step-group {
-  margin-top: 3px;
+  background: var(--pl-card);
+  overflow-y: auto;
 }
 .sidebar-heading {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
-  padding: 7px 8px 10px;
-  color: var(--p-text-color);
-  font-size: 0.78rem;
+  padding: 4px 8px 8px;
+  color: var(--pl-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 0.66rem;
   font-weight: 650;
 }
 .sidebar-heading span {
-  color: var(--pl-muted);
-  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+.step-group + .step-group {
+  margin-top: 2px;
 }
 .step-item {
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr) auto;
   align-items: center;
-  width: 100%;
-  min-height: 46px;
   gap: 8px;
-  padding: 7px;
-  border: 1px solid transparent;
-  border-radius: 6px;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
   background: transparent;
   color: var(--p-text-color);
   text-align: left;
   cursor: pointer;
 }
 .step-item:hover {
-  background: var(--pl-sunken);
+  background: var(--pl-hover);
 }
 .step-item:focus-visible {
   outline: 2px solid var(--pl-focus);
   outline-offset: -2px;
 }
 .step-item.selected {
-  border-color: color-mix(in srgb, var(--pl-accent) 34%, var(--pl-border));
-  background: color-mix(in srgb, var(--pl-accent) 9%, var(--pl-card));
+  background: var(--pl-selected);
+  box-shadow: inset 2px 0 0 var(--pl-accent);
+}
+.step-item.all-logs {
+  grid-template-columns: 20px minmax(0, 1fr);
+  margin-bottom: 6px;
+  color: var(--pl-muted);
+  font-size: 0.78rem;
+}
+.step-item.all-logs.selected {
+  color: var(--p-text-color);
+}
+.step-item > i {
+  text-align: center;
+  font-size: 16px;
+}
+.step-icon {
+  display: grid;
+  place-items: center;
+  color: var(--pl-status-color, var(--pl-muted));
+  font-size: 16px;
+}
+.step-icon .mdi-loading,
+.terminal-spinner,
+.log-subtitle .mdi-loading,
+.phase-status .mdi-loading {
+  animation: spin 1.3s linear infinite;
+}
+.step-pending .step-label strong {
+  color: var(--pl-muted);
 }
 .step-provider-icon {
   width: 14px;
@@ -1153,40 +1291,30 @@ onUnmounted(() => {
   grid-column: 3;
   color: var(--pl-muted);
 }
-.step-item.all-logs {
-  margin-bottom: 5px;
-  border-bottom: 1px solid var(--pl-border);
-  border-radius: 5px 5px 0 0;
-  color: var(--pl-muted);
-}
-.step-item > i {
-  text-align: center;
-  font-size: 16px;
-}
-.step-icon {
-  color: var(--pl-status-color, var(--pl-muted));
-  display: grid;
-  place-items: center;
-  font-size: 16px;
-}
 .step-label {
   display: grid;
   gap: 2px;
   min-width: 0;
 }
+.step-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.step-label .step-trailing {
+  flex: none;
+}
 .step-label strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
   font-size: 0.78rem;
   font-weight: 550;
+  line-height: 1.25;
 }
-.step-label small,
-.log-count {
+.step-label small {
   color: var(--pl-muted);
   font-size: 0.69rem;
-}
-.log-count {
   font-variant-numeric: tabular-nums;
 }
 .step-empty {
@@ -1197,7 +1325,7 @@ onUnmounted(() => {
 .phase-checklist {
   display: grid;
   gap: 4px;
-  margin: 0 0 9px 14px;
+  margin: 2px 0 8px 18px;
   padding: 0 0 0 10px;
   border-left: 1px solid var(--pl-border-strong);
   list-style: none;
@@ -1211,13 +1339,24 @@ onUnmounted(() => {
   font-size: 0.68rem;
 }
 .phase-status {
+  display: grid;
+  place-items: start center;
   padding-top: 1px;
-  text-align: center;
+  color: var(--pl-status-color, var(--pl-muted));
 }
 .phase-detail {
   display: grid;
   gap: 2px;
   min-width: 0;
+}
+.phase-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.phase-heading small {
+  flex: none;
 }
 .phase-detail strong {
   color: var(--p-text-color);
@@ -1229,58 +1368,61 @@ onUnmounted(() => {
 }
 .phase-message {
   overflow-wrap: anywhere;
+  white-space: pre-line;
   color: var(--pl-muted);
 }
 .phase-error {
-  color: var(--p-red-500, #ef4444) !important;
+  color: var(--pl-danger) !important;
 }
 .phase-warning {
-  color: var(--p-orange-500, #f97316) !important;
+  color: var(--pl-warn) !important;
 }
 .step-diagnostic {
   display: block;
   margin: 0 8px 7px 34px;
 }
 .log-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
   background: var(--pl-card);
 }
 .log-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 59px;
-  padding: 9px 14px;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 14px;
   border-bottom: 1px solid var(--pl-border);
 }
-.log-eyebrow {
-  color: var(--pl-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  font-size: 0.65rem;
-  font-weight: 650;
+.log-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  min-width: 0;
 }
 .log-heading h3 {
-  margin: 2px 0 0;
+  margin: 0;
   font-size: 0.88rem;
   font-weight: 600;
 }
-.streaming {
-  display: flex;
+.log-subtitle {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  color: var(--pl-muted);
-  font-size: 0.73rem;
+  gap: 5px;
+  color: var(--pl-status-color, var(--pl-muted));
+  font-size: 0.74rem;
 }
 .terminal {
   flex: 1;
-  min-height: 360px;
-  max-height: 62vh;
+  min-height: 0;
   overflow: auto;
   padding: 13px 0;
-  background: var(--p-surface-950, #111827);
+  background: #0b1220;
   color: var(--p-surface-100, #e5e7eb);
   font-family: var(--pl-font-mono);
   font-size: 0.78rem;
@@ -1289,15 +1431,19 @@ onUnmounted(() => {
 }
 .log-line {
   display: grid;
-  grid-template-columns: 92px 48px minmax(50px, auto) minmax(0, 1fr);
+  grid-template-columns: 106px 48px minmax(0, 220px) minmax(0, 1fr);
   align-items: start;
   gap: 10px;
   padding: 2px 14px;
+}
+.log-line.no-source {
+  grid-template-columns: 106px 48px minmax(0, 1fr);
 }
 .log-line:hover {
   background: color-mix(in srgb, white 4%, transparent);
 }
 .log-line time {
+  white-space: nowrap;
   color: #8b98a9;
   font-size: 0.7rem;
   font-variant-numeric: tabular-nums;
@@ -1331,8 +1477,14 @@ onUnmounted(() => {
   font: inherit;
 }
 .terminal-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 14px;
   color: #9ca3af;
+}
+.terminal-spinner {
+  font-size: 18px;
 }
 .cursor {
   display: block;
@@ -1342,6 +1494,12 @@ onUnmounted(() => {
   background: #60a5fa;
   animation: blink 1.1s steps(2, start) infinite;
 }
+.jump-latest {
+  position: absolute;
+  right: 22px;
+  bottom: 16px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.3);
+}
 .step-error {
   display: flex;
   gap: 7px;
@@ -1350,11 +1508,13 @@ onUnmounted(() => {
   color: var(--pl-danger);
   font-size: 0.8rem;
 }
+
+/* Artifacts and deliveries */
 .output-panel {
   min-height: 350px;
   border: 1px solid var(--pl-border);
-  border-radius: 8px;
-  overflow: hidden;
+  border-radius: 14px;
+  overflow: auto;
 }
 .artifact-list,
 .delivery-list {
@@ -1441,6 +1601,24 @@ onUnmounted(() => {
   border-top: 1px solid var(--pl-border);
   font-size: 0.8rem;
 }
+.delivery-artifact {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.delivery-artifact small {
+  overflow: hidden;
+  color: var(--pl-muted);
+  font-size: 0.72rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.delivery-duration {
+  margin-left: auto;
+  color: var(--pl-muted);
+  font-variant-numeric: tabular-nums;
+}
 .delivery-status {
   display: flex;
   align-items: center;
@@ -1481,48 +1659,84 @@ onUnmounted(() => {
 .run-error {
   margin-top: 12px;
 }
-.failure-diagnostic {
-  margin-top: 14px;
-  padding: 16px 18px;
+
+/* Failure summary */
+.failure-panel {
   border: 1px solid color-mix(in srgb, var(--pl-danger) 35%, transparent);
   border-radius: 10px;
   background: color-mix(in srgb, var(--pl-danger) 5%, var(--pl-card));
+  font-size: 0.85rem;
 }
-.failure-diagnostic-heading,
-.failure-actions {
+.failure-panel-heading {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  padding: 4px 8px 4px 14px;
 }
-.failure-diagnostic-heading > i {
+.failure-panel-heading strong {
+  flex: 1;
+}
+.failure-icon {
   color: var(--pl-danger);
-  font-size: 1.25rem;
+  font-size: 1.1rem;
 }
-.failure-diagnostic-heading span {
-  color: var(--pl-danger);
-  font-size: 0.7rem;
-  font-weight: 700;
-  text-transform: uppercase;
+.failure-list {
+  display: grid;
+  margin: 0;
+  padding: 0 8px 6px;
+  list-style: none;
 }
-.failure-diagnostic h3,
-.failure-diagnostic p {
-  margin: 3px 0 0;
+.failure-row {
+  border-top: 1px solid color-mix(in srgb, var(--pl-danger) 18%, transparent);
 }
-.failure-diagnostic h3 {
-  font-size: 0.95rem;
+.failure-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.failure-toggle {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.failure-toggle strong {
+  flex: none;
+}
+.failure-brief {
+  overflow: hidden;
+  color: var(--pl-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.failure-body {
+  min-width: 0;
+  padding: 0 4px 8px 22px;
+}
+.failure-buttons {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+.failure-body p {
+  margin: 0;
 }
 .failure-context {
+  margin-top: 2px;
   color: var(--pl-muted);
   font-size: 0.8rem;
 }
-.failure-next {
-  font-size: 0.85rem;
-}
-.failure-actions {
-  flex-wrap: wrap;
-  margin-top: 8px;
-}
 .failure-raw {
+  margin-top: 4px;
   font-size: 0.78rem;
 }
 .failure-raw summary {
@@ -1559,6 +1773,11 @@ onUnmounted(() => {
     visibility: hidden;
   }
 }
+@keyframes pulse {
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--pl-ok) 6%, transparent);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -1568,230 +1787,7 @@ onUnmounted(() => {
   }
 }
 
-/* ── Refined run view ───────────────────────────────────────────── */
-.run-header {
-  padding-bottom: 12px;
-  border-bottom: 0;
-}
-.run-meta {
-  color: var(--pl-muted);
-  font-size: 0.8rem;
-}
-.detail-tabs {
-  display: inline-flex;
-  gap: 2px;
-  margin: 4px 0 14px;
-  padding: 3px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--pl-sunken);
-}
-.detail-tabs button {
-  margin: 0;
-  padding: 6px 14px;
-  border: 0;
-  border-radius: 8px;
-}
-.detail-tabs button:hover {
-  background: transparent;
-  color: var(--p-text-color);
-}
-.detail-tabs button.active {
-  background: var(--pl-card);
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.08);
-}
-.detail-tabs button span {
-  background: transparent;
-  padding: 0;
-  min-width: 0;
-  color: var(--pl-muted);
-}
-.execution-layout {
-  grid-template-columns: minmax(220px, 260px) minmax(0, 1fr);
-  border-radius: 14px;
-  border-color: var(--pl-border);
-  box-shadow: 0 1px 3px rgb(15 23 42 / 0.05);
-}
-.step-sidebar {
-  padding: 10px;
-  background: var(--pl-card);
-  overflow-y: auto;
-  max-height: min(70vh, 720px);
-}
-.sidebar-heading {
-  padding: 4px 8px 8px;
-  color: var(--pl-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  font-size: 0.66rem;
-}
-.step-item {
-  min-height: 38px;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 8px;
-}
-.step-item.selected {
-  background: var(--pl-selected);
-  box-shadow: inset 2px 0 0 var(--pl-accent);
-}
-.step-item.all-logs {
-  margin-bottom: 6px;
-  border-bottom: 0;
-  border-radius: 8px;
-  grid-template-columns: 20px minmax(0, 1fr);
-  font-size: 0.78rem;
-}
-.step-item {
-  grid-template-columns: 20px minmax(0, 1fr) auto;
-}
-.step-label strong {
-  white-space: normal;
-  line-height: 1.25;
-}
-.phase-checklist {
-  margin: 2px 0 8px 18px;
-}
-.log-heading {
-  min-height: 48px;
-  background: var(--pl-card);
-}
-.terminal {
-  background: #0b1220;
-  max-height: min(70vh, 720px);
-}
-
-.run-header {
-  padding: 0;
-}
-.run-title,
-.title-line {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.run-meta {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.failure-diagnostic {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-top: 10px;
-  padding: 10px 14px;
-  border-radius: 10px;
-  font-size: 0.85rem;
-}
-.failure-icon {
-  margin-top: 1px;
-  color: var(--pl-danger);
-  font-size: 1.1rem;
-}
-.failure-body {
-  flex: 1;
-  min-width: 0;
-}
-.failure-buttons {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-}
-.failure-diagnostic p {
-  margin: 0;
-}
-.failure-context {
-  margin-top: 2px;
-}
-.failure-raw {
-  margin-top: 4px;
-}
-.video-output {
-  margin-top: 8px;
-  padding: 6px 12px;
-  gap: 10px;
-}
-.video-path {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.video-path strong {
-  white-space: nowrap;
-}
-.video-path code {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.run-header {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-.run-title-row {
-  flex: 1;
-  min-width: 0;
-}
-.detail-tabs {
-  margin: 0;
-}
-.run-page {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  height: calc(100vh - 225px);
-  min-height: 480px;
-}
-.run-page > .execution-layout,
-.run-page > .output-panel {
-  flex: 1;
-  min-height: 0;
-}
-.execution-layout {
-  overflow: hidden;
-}
-.step-sidebar,
-.terminal {
-  max-height: none;
-}
-.log-panel {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  position: relative;
-}
-.jump-latest {
-  position: absolute;
-  right: 22px;
-  bottom: 16px;
-  box-shadow: 0 4px 12px rgb(0 0 0 / 0.3);
-}
-.terminal {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-}
-.output-panel {
-  overflow: auto;
-}
-.failure-diagnostic {
-  margin-top: 0;
-}
-.log-line {
-  grid-template-columns: 92px 48px minmax(0, 220px) minmax(0, 1fr);
-}
-.log-line.no-source {
-  grid-template-columns: 92px 48px minmax(0, 1fr);
-}
-.log-source {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* Narrow content: the step list moves above the log */
 @container run-detail (width < 720px) {
   .run-page {
     height: auto;
@@ -1823,7 +1819,7 @@ onUnmounted(() => {
   }
   .log-line,
   .log-line.no-source {
-    grid-template-columns: 77px 42px minmax(0, 1fr);
+    grid-template-columns: 100px 42px minmax(0, 1fr);
     gap: 7px;
   }
   .log-source {
@@ -1870,7 +1866,7 @@ onUnmounted(() => {
   }
   .log-line,
   .log-line.no-source {
-    grid-template-columns: 72px minmax(0, 1fr);
+    grid-template-columns: 100px minmax(0, 1fr);
   }
   .log-level {
     grid-column: 2;

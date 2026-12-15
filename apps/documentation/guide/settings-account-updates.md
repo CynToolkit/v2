@@ -6,9 +6,25 @@ development mode.
 
 ## General and advanced settings
 
-The General section includes autosave, theme, language, and onboarding tour
-controls. Advanced settings include storage and cache information and related
+The General section includes autosave, theme, language, time format, and
+onboarding tour controls.
+
+**Language** is **Automatic** by default: it follows the language of your
+browser or system and falls back to English when Pipelab is not translated into
+it. Pick a language to fix it.
+
+Dates and times are written in the interface language (French gives 24-hour
+times, English gives AM/PM). Set **Time format** to **24-hour** or **12-hour**
+to force one whatever the language.
+
+Advanced settings include storage and cache information and related
 controls. Changes that require a restart are labelled in the app.
+
+These are the app's settings. Settings that belong to one project are in
+**Project settings** in the sidebar: its **Integrations** tab lets the project
+choose a connection that only helps you configure it, such as the Steam
+publisher key that fills the Steam destination's app and depot lists. Those
+connections are never used when a workflow runs. See [Publish to Steam](./publishing/steam.md#choose-games-and-depots-from-steam).
 
 Built-in providers ship with Pipelab and are available together. Settings do not
 install, uninstall or disable providers. Existing settings files are upgraded
@@ -21,8 +37,14 @@ their IDs and credentials during the settings upgrade. Credential values (API
 keys, tokens and similar) are encrypted at rest with a key kept in the operating
 system credential store, in Desktop and in the CLI alike. Existing plaintext
 connections are encrypted the next time connections are loaded. If no credential
-store is available, values stay readable in the configuration file, which is
-restricted to the current OS user on macOS and Linux, and a warning is logged.
+store is available, Pipelab asks before saving a connection's values unencrypted:
+you can cancel and nothing is saved, or accept, and the values are kept readable
+in the configuration file, which is restricted to the current OS user on macOS and
+Linux. Anyone who can read your Pipelab files or backups could then read them. Once
+a connection is stored that way, editing it does not ask again; saving a connection
+with values that was not stored that way does. A warning is also logged. In CI or on a
+server without a credential store, prefer passing credentials from the environment with
+`--connection`.
 Connections that were encrypted cannot be read without their key: restore the
 credential store entry or re-enter the credentials.
 
@@ -32,8 +54,9 @@ button. Saving runs the test automatically if the current values were not tested
 A rejected credential, such as an Itch API key that itch.io refuses, blocks
 saving until you fix it. If the service cannot be reached, the check times out,
 or the connection type cannot be tested, the reason is shown and the connection
-still saves. Poki and Steam only check that the name is set and, when possible,
-that the CLI login exists; a missing login does not block saving.
+still saves. Poki signs in through your browser when the connection has no saved login
+(pressing Test or Connect & Save opens Poki's sign-in); if you close it without
+signing in, the connection still saves and the run's preflight reports the missing login.
 
 ## Account
 

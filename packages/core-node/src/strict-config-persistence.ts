@@ -12,6 +12,7 @@ import { loadJsonOrRecover, writeJsonFileAtomically } from "./utils/atomic-json"
 import {
   getConnectionSecretKey,
   hasPlaintextSecrets,
+  plaintextSecretIds,
   hasSealedSecrets,
   sealConnections,
   unsealConnections,
@@ -53,16 +54,36 @@ const readConnectionsFile = (context: PipelabContext) =>
     mode: 0o600,
   });
 
-/** Writes connections sealed with the keyring key, or 0600 plaintext when no keyring exists. */
-const writeConnectionsFile = async (context: PipelabContext, value: ConnectionsConfig) => {
+/** Thrown instead of writing values that would be readable on disk, until the user agrees. */
+export class PlaintextConsentRequired extends Error {
+  constructor() {
+    super("The operating system credential store is unavailable.");
+  }
+}
+
+/**
+ * Writes connections sealed with the keyring key. Without a keyring, the values go to a user-only
+ * plaintext file, which needs `allowPlaintext` unless every connection with values already was.
+ */
+const writeConnectionsFile = async (
+  context: PipelabContext,
+  value: ConnectionsConfig,
+  { allowPlaintext = false }: { allowPlaintext?: boolean } = {},
+) => {
   const path = context.getConnectionsPath();
   const key = hasPlaintextSecrets(value) ? await getConnectionSecretKey(path, true) : null;
-  if (!key && hasPlaintextSecrets(value))
+  if (!key && hasPlaintextSecrets(value)) {
+    if (!allowPlaintext) {
+      const stored = new Set(plaintextSecretIds(await readConnectionsFile(context)));
+      if (plaintextSecretIds(value).some((id) => !stored.has(id)))
+        throw new PlaintextConsentRequired();
+    }
     useLogger()
       .logger()
       .warn(
         "[Connections] The operating system credential store is unavailable; saved connection values are kept in a user-only file instead.",
       );
+  }
   await writeJsonFileAtomically(
     path,
     parseConnectionsConfig(key ? sealConnections(value, key) : value),
@@ -84,7 +105,8 @@ export const loadStrictConnections = async (
   if (hasPlaintextSecrets(raw) && (await getConnectionSecretKey(path, true))) {
     await serializeFileMutation(path, async () => {
       const current = await readConnectionsFile(context);
-      if (hasPlaintextSecrets(current)) await writeConnectionsFile(context, current);
+      if (hasPlaintextSecrets(current))
+        await writeConnectionsFile(context, current, { allowPlaintext: true });
     });
   }
   return config;
@@ -93,8 +115,9 @@ export const loadStrictConnections = async (
 export const saveStrictConnections = async (
   context: PipelabContext,
   value: ConnectionsConfig,
+  options: { allowPlaintext?: boolean } = {},
 ): Promise<void> => {
   await serializeFileMutation(context.getConnectionsPath(), () =>
-    writeConnectionsFile(context, parseConnectionsConfig(value)),
+    writeConnectionsFile(context, parseConnectionsConfig(value), options),
   );
 };

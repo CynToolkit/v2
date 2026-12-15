@@ -4,7 +4,11 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConnectionsConfig } from "@pipelab/shared";
 import { PipelabContext } from "./context";
-import { loadStrictConnections, saveStrictConnections } from "./strict-config-persistence";
+import {
+  loadStrictConnections,
+  PlaintextConsentRequired,
+  saveStrictConnections,
+} from "./strict-config-persistence";
 
 const keyring = vi.hoisted(() => ({
   available: true,
@@ -79,13 +83,56 @@ describe("connection secret protection", () => {
     await expect(loadStrictConnections(context)).resolves.toEqual(config);
   });
 
-  it("falls back to a user-only plaintext file without a keyring", async ({ onTestFinished }) => {
+  it("asks before keeping values readable when there is no keyring", async ({ onTestFinished }) => {
     keyring.available = false;
     const context = await setup(onTestFinished);
-    await saveStrictConnections(context, config);
+
+    await expect(saveStrictConnections(context, config)).rejects.toBeInstanceOf(
+      PlaintextConsentRequired,
+    );
+    expect(await readFile(context.getConnectionsPath(), "utf8")).not.toContain("super-secret-key");
+  });
+
+  it("falls back to a user-only plaintext file once the user agrees", async ({
+    onTestFinished,
+  }) => {
+    keyring.available = false;
+    const context = await setup(onTestFinished);
+    await saveStrictConnections(context, config, { allowPlaintext: true });
 
     expect(await readFile(context.getConnectionsPath(), "utf8")).toContain("super-secret-key");
     await expect(loadStrictConnections(context)).resolves.toEqual(config);
+  });
+
+  it("does not ask again for values already kept readable, only for new ones", async ({
+    onTestFinished,
+  }) => {
+    keyring.available = false;
+    const context = await setup(onTestFinished);
+    await saveStrictConnections(context, config, { allowPlaintext: true });
+
+    const renamed = {
+      ...config,
+      connections: config.connections.map((c) => (c.id === "c1" ? { ...c, name: "Itch 2" } : c)),
+    };
+    await expect(saveStrictConnections(context, renamed)).resolves.toBeUndefined();
+
+    const added = {
+      ...renamed,
+      connections: [...renamed.connections, { ...config.connections[0]!, id: "c3" }],
+    };
+    await expect(saveStrictConnections(context, added)).rejects.toBeInstanceOf(
+      PlaintextConsentRequired,
+    );
+  });
+
+  it("never asks to save connections that hold no values", async ({ onTestFinished }) => {
+    keyring.available = false;
+    const context = await setup(onTestFinished);
+
+    await expect(
+      saveStrictConnections(context, { ...config, connections: [config.connections[1]!] }),
+    ).resolves.toBeUndefined();
   });
 
   it("fails clearly, without rewriting, when sealed values lose their key", async ({

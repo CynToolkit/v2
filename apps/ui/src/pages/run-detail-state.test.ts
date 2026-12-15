@@ -1,12 +1,16 @@
-import type { BuildHistoryEntry, Events } from "@pipelab/shared";
+import type { BuildHistoryEntry, Events, ExecutionStep } from "@pipelab/shared";
 import { describe, expect, it } from "vitest";
 import { i18n } from "../i18n";
 import {
   applyWorkflowEventToRunEntry,
+  autoSelectInitialRunStep,
+  createRunStepSelectionState,
+  selectRunStep,
   buildRunFailureDiagnostics,
   failureFix,
   reconcileRunEntry,
   runFailureArtifactSummary,
+  stepErrorLogs,
   type RunDetailTranslate,
 } from "./run-detail-state";
 
@@ -47,6 +51,44 @@ const entry = (): BuildHistoryEntry => ({
 });
 
 describe("applyWorkflowEventToRunEntry", () => {
+  it("keeps a running step's progress and drops it once the step ends", () => {
+    const run = entry();
+    applyWorkflowEventToRunEntry(run, {
+      type: "step.started",
+      stepId: "build",
+      uses: "x",
+      timestamp: 1,
+    });
+    applyWorkflowEventToRunEntry(run, {
+      type: "step.progress",
+      stepId: "build",
+      message: "Uploading",
+      percent: 92,
+      timestamp: 2,
+    });
+    expect(run.steps[0].progress).toEqual({ message: "Uploading", percent: 92 });
+
+    applyWorkflowEventToRunEntry(run, { type: "step.progress", stepId: "build", timestamp: 2 });
+    expect(run.steps[0]).not.toHaveProperty("progress");
+    applyWorkflowEventToRunEntry(run, {
+      type: "step.progress",
+      stepId: "build",
+      message: "Uploading",
+      percent: 92,
+      timestamp: 2,
+    });
+
+    applyWorkflowEventToRunEntry(run, {
+      type: "step.failed",
+      stepId: "build",
+      uses: "x",
+      error: { name: "Error", message: "boom" },
+      duration: 1,
+      timestamp: 3,
+    });
+    expect(run.steps[0]).not.toHaveProperty("progress");
+  });
+
   it("adds streamed logs to the matching step and run", () => {
     const run = entry();
     const event: WorkflowEvent = {
@@ -612,5 +654,85 @@ describe("reconcileRunEntry", () => {
 
     expect(merged.logs).toHaveLength(2);
     expect(merged.steps[0].logs).toHaveLength(2);
+  });
+});
+
+describe("autoSelectInitialRunStep", () => {
+  const step = (id: string, status: ExecutionStep["status"]): ExecutionStep => ({
+    id,
+    name: id,
+    status,
+    startTime: 0,
+    logs: [],
+  });
+
+  it("starts on the first step, then follows the one that is running", () => {
+    const state = createRunStepSelectionState();
+    const steps = [step("a", "pending"), step("b", "pending")];
+
+    autoSelectInitialRunStep(state, steps);
+    expect(state.selectedStepId).toBe("a");
+
+    steps[0].status = "completed";
+    steps[1].status = "running";
+    autoSelectInitialRunStep(state, steps);
+    expect(state.selectedStepId).toBe("b");
+  });
+
+  it("stays on the last step followed once nothing is running", () => {
+    const state = createRunStepSelectionState();
+    const steps = [step("a", "running"), step("b", "pending")];
+    autoSelectInitialRunStep(state, steps);
+
+    steps[0].status = "completed";
+    autoSelectInitialRunStep(state, steps);
+
+    expect(state.selectedStepId).toBe("a");
+  });
+
+  it("goes to a failed step", () => {
+    const state = createRunStepSelectionState();
+
+    autoSelectInitialRunStep(state, [step("a", "completed"), step("b", "failed")]);
+
+    expect(state.selectedStepId).toBe("b");
+  });
+
+  it("stops following once the reader picks a step", () => {
+    const state = createRunStepSelectionState();
+    const steps = [step("a", "running"), step("b", "pending")];
+    autoSelectInitialRunStep(state, steps);
+    selectRunStep(state, "a");
+
+    steps[0].status = "completed";
+    steps[1].status = "running";
+    autoSelectInitialRunStep(state, steps);
+
+    expect(state.selectedStepId).toBe("a");
+  });
+});
+
+describe("stepErrorLogs", () => {
+  const failed = (logs: ExecutionStep["logs"]): ExecutionStep => ({
+    id: "hook",
+    name: "hook",
+    status: "failed",
+    startTime: 1,
+    logs,
+    error: { message: "cannot copy", timestamp: 5 },
+  });
+
+  it("turns the error of a step that logged nothing into a log line", () => {
+    expect(stepErrorLogs(failed([]))).toEqual([
+      expect.objectContaining({ level: "error", message: "cannot copy", timestamp: 5 }),
+    ]);
+  });
+
+  it("adds nothing when the log already says it, or when there is no error", () => {
+    const said = [
+      { id: "l", timestamp: 2, level: "error" as const, message: "Error: cannot copy" },
+    ];
+    expect(stepErrorLogs(failed(said))).toEqual([]);
+    expect(stepErrorLogs({ ...failed([]), error: undefined })).toEqual([]);
   });
 });

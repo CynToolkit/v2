@@ -1,4 +1,4 @@
-import type { RendererProviderMetadata } from "./plugins/definitions";
+import type { PreflightResult, RendererProviderMetadata } from "./plugins/definitions";
 import type { AppConfig } from "./config.schema";
 import type { ConnectionsConfig } from "./config.schema";
 import type { FileRepo } from "./config/projects-definition";
@@ -60,6 +60,11 @@ export interface FsGetRootsEvent {
   roots: FsRoot[];
 }
 
+/** What a destination would do to a folder it clears before filling it. */
+export interface FsCleanupCheckEvent {
+  status: "safe" | "protected" | "not-pipelab";
+}
+
 export interface FsIsPathBlacklistedEvent {
   isBlacklisted: boolean;
 }
@@ -78,7 +83,12 @@ export interface SettingsResetInput {
 
 export interface ConnectionsSaveInput {
   data: ConnectionsConfig;
+  /** Confirms that values may be written readable when the system credential store is unavailable. */
+  allowPlaintext?: boolean;
 }
+
+/** `plaintext-consent-required`: nothing was written, because the values would be stored unencrypted. */
+export type ConnectionsSaveResult = "ok" | "plaintext-consent-required";
 
 export interface ConstructProfilesDiscoverInput {
   path?: string;
@@ -98,6 +108,11 @@ export interface ReleaseSourceInspectInput {
   provider: string;
   config: Record<string, unknown>;
   refreshOptions?: boolean;
+}
+
+export interface ReleaseSourceTestInput {
+  provider: string;
+  config: Record<string, unknown>;
 }
 
 export interface ReleaseProducerInspectInput {
@@ -123,6 +138,23 @@ export interface ConnectionTestInput {
   values: Record<string, string>;
 }
 
+export interface ConnectionDiscoverInput {
+  pluginName: string;
+  values: Record<string, string>;
+  scope?: Record<string, string>;
+}
+
+export interface ConnectionTestStatesInput {
+  /** `hashConnectionTestFingerprint` of each connection's values. */
+  hashes: string[];
+}
+
+/** The last definitive result for some values, whichever test produced it. */
+export interface ConnectionTestState {
+  result: PreflightResult;
+  testedAt: number;
+}
+
 export interface WorkflowSaveInput {
   workflowId: string;
   data: ReleaseConfig;
@@ -132,6 +164,8 @@ export interface WorkflowSaveInput {
 export interface WorkflowRetentionApplyEvent {
   runs: number;
   files: number;
+  /** Size of the artifacts that were removed, in bytes. */
+  bytes: number;
 }
 
 interface WorkflowExecuteInputRelease {

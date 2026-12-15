@@ -30,7 +30,7 @@ The workflow **Settings**, **Notifications** switches **When a run succeeds** an
 
 | Target | What it sends |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| Discord | The rendered template as the message of a Discord webhook. Longer than 2,000 characters is cut with `…`. |
+| Discord | The rendered template as the message of a Discord webhook, posted as **Pipelab** with its icon (`https://pipelab.app/icon.png`). Longer than 2,000 characters is cut with `…`. |
 | Slack | The rendered template as the text of a Slack incoming webhook (`hooks.slack.com`). Values such as an error message have `&`, `<` and `>` escaped so they cannot become links or mentions. Your own template text is sent as written, so Slack formatting such as `<https://example.com | a link>` works. |
 | Generic webhook | A `POST` to the URL whose body is the rendered template, with the content type you set. |
 

@@ -105,7 +105,7 @@ describe("aggregateWorkflowArtifacts", () => {
       runId: "newer-run",
       runDate: 20,
       releaseVersion: "2.0.0",
-      displayName: "windows-package",
+      displayName: "windows · zip",
       platform: "windows",
       architecture: "x64",
       format: "zip",
@@ -116,7 +116,43 @@ describe("aggregateWorkflowArtifacts", () => {
     });
   });
 
-  it("uses only persisted names and descriptors instead of parsing filenames", () => {
+  it("names the step that made an artifact when the run recorded it", () => {
+    const [artifact] = aggregateWorkflowArtifacts(
+      [
+        run({
+          id: "run-1",
+          workflowId: "flow-1",
+          projectId: "project-1",
+          startTime: 10,
+          steps: [
+            {
+              id: "package-linux",
+              name: "package-linux",
+              uses: "@pipelab/plugin-electron/package",
+              status: "completed",
+              logs: [],
+              startTime: 0,
+            },
+          ],
+          artifacts: [
+            {
+              id: "a",
+              path: "/artifacts/a",
+              descriptor: { kind: "application", platform: "linux", container: "directory" },
+              stepId: "package-linux",
+              artifact: "output",
+            },
+          ],
+        }),
+      ],
+      "flow-1",
+      "project-1",
+    );
+
+    expect(artifact?.sourceStep).toContain("Electron");
+  });
+
+  it("names an artifact from its descriptor instead of parsing filenames", () => {
     const [artifact] = aggregateWorkflowArtifacts(
       [
         run({
@@ -140,7 +176,7 @@ describe("aggregateWorkflowArtifacts", () => {
       "project-1",
     );
 
-    expect(artifact).toMatchObject({ displayName: "windows-x64-installer.dmg", kind: "files" });
+    expect(artifact).toMatchObject({ displayName: "files", kind: "files" });
     expect(artifact).not.toHaveProperty("platform");
     expect(artifact).not.toHaveProperty("architecture");
     expect(artifact).not.toHaveProperty("format");

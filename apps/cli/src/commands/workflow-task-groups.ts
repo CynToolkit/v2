@@ -1,3 +1,4 @@
+import { PREFLIGHT_TASK_ID } from "@pipelab/shared";
 import type { ReleaseConfig, ReleasePlan, ReleaseRegistry } from "@pipelab/shared";
 import type { WorkflowStep } from "@pipelab/workflow-runtime";
 import type { ListrTask } from "listr2";
@@ -45,12 +46,15 @@ const uniqueLabels = (labels: string[]) => {
 };
 
 export const createWorkflowTaskGroups = (
-  steps: WorkflowStepTask[],
+  allSteps: WorkflowStepTask[],
   config: ReleaseConfig,
   plan: ReleasePlan,
   registry: ReleaseRegistry,
   createStepTask: (step: WorkflowStepTask) => ListrTask,
 ): ListrTask[] => {
+  // The preflight leads the run on its own, ahead of the source, build and destination groups.
+  const preflight = allSteps.find(({ step }) => step.uses === PREFLIGHT_TASK_ID);
+  const steps = allSteps.filter((item) => item !== preflight);
   const sourcePackage = providerPackage(config.source.provider);
   const sourceLabel =
     registry.sources.find((source) => source.id === config.source.provider)?.label ||
@@ -153,7 +157,7 @@ export const createWorkflowTaskGroups = (
     destination.tasks.push({ ...item, title });
   }
 
-  const taskGroups: ListrTask[] = [];
+  const taskGroups: ListrTask[] = preflight ? [createStepTask(preflight)] : [];
   if (sourceSteps.length) {
     taskGroups.push(group("Source", [group(sourceLabel, sourceSteps.map(createStepTask))]));
   }

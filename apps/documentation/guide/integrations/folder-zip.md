@@ -44,6 +44,12 @@ several deployments can write to different locations.
 A Folder deployment clears its own subfolder before copying the artifact.
 Renaming a deployment changes the subfolder it writes to, and the old one is
 left in place.
+
+Pipelab only clears a subfolder that is empty or that it created before (it holds a
+`.pipelab` marker). If the subfolder already exists with other files in it, the run
+stops instead of erasing them, and the deployment's settings warn you before you run:
+rename the deployment, choose another output folder, or empty the subfolder first.
+Your home folder, Documents, Downloads, Desktop and system folders are never cleared.
 :::
 
 For an already exported build, select **Folder** with `./dist` as the source,

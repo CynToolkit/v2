@@ -27,6 +27,7 @@
       <div class="connection-field">
         <Select
           :id="inputId"
+          ref="connectionSelect"
           :model-value="connectionBinding || null"
           :options="options"
           optionLabel="label"
@@ -36,32 +37,19 @@
           :placeholder="t('release-fields.select', { label: field.label.toLowerCase() })"
           class="field-control"
           @update:model-value="emitConnectionBinding"
-        />
-        <Button
-          :label="t('release-fields.add')"
-          icon="pi pi-plus"
-          outlined
-          severity="secondary"
-          @click="emit('add-connection', field.integration || '')"
-        />
-        <div
-          v-if="!connectionBinding && connectionBindingSuggestion"
-          class="connection-binding-suggestion"
-          role="status"
         >
-          <span>
-            <span>{{ t("release-fields.matching-connection") }}</span>
-            {{ " " }}
-            <strong>{{ connectionBindingSuggestion.label }}</strong>
-          </span>
-          <Button
-            :label="t('release-fields.use-connection')"
-            outlined
-            severity="secondary"
-            size="small"
-            @click="emitConnectionBinding(connectionBindingSuggestion.value)"
-          />
-        </div>
+          <template #option="{ option }"><OptionLabel :option="option" /></template>
+          <template #value="{ value, placeholder }">
+            <OptionLabel v-if="value" :option="optionFor(options, value)" :fallback="value" />
+            <span v-else>{{ placeholder }}</span>
+          </template>
+          <template #footer>
+            <button type="button" class="select-create" @click="createConnection">
+              <i class="pi pi-plus" aria-hidden="true" />
+              {{ t("release-fields.new-connection") }}
+            </button>
+          </template>
+        </Select>
         <div
           v-if="!hideAdvanced && ((connectionBinding && connectionAliasDraft) || editingAlias)"
           class="connection-alias"
@@ -142,7 +130,42 @@
         :empty-message="t('release-fields.none-found-hint')"
         class="field-control"
         @update:model-value="emitValue"
-      />
+      >
+        <template #option="{ option }"><OptionLabel :option="option" /></template>
+        <template #value="{ value, placeholder }">
+          <OptionLabel v-if="value" :option="optionFor(options, value)" :fallback="value" />
+          <span v-else>{{ placeholder }}</span>
+        </template>
+      </Select>
+      <Select
+        v-else-if="isDiscoveredPicker"
+        :id="inputId"
+        :model-value="model || null"
+        :options="discoveredOptions"
+        optionLabel="label"
+        optionValue="value"
+        filter
+        :loading="discovery?.status === 'loading'"
+        :disabled="discovery?.status !== 'ready'"
+        :placeholder="
+          discovery?.status === 'loading'
+            ? t('release-fields.discovery-loading')
+            : t('release-fields.select', { label: field.label.toLowerCase() })
+        "
+        :empty-message="t('release-fields.none-found')"
+        class="field-control"
+        @update:model-value="emitValue"
+      >
+        <template #option="{ option }"><OptionLabel :option="option" /></template>
+        <template #value="{ value, placeholder }">
+          <OptionLabel
+            v-if="value"
+            :option="optionFor(discoveredOptions, value)"
+            :fallback="value"
+          />
+          <span v-else>{{ placeholder }}</span>
+        </template>
+      </Select>
       <InputText
         v-else-if="allowPathEdit && (field.type === 'file' || field.type === 'directory')"
         :id="inputId"
@@ -189,6 +212,62 @@
         :aria-label="t('release-fields.environment-for', { label: field.label })"
         @click="toggleEnvironmentBinding"
       />
+      <Button
+        v-if="field.testable"
+        v-tooltip.top="t('release-fields.test')"
+        class="field-test"
+        icon="pi pi-verified"
+        severity="secondary"
+        outlined
+        :aria-label="t('release-fields.test-for', { label: field.label })"
+        :loading="test?.status === 'running'"
+        :disabled="environmentBindingEnabled || !model"
+        @click="emit('test')"
+      />
+      <Button
+        v-if="field.reconnectable"
+        v-tooltip.top="t('release-fields.reconnect')"
+        class="field-reconnect"
+        icon="pi pi-sign-in"
+        severity="secondary"
+        outlined
+        :aria-label="t('release-fields.reconnect-for', { label: field.label })"
+        :disabled="environmentBindingEnabled || !model || test?.status === 'running'"
+        @click="emit('reconnect')"
+      />
+    </div>
+    <div v-if="test" class="field-test-result" :class="`field-test-${test.status}`" role="status">
+      <i
+        class="pi"
+        :class="
+          test.status === 'running'
+            ? 'pi-spinner pi-spin'
+            : test.status === 'verified'
+              ? 'pi-check-circle'
+              : test.status === 'failed'
+                ? 'pi-times-circle'
+                : 'pi-exclamation-triangle'
+        "
+        aria-hidden="true"
+      />
+      <div class="test-body">
+        <ul>
+          <li v-if="test.status === 'running'">{{ t("release-fields.test-running") }}</li>
+          <li
+            v-for="(line, index) in test.lines"
+            :key="line"
+            :class="{ 'test-title': index === 0 }"
+          >
+            {{ line }}
+          </li>
+        </ul>
+        <ul v-if="test.facts?.length" class="test-facts">
+          <li v-for="fact in test.facts" :key="fact.label" v-tooltip.top="fact.description">
+            <span class="fact-label">{{ fact.label }}</span>
+            <span class="fact-value">{{ fact.value }}</span>
+          </li>
+        </ul>
+      </div>
     </div>
     <div
       v-if="textSuggestions.length"
@@ -208,6 +287,27 @@
         {{ option.label }}
       </button>
     </div>
+    <small
+      v-if="isDiscoveredPicker && discovery?.message"
+      class="field-help discovery-note"
+      role="status"
+    >
+      {{ discovery.message }}
+      <router-link v-if="discovery.link" :to="discovery.link.to">{{
+        discovery.link.label
+      }}</router-link>
+      <button
+        v-if="discovery.retry"
+        type="button"
+        class="discovery-retry"
+        @click="emit('retry-discovery')"
+      >
+        {{ t("release-fields.discovery-retry") }}
+      </button>
+    </small>
+    <small v-if="valueNotListed" class="field-issue field-issue-warning" role="status">
+      {{ t("release-fields.discovery-not-listed", { value: model }) }}
+    </small>
     <small
       v-if="environmentVariableError"
       :id="`${inputId}-environment-error`"
@@ -231,6 +331,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useValidationIssueText } from "../composables/useValidationIssueText";
+import type { ReleaseFieldOption } from "@pipelab/shared";
 import type {
   ReleaseFieldControlProps,
   ReleaseFieldControlEmits,
@@ -239,6 +340,7 @@ import Button from "primevue/button";
 import InputText from "primevue/inputtext";
 import Select from "primevue/select";
 import PathPicker from "./PathPicker.vue";
+import OptionLabel from "./OptionLabel.vue";
 
 const props = defineProps<ReleaseFieldControlProps>();
 const model = defineModel<string>("value", { required: true });
@@ -302,9 +404,33 @@ const computedPlaceholder = computed(() => {
     ?.metadata?.placeholder;
   return typeof value === "string" ? value : undefined;
 });
+// A field whose choices come from the connected account only takes what the account lists. The
+// saved value stays selectable while the list is missing or does not contain it, so opening a field
+// never erases it.
+const isDiscoveredPicker = computed(
+  () =>
+    props.field.type === "text" &&
+    props.field.discovered === true &&
+    props.discovery !== undefined &&
+    !environmentBindingEnabled.value,
+);
+const valueNotListed = computed(
+  () =>
+    isDiscoveredPicker.value &&
+    props.discovery?.status === "ready" &&
+    Boolean(model.value) &&
+    !props.options.some((option) => option.value === model.value),
+);
+const discoveredOptions = computed(() =>
+  model.value && !props.options.some((option) => option.value === model.value)
+    ? [{ label: model.value, value: model.value }, ...props.options]
+    : props.options,
+);
 // Text fields can offer one-click suggestions; the value stays free-form.
 const textSuggestions = computed(() =>
-  props.field.type === "text" && !environmentBindingEnabled.value ? props.options : [],
+  props.field.type === "text" && !props.field.discovered && !environmentBindingEnabled.value
+    ? props.options
+    : [],
 );
 const toggleSuggestion = (suggestion: string) =>
   emitValue(model.value === suggestion ? "" : suggestion);
@@ -322,6 +448,14 @@ const environmentVariableError = ref(
     : "",
 );
 let lastEmittedValue: string | undefined;
+
+const optionFor = (list: readonly ReleaseFieldOption[], value: unknown) =>
+  list.find((option) => option.value === value);
+const connectionSelect = ref<InstanceType<typeof Select> | null>(null);
+const createConnection = () => {
+  connectionSelect.value?.hide();
+  emit("add-connection", props.field.integration || "");
+};
 
 const emitValue = (value: unknown) => {
   lastEmittedValue = typeof value === "string" ? value : undefined;
@@ -406,6 +540,7 @@ const toggleEnvironmentBinding = () => {
 <style scoped>
 .release-field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-column: 1 / -1;
   gap: 6px;
   min-width: 0;
@@ -421,6 +556,93 @@ const toggleEnvironmentBinding = () => {
 .field-help {
   color: var(--pl-muted);
   font-size: 0.7rem;
+}
+.discovery-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+.field-test-result {
+  --result-color: var(--p-text-muted-color);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--result-color);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--result-color) 9%, transparent);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+.field-test-result .pi {
+  margin-top: 1px;
+  color: var(--result-color);
+  font-size: 1rem;
+}
+.test-body {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+.test-body ul {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  color: var(--p-text-muted-color);
+  list-style: none;
+}
+.test-body ul.test-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.test-facts li {
+  display: inline-flex;
+  gap: 5px;
+  padding: 2px 9px;
+  border: 1px solid var(--p-content-border-color);
+  border-radius: 999px;
+  background: var(--p-content-background);
+  font-size: 0.75rem;
+  cursor: default;
+}
+.fact-label {
+  color: var(--p-text-muted-color);
+}
+.fact-value {
+  color: var(--p-text-color);
+  font-weight: 600;
+}
+.field-test-result li {
+  overflow-wrap: anywhere;
+}
+/* The first line says what was found; the others say what to do about it. */
+.field-test-result li.test-title {
+  color: var(--p-text-color);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.field-test-verified {
+  --result-color: var(--p-green-600, #16a34a);
+}
+.field-test-failed {
+  --result-color: var(--p-red-600, #dc2626);
+}
+.field-test-unverifiable {
+  --result-color: var(--p-orange-500, #f59e0b);
+}
+.discovery-retry {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--p-primary-color);
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
 }
 .field-control {
   width: 100%;
@@ -462,29 +684,11 @@ const toggleEnvironmentBinding = () => {
 }
 .connection-field {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px 8px;
   min-width: 0;
   align-items: center;
 }
-.connection-binding-suggestion {
-  display: flex;
-  grid-column: 1 / -1;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 8px 8px 12px;
-  border: 1px dashed var(--pl-border-strong, var(--p-content-border-color));
-  border-radius: 10px;
-  background: var(--pl-sunken, transparent);
-  color: var(--p-text-muted-color);
-  font-size: 0.78rem;
-}
-.connection-binding-suggestion strong {
-  color: var(--p-text-color);
-  font-weight: 600;
-}
-
 .connection-alias {
   display: grid;
   grid-column: 1 / -1;

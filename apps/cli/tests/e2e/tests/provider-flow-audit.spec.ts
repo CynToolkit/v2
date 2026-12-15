@@ -115,7 +115,7 @@ describe("built-in provider flow audit", () => {
                 ? { accountConnectionId: "steam", appId: "123" }
                 : destination === "itch"
                   ? { accountConnectionId: "itch", project: "owner/game" }
-                  : { project: "game", name: "1.0", notes: "Audit" },
+                  : { accountConnectionId: "poki", project: "game", name: "1.0", notes: "Audit" },
             slots: [
               {
                 id: "slot",

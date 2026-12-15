@@ -134,7 +134,7 @@
               <Select
                 input-id="language-select"
                 v-model="currentLocale"
-                :options="$i18n.availableLocales"
+                :options="['auto', ...$i18n.availableLocales]"
                 :disabled="!isBrowser && !settingsRef"
                 class="w-[200px]"
               >
@@ -147,6 +147,37 @@
                   <div class="flex items-center">
                     <div>{{ $t("settings.languageOptions." + slotProps.value) }}</div>
                   </div>
+                </template>
+              </Select>
+            </div>
+          </div>
+
+          <div class="setting-item">
+            <div class="setting-content">
+              <label for="time-format-select" class="setting-title">{{
+                $t("settings.timeFormat")
+              }}</label>
+              <div class="setting-description">
+                {{
+                  isBrowser
+                    ? t("settings-page.stored-in-browser")
+                    : t("settings-page.time-format-description")
+                }}
+              </div>
+            </div>
+            <div class="setting-action">
+              <Select
+                input-id="time-format-select"
+                v-model="currentTimeFormat"
+                :options="[...TIME_FORMATS]"
+                :disabled="!isBrowser && !settingsRef"
+                class="w-[200px]"
+              >
+                <template #option="slotProps">
+                  <div>{{ $t("settings.timeFormatOptions." + slotProps.option) }}</div>
+                </template>
+                <template #value="slotProps">
+                  <div>{{ $t("settings.timeFormatOptions." + slotProps.value) }}</div>
                 </template>
               </Select>
             </div>
@@ -696,7 +727,7 @@
                 <div class="setting-action">
                   <span class="text-sm font-medium text-color">{{
                     subscription.currentPeriodStart
-                      ? format(subscription.currentPeriodStart, "MMM dd, yyyy")
+                      ? formatDate(subscription.currentPeriodStart)
                       : ""
                   }}</span>
                 </div>
@@ -712,9 +743,7 @@
                 </div>
                 <div class="setting-action">
                   <span class="text-sm font-medium text-color">{{
-                    subscription.currentPeriodEnd
-                      ? format(subscription.currentPeriodEnd, "MMM dd, yyyy")
-                      : ""
+                    subscription.currentPeriodEnd ? formatDate(subscription.currentPeriodEnd) : ""
                   }}</span>
                 </div>
               </div>
@@ -785,9 +814,7 @@
             <div class="setting-action">
               <span class="text-sm font-medium text-color">
                 {{
-                  user?.created_at
-                    ? format(new Date(user.created_at), "MMMM dd, yyyy")
-                    : t("settings-page.not-applicable")
+                  user?.created_at ? formatDate(user.created_at) : t("settings-page.not-applicable")
                 }}
               </span>
             </div>
@@ -878,7 +905,8 @@ import { websocketManager } from "@renderer/composables/websocket-manager";
 import { useShell } from "@renderer/composables/use-shell";
 
 import { useI18n } from "vue-i18n";
-import type { AvailableUpdate, Locales, UpdateChannel } from "@pipelab/shared";
+import type { AvailableUpdate, Locales, TimeFormat, UpdateChannel } from "@pipelab/shared";
+import { TIME_FORMATS, resolveLocale } from "@pipelab/shared";
 import { watchDebounced } from "@vueuse/core";
 import { useToast } from "primevue/usetoast";
 import { useConfirm } from "primevue/useconfirm";
@@ -890,7 +918,7 @@ import {
 } from "@renderer/composables/browser-preferences";
 import { uiEnvironment } from "@renderer/composables/ui-runtime";
 import type { GetFolderLabelFolder } from "./Settings.types";
-import { format } from "date-fns";
+import { formatDate } from "../utils/format-date";
 import Button from "primevue/button";
 import ToggleSwitch from "primevue/toggleswitch";
 import UpgradeDialog from "@renderer/components/UpgradeDialog.vue";
@@ -1018,7 +1046,7 @@ watch(
 );
 
 const currentLocale = computed({
-  get: () => (isBrowser ? browserPreferences.locale : settingsRef.value?.locale || "en-US"),
+  get: () => (isBrowser ? browserPreferences.locale : settingsRef.value?.locale || "auto"),
   set: (value: string) => {
     browserPreferenceError.value = "";
     const nextLocale = findLocale(value);
@@ -1036,12 +1064,26 @@ const currentLocale = computed({
   },
 });
 
+const currentTimeFormat = computed<TimeFormat>({
+  get: () =>
+    isBrowser ? browserPreferences.timeFormat : (settingsRef.value?.timeFormat ?? "auto"),
+  set: (value) => {
+    const next = TIME_FORMATS.find((known) => known === value);
+    if (!next) return;
+    if (isBrowser) {
+      saveBrowserPreference("timeFormat", next);
+      return;
+    }
+    appSettings.updateSettings({ ...toRaw(settingsRef.value), timeFormat: next });
+  },
+});
+
 // Update i18n locale when settings change
 watch(
   () => (isBrowser ? undefined : settingsRef.value?.locale),
   (newLocale) => {
     if (newLocale) {
-      locale.value = newLocale;
+      locale.value = resolveLocale(newLocale, navigator.languages);
     }
   },
   { immediate: true },

@@ -1,4 +1,4 @@
-import type { PreflightResult } from "@pipelab/shared";
+import type { ConnectionTestProgress, PreflightResult } from "@pipelab/shared";
 import type {
   ConnectionSaveDecisionSave,
   ConnectionSaveDecisionTest,
@@ -17,17 +17,7 @@ export type ConnectionSaveDecision =
   | ConnectionSaveDecisionTest
   | ConnectionSaveDecisionBlock;
 
-/** Identifies the exact credentials a result belongs to, so any edit invalidates it. */
-export const connectionTestFingerprint = (
-  pluginName: string,
-  values: Record<string, string | undefined>,
-): string =>
-  JSON.stringify([
-    pluginName,
-    Object.keys(values)
-      .toSorted()
-      .map((key) => [key, values[key] ?? ""]),
-  ]);
+export { connectionTestFingerprint } from "@pipelab/shared";
 
 /**
  * Only a rejected credential blocks saving. Unverifiable (offline, timeout,
@@ -55,3 +45,38 @@ export const connectionTestMessage = (result: PreflightResult): string =>
     : result.status === "failed"
       ? result.message
       : result.reason;
+
+/** The tooltip on a connection's status: why it failed, or what a verified test confirmed, one line each. */
+export const connectionTestSummary = (result: PreflightResult): string =>
+  result.status === "verified" ? (result.details?.join("\n") ?? "") : connectionTestMessage(result);
+
+/** What a running test has reported: the latest percent and one line per action, newest last. */
+export interface ConnectionTestProgressState {
+  percent?: number;
+  lines: Array<{ message: string; text: string }>;
+}
+
+const PROGRESS_LINE_LIMIT = 8;
+
+/** Folds one report in. Repeated reports of the same action (a download) update its line. */
+export const addConnectionTestProgress = (
+  state: ConnectionTestProgressState | undefined,
+  { message, percent }: ConnectionTestProgress,
+): ConnectionTestProgressState => {
+  const text = percent === undefined ? message : `${message} (${Math.round(percent)}%)`;
+  const lines = [...(state?.lines ?? [])];
+  if (lines.at(-1)?.message === message) lines[lines.length - 1] = { message, text };
+  else lines.push({ message, text });
+  return { percent, lines: lines.slice(-PROGRESS_LINE_LIMIT) };
+};
+
+/** The Test button's label while it runs: "Test", or "Test 42%" when a percent is known. */
+export const connectionTestButtonLabel = (
+  label: string,
+  state: ConnectionTestProgressState | undefined,
+): string => (state?.percent === undefined ? label : `${label} ${Math.round(state.percent)}%`);
+
+/** The details shown on hover while a test runs, one action per line. */
+export const connectionTestProgressDetails = (
+  state: ConnectionTestProgressState | undefined,
+): string => state?.lines.map((line) => line.text).join("\n") ?? "";

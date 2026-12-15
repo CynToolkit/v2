@@ -1,5 +1,6 @@
 import { createSteamUploadTask, WORKFLOW_TASK_ID, type SteamTaskServices } from "./upload-to-steam";
-import { checkSteamPreflight, testSteamConnection } from "./preflight";
+import { prepareSteamConnection, testSteamConnection } from "./preflight";
+import { discoverSteam } from "./web-api";
 import { createProviderDefinition } from "@pipelab/shared";
 import type { ReleaseDestinationDefinition, ValidationIssue } from "@pipelab/shared";
 import { steamDestinationDescriptor, steamMetadata } from "./metadata";
@@ -29,7 +30,7 @@ export const steamDestination: ReleaseDestinationDefinition = {
       ? [
           {
             code: "steam.app-id.required" as const,
-            message: "Steam App ID is required.",
+            message: "Choose a Steam app.",
             severity: "error" as const,
             path: "config.appId",
           },
@@ -60,7 +61,7 @@ export const steamDestination: ReleaseDestinationDefinition = {
       .filter(({ slot }) => slot.enabled && !String(slot.config.depotId || "").trim())
       .map<ValidationIssue>(({ slot, index }) => ({
         code: "steam.depot.required",
-        message: `Depot ID is required for ${slot.name?.trim() || `Deployment ${index + 1}`}.`,
+        message: `Choose a depot for ${slot.name?.trim() || `Deployment ${index + 1}`}.`,
         params: { deployment: slot.name?.trim() || `Deployment ${index + 1}` },
         severity: "error" as const,
         path: `slots.${slot.id}.config.depotId`,
@@ -88,8 +89,10 @@ export const steamDestination: ReleaseDestinationDefinition = {
 export const provider = createProviderDefinition({
   ...steamMetadata,
   release: { destinations: [steamDestination] },
-  connectionTests: { "@pipelab/plugin-steam": testSteamConnection },
-  preflights: { [WORKFLOW_TASK_ID]: checkSteamPreflight },
+  connectionTests: {
+    "@pipelab/plugin-steam": { prepare: prepareSteamConnection, test: testSteamConnection },
+  },
+  connectionDiscovery: { "@pipelab/plugin-steam": discoverSteam },
   workflowTasks: {
     [WORKFLOW_TASK_ID]: (services: SteamTaskServices) => createSteamUploadTask(services),
   },

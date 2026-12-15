@@ -38,6 +38,10 @@ describe("End-to-End: Poki Upload Workflow task", () => {
     return root;
   };
 
+  const STUDIO = { studio: { account: "Studio" } };
+  const accountRootFor = (sandboxPath: string) =>
+    pokiAccountConfigRoot(join(sandboxPath, "user-data", SandboxFolder.ThirdParty), "Studio");
+
   // Keep the developer's real Poki CLI login out of these tests.
   beforeEach(async () => {
     const emptyConfigRoot = await makeTempRoot("poki-empty-config-");
@@ -80,7 +84,7 @@ describe("End-to-End: Poki Upload Workflow task", () => {
 
       // Seed dummy input assets
       await writeFile(join(paths.input, "index.html"), "<html><body>Test</body></html>");
-      const authDir = join(sandbox.path, "user-data", SandboxFolder.ThirdParty, "poki");
+      const authDir = join(accountRootFor(sandbox.path), "poki");
       await mkdir(authDir, { recursive: true });
       await writeFile(join(authDir, "auth.json"), JSON.stringify({ access_type: "Bearer" }));
 
@@ -114,10 +118,12 @@ describe("End-to-End: Poki Upload Workflow task", () => {
         const result = await runWorkflowTask(createPokiUploadTask(services), {
           inputs: {
             "input-folder": paths.input,
+            accountConnectionId: "studio",
             project: "poki-game-123",
             name: "release-v1",
             notes: "E2E test notes",
           },
+          connectionValues: STUDIO,
           workspacePath: sandbox.path,
           services,
         });
@@ -149,7 +155,7 @@ describe("End-to-End: Poki Upload Workflow task", () => {
       const mockEnvPath = join(tempUploadFolder, "mock-env.json");
       await expect(access(mockEnvPath)).resolves.not.toThrow();
       const mockEnv = JSON.parse(await readFile(mockEnvPath, "utf-8"));
-      const expectedSandboxConfigDir = join(sandbox.path, "user-data", SandboxFolder.ThirdParty);
+      const expectedSandboxConfigDir = accountRootFor(sandbox.path);
       expect(mockEnv.XDG_CONFIG_HOME).toBe(expectedSandboxConfigDir);
       expect(mockEnv.LOCALAPPDATA).toBe(expectedSandboxConfigDir);
 
@@ -168,43 +174,25 @@ describe("End-to-End: Poki Upload Workflow task", () => {
     30 * 60 * 1000,
   );
 
-  test("uses a standard Poki CLI login in place without copying it", async () => {
-    sandbox = await createSandbox("poki-standard-login");
+  test("refuses to upload without a Poki account connection", async () => {
+    sandbox = await createSandbox("poki-no-account");
     await writeFile(join(sandbox.paths.input, "index.html"), "<html></html>");
-    const userConfigRoot = await makeTempRoot("poki-user-config-");
-    vi.stubEnv("XDG_CONFIG_HOME", userConfigRoot);
-    vi.stubEnv("LOCALAPPDATA", userConfigRoot);
-    const authDirectory = join(userConfigRoot, process.platform === "win32" ? "Poki" : "poki");
-    await mkdir(authDirectory, { recursive: true });
-    await writeFile(join(authDirectory, "auth.json"), JSON.stringify({ access_type: "Bearer" }));
-    const pokiDir = join(sandbox.path, "mock-poki-cli");
-    await sandbox.mockBinary(
-      join("mock-poki-cli", "bin", "index.js"),
-      `require("node:fs").writeFileSync(require("node:path").join(process.cwd(), "mock-env.json"), JSON.stringify({ XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME }));
-console.log("Version uploaded successfully");`,
-    );
-    vi.mocked(fetchPackage).mockResolvedValue({ packageDir: pokiDir } as Awaited<
+    vi.mocked(fetchPackage).mockResolvedValue({ packageDir: sandbox.path } as Awaited<
       ReturnType<typeof fetchPackage>
     >);
 
-    await runWorkflowTask(createPokiUploadTask(servicesFor(sandbox.path)), {
-      inputs: {
-        "input-folder": sandbox.paths.input,
-        project: "poki-game-123",
-        name: "release-v1",
-        notes: "test notes",
-      },
-      workspacePath: sandbox.path,
-      services: servicesFor(sandbox.path),
-    });
-
-    const tempPath = join(sandbox.path, "user-data", "temp");
-    const uploadFolder = (await readdir(tempPath)).find((f) => f.startsWith("poki-upload-"))!;
-    const seen = JSON.parse(await readFile(join(tempPath, uploadFolder, "mock-env.json"), "utf-8"));
-    expect(seen.XDG_CONFIG_HOME).toBe(userConfigRoot);
     await expect(
-      access(join(sandbox.path, "user-data", "thirdparty", "poki", "auth.json")),
-    ).rejects.toThrow();
+      runWorkflowTask(createPokiUploadTask(servicesFor(sandbox.path)), {
+        inputs: {
+          "input-folder": sandbox.paths.input,
+          project: "poki-game-123",
+          name: "release-v1",
+          notes: "test notes",
+        },
+        workspacePath: sandbox.path,
+        services: servicesFor(sandbox.path),
+      }),
+    ).rejects.toThrow(/Poki account connection is required/);
   });
 
   test("runs a named account against its Pipelab-managed login", async () => {
@@ -266,10 +254,12 @@ console.log("Version uploaded successfully");`,
       runWorkflowTask(createPokiUploadTask(servicesFor(sandbox.path)), {
         inputs: {
           "input-folder": sandbox.paths.input,
+          accountConnectionId: "studio",
           project: "poki-game-123",
           name: "release-v1",
           notes: "test notes",
         },
+        connectionValues: STUDIO,
         workspacePath: sandbox.path,
         services: servicesFor(sandbox.path),
       }),
@@ -277,10 +267,42 @@ console.log("Version uploaded successfully");`,
     await expect(access(browserAttemptPath)).rejects.toThrow();
   });
 
+  test("names a connection reset instead of blaming the login", async () => {
+    sandbox = await createSandbox("poki-cli-reset");
+    await writeFile(join(sandbox.paths.input, "index.html"), "<html></html>");
+    const authDir = join(accountRootFor(sandbox.path), "poki");
+    await mkdir(authDir, { recursive: true });
+    await writeFile(join(authDir, "auth.json"), JSON.stringify({ access_type: "Bearer" }));
+
+    const pokiDir = join(sandbox.path, "mock-poki-cli");
+    await sandbox.mockBinary(
+      join("mock-poki-cli", "bin", "index.js"),
+      `console.error("Error: read ECONNRESET");\nprocess.exit(0);`,
+    );
+    vi.mocked(fetchPackage).mockResolvedValue({ packageDir: pokiDir } as Awaited<
+      ReturnType<typeof fetchPackage>
+    >);
+
+    await expect(
+      runWorkflowTask(createPokiUploadTask(servicesFor(sandbox.path)), {
+        inputs: {
+          "input-folder": sandbox.paths.input,
+          accountConnectionId: "studio",
+          project: "poki-game-123",
+          name: "release-v1",
+          notes: "test notes",
+        },
+        connectionValues: STUDIO,
+        workspacePath: sandbox.path,
+        services: servicesFor(sandbox.path),
+      }),
+    ).rejects.toThrow("Poki closed the connection during the upload.");
+  });
+
   test("reports CLI authentication errors even when it exits successfully", async () => {
     sandbox = await createSandbox("poki-cli-auth-error");
     await writeFile(join(sandbox.paths.input, "index.html"), "<html></html>");
-    const authDir = join(sandbox.path, "user-data", SandboxFolder.ThirdParty, "poki");
+    const authDir = join(accountRootFor(sandbox.path), "poki");
     await mkdir(authDir, { recursive: true });
     await writeFile(join(authDir, "auth.json"), JSON.stringify({ access_type: "Bearer" }));
 
@@ -297,10 +319,12 @@ console.log("Version uploaded successfully");`,
       runWorkflowTask(createPokiUploadTask(servicesFor(sandbox.path)), {
         inputs: {
           "input-folder": sandbox.paths.input,
+          accountConnectionId: "studio",
           project: "poki-game-123",
           name: "release-v1",
           notes: "test notes",
         },
+        connectionValues: STUDIO,
         workspacePath: sandbox.path,
         services: servicesFor(sandbox.path),
       }),

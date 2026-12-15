@@ -44,9 +44,26 @@
           </template>
           <template #metadata>
             <div class="connection-status" role="status" :aria-busy="row.testing">
-              <LoadingIndicator v-if="row.testing" :aria-label="$t('app.checking')" />
+              <span
+                v-if="row.testing"
+                v-tooltip.top="{
+                  value: connectionTestProgressDetails(row.progress),
+                  disabled: !row.progress,
+                  class: 'connection-test-tooltip',
+                }"
+                class="connection-status-progress"
+              >
+                <LoadingIndicator :aria-label="$t('app.checking')" />
+                <small v-if="row.progress">{{ row.progress.lines.at(-1)?.text }}</small>
+              </span>
               <Tag
                 v-else
+                v-tooltip.top="{
+                  value: row.result ? connectionTestSummary(row.result) : '',
+                  disabled: !row.result || !connectionTestSummary(row.result),
+                  class: 'connection-test-tooltip',
+                }"
+                :tabindex="row.result && connectionTestSummary(row.result) ? 0 : undefined"
                 :severity="
                   row.result?.status === 'verified'
                     ? 'success'
@@ -66,9 +83,6 @@
                   )
                 "
               />
-              <small v-if="!row.testing && row.result && row.result.status !== 'verified'">
-                {{ connectionTestMessage(row.result) }}
-              </small>
             </div>
           </template>
         </EditorListItem>
@@ -128,10 +142,13 @@
       "
       :provider-icon="getPluginIcon(selectedConnection?.pluginName ?? '') ?? undefined"
       :fields="selectedConnectionIntegration?.fields"
+      :description="selectedConnectionIntegration?.description"
+      :help-url="selectedConnectionIntegration?.helpUrl"
       :ready="connectionDataReady && agent.isReady.value"
       :saving="editSaving"
       :testable="editTestable"
       :testing="editTesting"
+      :test-progress="editProgress"
       :test-result="editTestResult"
       @close="closeConnectionEdit"
       @cancel="closeConnectionEdit"
@@ -150,10 +167,12 @@
       :provider-label="selectedConnectTarget.integrationName"
       :provider-icon="getPluginIcon(selectedConnectTarget.pluginName) ?? undefined"
       :fields="selectedConnectTarget.fields"
+      :description="selectedConnectTarget.description"
       :ready="connectionDataReady && agent.isReady.value"
       :saving="connectingAccountLoader"
       :testable="addTestable"
       :testing="addTesting"
+      :test-progress="addProgress"
       :test-result="addTestResult"
       @close="isConnectDialogVisible = false"
       @cancel="cancelConnectDialog"
@@ -243,6 +262,7 @@ import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { useRouteReadiness } from "@renderer/composables/useRouteReadiness";
 import { buildIntegrationGroups, filterIntegrationGroups } from "./integration-targets";
+import { initialConnectionValues } from "../utils/connection-record";
 type IntegrationTarget = ReturnType<typeof buildIntegrationGroups>[number]["targets"][number];
 import { ref, computed, watch } from "vue";
 import { useConnectionsStore } from "@renderer/store/connections";
@@ -271,19 +291,24 @@ import IconField from "primevue/iconfield";
 import InputIcon from "primevue/inputicon";
 import { useToast } from "primevue/usetoast";
 import { useAPI } from "@renderer/composables/api";
+import { useConnectionTest } from "@renderer/composables/connection-test";
 import { useAgentAvailability } from "@renderer/composables/useAgentAvailability";
 import {
   connectionIntegrationFieldValue,
   serializeConnectionIntegrationValues,
 } from "../utils/connection-field-values";
 import {
+  addConnectionTestProgress,
   connectionTestFingerprint,
-  connectionTestMessage,
+  connectionTestSummary,
+  connectionTestProgressDetails,
   currentConnectionTest,
   decideConnectionSave,
+  type ConnectionTestProgressState,
   type TestedConnection,
 } from "../utils/connection-test";
-import type { IconType, PreflightResult } from "@pipelab/shared";
+import type { ConnectionTestProgress, IconType, PreflightResult } from "@pipelab/shared";
+import { hashConnectionTestFingerprint } from "@pipelab/shared";
 
 interface ConnectedAccount {
   id: string;
@@ -304,6 +329,7 @@ interface ConnectedAccount {
 const connectionsStore = useConnectionsStore();
 const appStore = useAppStore();
 const api = useAPI();
+const connectionTest = useConnectionTest();
 const { t } = useI18n();
 const toast = useToast();
 const confirm = useConfirm();
@@ -371,15 +397,43 @@ const editSaving = ref(false);
 let editTestGeneration = 0;
 const savedTests = ref(new Map<string, TestedConnection>());
 const savedTestsPending = ref(new Set<string>());
+
+/**
+ * Brings back each connection's last test or run preflight result for the values it has now. It
+ * never expires; a newer test or preflight of the same values replaces it.
+ */
+const restoreSavedTests = async () => {
+  const accounts = [...connectedAccounts.value];
+  const hashed = await Promise.all(
+    accounts.map(async (account) => {
+      const fingerprint = connectionTestFingerprint(account.pluginName, accountValues(account));
+      return { account, fingerprint, hash: await hashConnectionTestFingerprint(fingerprint) };
+    }),
+  );
+  const hashes = hashed.flatMap(({ hash }) => (hash ? [hash] : []));
+  if (!hashes.length) return;
+  const response = await api.execute("connection:test-states", { hashes });
+  if (response.type !== "success") return;
+  for (const { account, fingerprint, hash } of hashed) {
+    const state = hash ? response.result[hash] : undefined;
+    if (state && !savedTests.value.has(account.id))
+      savedTests.value.set(account.id, { fingerprint, result: state.result });
+  }
+};
 const addTested = ref<TestedConnection>();
 const addTesting = ref(false);
+
+const editProgress = ref<ConnectionTestProgressState>();
+const addProgress = ref<ConnectionTestProgressState>();
+const savedProgress = ref(new Map<string, ConnectionTestProgressState>());
 
 const runConnectionTest = async (
   pluginName: string,
   values: Record<string, string>,
+  onProgress?: (progress: ConnectionTestProgress) => void,
 ): Promise<PreflightResult> => {
   try {
-    const response = await api.execute("connection:test", { pluginName, values });
+    const response = await connectionTest.run({ pluginName, values }, onProgress);
     if (response.type === "error")
       return { status: "unverifiable", reason: t("connections.cannot-test") };
     return response.result;
@@ -480,6 +534,7 @@ const connectionRows = computed(() => {
         label,
         testable,
         testing: savedTestsPending.value.has(account.id),
+        progress: savedProgress.value.get(account.id),
         result:
           testable && tested
             ? currentConnectionTest(
@@ -578,11 +633,17 @@ const testSavedConnection = async (account: ConnectedAccount) => {
   const fingerprint = connectionTestFingerprint(account.pluginName, values);
   pending.add(account.id);
   try {
-    const result = await runConnectionTest(account.pluginName, values);
+    const result = await runConnectionTest(account.pluginName, values, (progress) =>
+      savedProgress.value.set(
+        account.id,
+        addConnectionTestProgress(savedProgress.value.get(account.id), progress),
+      ),
+    );
     if (pending === savedTestsPending.value)
       savedTests.value.set(account.id, { fingerprint, result });
   } finally {
     pending.delete(account.id);
+    savedProgress.value.delete(account.id);
   }
 };
 
@@ -690,11 +751,7 @@ const openConnectDialog = () => {
   addTested.value = undefined;
 
   const target = selectedConnectTarget.value;
-  if (target?.fields) {
-    for (const field of target.fields) {
-      dynamicFields.value[field.key] = "";
-    }
-  }
+  if (target?.fields) dynamicFields.value = initialConnectionValues(target.fields);
 
   isConnectDialogVisible.value = true;
 };
@@ -736,51 +793,18 @@ const saveNewAccount = async () => {
         return;
     } else if (addDecision.action === "block") return;
 
-    const pluginName = selectedConnectPluginName.value;
+    if (!connectionDataReady.value || !agent.isReady.value)
+      throw new Error(t("connections.save-unable"));
     const target = selectedConnectTarget.value;
-
-    let email = "";
-    let apiKey = "";
-    let password = "";
-    let path = "";
-    let gameId = "";
-
-    if (target?.fields.length) {
-      for (const field of target.fields) {
-        const val = dynamicFields.value[field.key] || "";
-        if (field.key === "username" || field.key === "email") email = val;
-        else if (field.key === "password") password = val;
-        else if (field.key === "apiKey" || field.key === "token" || field.key === "key")
-          apiKey = val;
-        else if (field.key === "path" || field.key === "sdk") path = val;
-        else if (field.key === "gameId") gameId = val;
-      }
-    } else {
-      email = newConnectionEmail.value;
-      apiKey = newConnectionKey.value;
-    }
-
-    const newId = Math.random().toString(36).substring(2, 9);
-
-    const newAcc: ConnectedAccount = {
-      ...(target?.fields.length
-        ? serializeConnectionIntegrationValues(target.fields, dynamicFields.value)
-        : {}),
-      id: newId,
-      pluginName,
-      integrationName: target?.integrationName,
+    const newAcc = await connectionsStore.addConnection({
       name: newConnectionName.value,
-      email: email || undefined,
-      password: password || undefined,
-      apiKey: apiKey || undefined,
-      path: path || undefined,
-      gameId: gameId || undefined,
-      createdAt: new Date().toISOString(),
-      isDefault: false,
-    };
-
-    const list = [...connectedAccounts.value, newAcc];
-    await saveConnections(list);
+      integration: selectedConnectPluginName.value,
+      integrationName: target?.integrationName ?? "",
+      values: target?.fields.length
+        ? dynamicFields.value
+        : { email: newConnectionEmail.value, apiKey: newConnectionKey.value },
+    });
+    const newId = newAcc.id;
 
     if (addTested.value && addTestResult.value) savedTests.value.set(newId, addTested.value);
     searchQuery.value = "";
@@ -812,11 +836,22 @@ const runEditTest = async () => {
   const fingerprint = editTestFingerprint.value;
   const pluginName = selectedConnection.value.pluginName;
   editTesting.value = true;
+  editProgress.value = undefined;
   try {
-    const result = await runConnectionTest(pluginName, { ...editDynamicFields.value });
+    const result = await runConnectionTest(
+      pluginName,
+      { ...editDynamicFields.value },
+      (progress) => {
+        if (generation === editTestGeneration)
+          editProgress.value = addConnectionTestProgress(editProgress.value, progress);
+      },
+    );
     if (generation === editTestGeneration) editTested.value = { fingerprint, result };
   } finally {
-    if (generation === editTestGeneration) editTesting.value = false;
+    if (generation === editTestGeneration) {
+      editTesting.value = false;
+      editProgress.value = undefined;
+    }
   }
 };
 
@@ -824,13 +859,17 @@ const runAddTest = async () => {
   if (addTesting.value) return;
   const fingerprint = addTestFingerprint.value;
   addTesting.value = true;
+  addProgress.value = undefined;
   try {
-    const result = await runConnectionTest(selectedConnectPluginName.value, {
-      ...dynamicFields.value,
-    });
+    const result = await runConnectionTest(
+      selectedConnectPluginName.value,
+      { ...dynamicFields.value },
+      (progress) => (addProgress.value = addConnectionTestProgress(addProgress.value, progress)),
+    );
     addTested.value = { fingerprint, result };
   } finally {
     addTesting.value = false;
+    addProgress.value = undefined;
   }
 };
 
@@ -941,6 +980,7 @@ const loadConnectionData = async () => {
   else if (connectionsStore.status === "error" || appStore.providerStatus === "error")
     connectionLoadError.value =
       connectionsStore.error || appStore.providerError || t("connections.load-unable");
+  else await restoreSavedTests();
 };
 watch(
   agent.isReady,
@@ -958,9 +998,19 @@ watch(
 </script>
 
 <style lang="scss" scoped>
+.connection-status-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .connection-status {
+  /* The row's link covers the whole row; the status sits above it so it can be hovered. */
+  position: relative;
+  z-index: 2;
   display: grid;
-  justify-items: start;
+  justify-items: end;
   gap: 3px;
   min-width: 0;
   overflow-wrap: anywhere;

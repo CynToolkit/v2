@@ -52,7 +52,7 @@ const poki = (input?: Record<string, string | boolean>) => ({
   id: "poki",
   provider: "@pipelab/plugin-poki/destination",
   enabled: true,
-  config: { project: "game", name: "1.0", notes: "release" },
+  config: { accountConnectionId: "poki", project: "game", name: "1.0", notes: "release" },
   slots: [{ id: "web", enabled: true, ...(input ? { input } : {}), config: {} }],
 });
 

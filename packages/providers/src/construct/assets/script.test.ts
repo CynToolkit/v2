@@ -930,6 +930,55 @@ describe("Construct project load readiness", () => {
     }
   });
 
+  it("reports the loading bar's percentage without ever going back, and logs every 10%", async () => {
+    vi.useFakeTimers();
+    try {
+      let finishLoading: () => void = () => undefined;
+      const values = ["0.04", "0.5", "0.42", "0.97"];
+      const progressBar = {
+        getAttribute: vi.fn().mockImplementation(async () => values.shift() ?? null),
+      };
+      const progressDialog = {
+        waitFor: vi
+          .fn()
+          .mockResolvedValueOnce(undefined)
+          .mockImplementationOnce(() => new Promise<void>((resolve) => (finishLoading = resolve))),
+        locator: vi.fn().mockReturnValue(progressBar),
+      };
+      const page = partialDouble<Page>({ locator: vi.fn().mockReturnValue(progressDialog) });
+      const reported: Array<{ message?: string; percent?: number }> = [];
+      const log = vi.fn();
+
+      const loading = waitForConstructProjectLoad(
+        page,
+        120_000,
+        new AbortController().signal,
+        log,
+        (progress) => reported.push(progress),
+      );
+      await vi.advanceTimersByTimeAsync(2_100);
+      finishLoading();
+      await loading;
+
+      expect(reported).toEqual([
+        { message: "Loading the project", percent: 4 },
+        { message: "Loading the project", percent: 50 },
+        { message: "Loading the project", percent: 50 },
+        { message: "Loading the project", percent: 97 },
+      ]);
+      const percentLogs = log.mock.calls
+        .map((call) => String(call[0]))
+        .filter((line) => line.includes("%"));
+      expect(percentLogs).toEqual([
+        "Loading the project: 4%",
+        "Loading the project: 50%",
+        "Loading the project: 97%",
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("bounds both progress-dialog waits and clears polling after a timeout", async () => {
     const waitFor = vi
       .fn()

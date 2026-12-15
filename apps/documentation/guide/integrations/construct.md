@@ -6,12 +6,12 @@ Pipelab can export a Construct project with Construct's own export options: Web 
 
 Add **Construct project** as the source, then choose:
 
-| Field             | Requirement          | Default / behavior                                                                                |
-| ----------------- | -------------------- | ------------------------------------------------------------------------------------------------- |
-| Project file      | Required `.c3p` file | Empty                                                                                             |
-| Browser profile   | Required             | A local Chromium profile used to seed Pipelab's managed profile                                   |
-| Construct account | Optional             | A workflow alias for a Construct Account Connection with username and password fields             |
-| Construct version | Optional             | Empty uses the release saved in the project; anything entered is appended as-is to the editor URL |
+| Field             | Requirement          | Default / behavior                                                                                                                               |
+| ----------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Project file      | Required `.c3p` file | Empty                                                                                                                                            |
+| Browser profile   | Required             | A Chromium-based browser profile (Chrome, Edge, Brave, Opera, Vivaldi, ...) that holds your Construct plugins; Pipelab exports with a copy of it |
+| Construct account | Optional             | A workflow alias for a Construct Account Connection with username and password fields, to be sure the session is always signed in                |
+| Construct version | Optional             | Empty uses the release saved in the project; anything entered is appended as-is to the editor URL                                                |
 
 The source only provides the project and these settings. They are shared by every Construct build in the workflow. Pipelab adds the **Construct** build automatically when a destination needs one, so you normally do not add it yourself. Each export is an application stored as a **directory**, which compatible builds and destinations accept as input.
 
@@ -50,6 +50,8 @@ Steam features such as achievements are provided by Construct and its Steamworks
 
 A workflow can combine builds, for example a Construct web build for Poki next to a Construct desktop build for Steam. The web build is a normal build you can edit or remove later.
 
+While Construct exports, the run page shows the step the export is at: starting the browser, opening the project, choosing the export options, preparing the export, and downloading it. Opening the project shows its loading percentage as a progress bar; the log keeps one line per 10%.
+
 ## Requirements and failures
 
 Pipelab loads its browser automation tools only when a Construct operation
@@ -58,7 +60,29 @@ Playwright or Chromium. The first browser profile inspection or export may
 download the pinned Playwright runtime; an export also downloads Chromium if
 it is missing. Downloads are cached in Pipelab's local data directory and
 reused on later runs. Internet access is required for a first download.
-Profile inspection uses an available browser and does not install Chromium.
+Profile checks open the profile in the same Chromium the export uses, whichever
+browser the profile came from, and download it first when it is missing.
+
+The browser profile is required because it holds the plugins (addons) installed in
+your Construct editor; Chrome, Edge, Brave, Opera, Vivaldi and other
+Chromium-based browsers are listed, in every profile they have. Firefox and
+Safari profiles cannot be used, because the export runs on Chromium. The
+**Construct account** is only needed to be sure the session is always signed in:
+without it Pipelab is in the same state as the profile you picked, so that
+profile has to stay signed in to Construct.
+
+Two buttons sit next to **Browser profile**. **Test** shows what Pipelab sees in the
+chosen profile, as chips under a one-line verdict: the **Session** (signed in or visitor),
+the **Account** (the name of the Construct account the profile is signed in to, to tell
+several profiles apart), the **Edition** (the licence Construct gave the session), the number of **Addons**
+(hover the chip to read their names), the **Browser** and the Construct version when one
+is set. It opens a throwaway copy of the profile, as a run does, so it takes a few
+seconds, and it changes nothing. With a Construct account selected, the chips say the account signs in, and
+still list the addons. A profile that is not signed in is reported as a warning:
+Construct accepts it as a visitor on the free edition, which is enough for some projects,
+and the run goes on. **Reconnect** opens the profile's own browser on the Construct editor
+so you can sign in; close the browser, then press **Test** again. A profile that is
+not in a known browser's folder is opened in the Chromium Pipelab exports with.
 
 Source settings reuse the browser profile list for the current agent. Use
 **Refresh** in Source settings after adding or removing a local profile. Pipelab
@@ -85,9 +109,11 @@ If required profile data cannot be refreshed, Pipelab stops the export rather
 than using an older copy. Cancelling a queued export or an export refreshing
 its profile stops it before browser launch.
 
-If the selected browser profile is signed out of Construct or its session has
-expired, a profile-only export requires a valid login session. Pipelab does not
-modify the selected browser profile.
+If the selected browser profile is signed out of Construct, Construct does not refuse
+it: it treats it as a visitor on the free edition, and the export goes on as that
+visitor. If the project exceeds the free edition limits, Pipelab says so. To use your
+account, open the profile in its browser, sign in to Construct, then close the
+browser, or use **Reconnect**. Pipelab does not modify the selected browser profile.
 
 Desktop remembers the local Construct Connection selected for the workflow
 alias. CLI runs do not need a saved Connection registry; provide the alias's

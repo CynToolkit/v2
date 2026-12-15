@@ -1,4 +1,5 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { Page } from "playwright";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,6 +20,7 @@ import {
   detectConstructAuthStatusFromResponse,
   listChromiumBrowserProfiles,
   inspectChromiumProfile,
+  waitForConstructAuthStatus,
 } from "./browser-profiles";
 
 test("discovers a nested Chromium profile as its own exact selection", async () => {
@@ -44,6 +46,28 @@ test("discovers a nested Chromium profile as its own exact selection", async () 
       { path: join("PipelabConstruct", "Default"), name: "Your Chromium" },
     ]);
     expect(fetchPackage).not.toHaveBeenCalled();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("lists the profiles of a browser data folder rather than the folder itself", async () => {
+  const root = await mkdtemp(join(tmpdir(), "construct-data-folder-"));
+  const userData = join(root, "PipelabConstruct");
+  try {
+    await mkdir(join(userData, "Default"), { recursive: true });
+    // The browser's own list is empty, as in Chromium; the folder inside has one of its own.
+    await writeFile(join(root, "Local State"), JSON.stringify({ profile: { info_cache: {} } }));
+    await writeFile(
+      join(userData, "Local State"),
+      JSON.stringify({ profile: { info_cache: { Default: { name: "Your Chromium" } } } }),
+    );
+    await writeFile(join(userData, "Preferences"), "outer metadata");
+    await writeFile(join(userData, "Default", "Preferences"), "profile metadata");
+
+    expect(await chromiumProfiles(root)).toEqual([
+      { path: join("PipelabConstruct", "Default"), name: "Your Chromium" },
+    ]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -90,6 +114,26 @@ test.each([
     "not-authenticated",
   ],
   ["https://account.construct.net/login.json", 401, null, "not-authenticated"],
+  [
+    "https://account.construct.net/token.json",
+    200,
+    { request: { status: "ok" }, response: { license: "free", productType: "games" } },
+    "authenticated",
+  ],
+  // A stale token is answered with an error first, and the editor asks again.
+  ["https://account.construct.net/token.json", 200, { request: { status: "error" } }, "unknown"],
+  // "ok" is also what a visitor who is not logged in gets, with the free licence.
+  [
+    "https://account.construct.net/token.json",
+    200,
+    {
+      request: { status: "ok" },
+      response: {
+        license: { type: "free", reason: "Not logged in - no Game Jam license available." },
+      },
+    },
+    "visitor",
+  ],
   ["https://editor.construct.net/", 200, { request: { status: "ok" } }, "unknown"],
   ["not a URL", 200, null, "unknown"],
 ] as const)(
@@ -152,4 +196,88 @@ test("loads the managed Playwright package only for browser operations", async (
     usable: false,
   });
   expect(fetchPackage).toHaveBeenCalledTimes(2);
+});
+
+test("lists a profile that the browser keeps in its own folder, as Opera does", async () => {
+  const root = await mkdtemp(join(tmpdir(), "construct-opera-profile-"));
+  try {
+    await writeFile(join(root, "Preferences"), "profile metadata");
+
+    await expect(listChromiumBrowserProfiles([["Opera", root]])).resolves.toEqual([
+      { browser: "Opera", profileName: "Default", path: root },
+    ]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+describe("waiting for Construct to confirm a session", () => {
+  const answer = (url: string, payload: unknown, status = 200) => ({
+    url: () => url,
+    ok: () => status < 400,
+    status: () => status,
+    json: async () => payload,
+  });
+  const fakePage = () => {
+    const listeners = new Set<(response: ReturnType<typeof answer>) => void>();
+    return {
+      page: {
+        on: (_event: string, listener: (response: ReturnType<typeof answer>) => void) =>
+          listeners.add(listener),
+        off: (_event: string, listener: (response: ReturnType<typeof answer>) => void) =>
+          listeners.delete(listener),
+      } as unknown as Page,
+      emit: (response: ReturnType<typeof answer>) =>
+        listeners.forEach((listener) => listener(response)),
+    };
+  };
+  const token = "https://account.construct.net/token.json";
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  test("waits past a rejected token for the visitor answer that follows", async () => {
+    const { page, emit } = fakePage();
+    const status = waitForConstructAuthStatus(page, { waitMs: 30_000, strict: true });
+
+    emit(answer(token, { request: { status: "error" } }));
+    await vi.advanceTimersByTimeAsync(1_500);
+    emit(
+      answer(token, {
+        request: { status: "ok" },
+        response: { license: { type: "free", reason: "Not logged in - no license." } },
+      }),
+    );
+
+    await expect(status).resolves.toBe("visitor");
+  });
+
+  test("a strict check says not signed in when the editor loaded and the session never came", async () => {
+    const { page, emit } = fakePage();
+    const status = waitForConstructAuthStatus(page, { waitMs: 30_000, strict: true });
+
+    emit(answer("https://editor.construct.net/", null));
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    await expect(status).resolves.toBe("not-authenticated");
+  });
+
+  test("a lenient check leaves silence unknown", async () => {
+    const { page, emit } = fakePage();
+    const status = waitForConstructAuthStatus(page, { waitMs: 12_000, strict: false });
+
+    emit(answer("https://editor.construct.net/", null));
+    await vi.advanceTimersByTimeAsync(12_000);
+
+    await expect(status).resolves.toBe("unknown");
+  });
+
+  test("a strict check stays unknown when the editor never loaded", async () => {
+    const { page } = fakePage();
+    const status = waitForConstructAuthStatus(page, { waitMs: 30_000, strict: true });
+
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    await expect(status).resolves.toBe("unknown");
+  });
 });

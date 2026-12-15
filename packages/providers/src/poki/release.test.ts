@@ -29,4 +29,17 @@ describe("Poki Release registry", () => {
     });
     expect(compile({ version: "1.2.0", releaseNotes: " " })).toMatchObject({ notes: "1.2.0" });
   });
+
+  it("requires an account connection and a project", () => {
+    const destination = pokiPlugin.release?.destinations?.[0];
+    const codes = (config: Record<string, string>) =>
+      destination
+        ?.validate(
+          partialDouble({ id: "d", config, slots: [] }),
+          partialDouble({ host: { platform: "linux", architecture: "x64" } }),
+        )
+        .map((issue) => issue.code);
+    expect(codes({})).toEqual(["poki.account.required", "poki.project.required"]);
+    expect(codes({ accountConnectionId: "studio", project: "game" })).toEqual([]);
+  });
 });

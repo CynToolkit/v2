@@ -20,7 +20,10 @@ describe("itch preflight game check", () => {
   const me = { user: { username: "me" } };
   it("verifies a game the account owns", async () => {
     answer(me, { games: [{ url: "https://me.itch.io/my-game" }] });
-    expect(await run("my-game")).toEqual({ status: "verified" });
+    expect(await run("my-game")).toEqual({
+      status: "verified",
+      details: ["Game 'my-game' found on this account"],
+    });
   });
   it("fails a game the account does not have", async () => {
     answer(me, { games: [{ url: "https://me.itch.io/my-game" }] });

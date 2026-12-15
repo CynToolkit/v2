@@ -8,9 +8,53 @@ export const RELEASE_CONFIG_VERSION = "3.1.0" as const;
 
 export const RELEASE_BEFORE_BUILD_TASK_ID = "@pipelab/core/release/before-build" as const;
 export const RELEASE_HOOK_TASK_ID = "@pipelab/core/release/hook" as const;
+/** The first step of a run: every check a run needs, done before anything is built or uploaded. */
+export const PREFLIGHT_TASK_ID = "@pipelab/core/preflight" as const;
+export const PREFLIGHT_STEP_ID = "preflight" as const;
 export const RELEASE_HOOK_COMMAND_PHASE = { id: "command", title: "Run hook command" } as const;
 
 export type ReleaseHookStage = "beforeBuild" | "afterBuild" | "beforeDeploy" | "afterDeploy";
+
+/** An environment variable a release hook command receives, with the stages that provide it. */
+export interface ReleaseHookVariable {
+  name: string;
+  /** Stands in for the value when it only exists at run time. */
+  example: string;
+  stages: readonly ReleaseHookStage[];
+}
+
+const ALL_HOOK_STAGES = ["beforeBuild", "afterBuild", "beforeDeploy", "afterDeploy"] as const;
+
+/** Every variable a hook command receives. The task that runs hooks sets exactly these. */
+export const RELEASE_HOOK_VARIABLES: readonly ReleaseHookVariable[] = [
+  { name: "PIPELAB_RUN_ID", example: "<run id>", stages: ALL_HOOK_STAGES },
+  { name: "PIPELAB_WORKFLOW_ID", example: "<workflow id>", stages: ALL_HOOK_STAGES },
+  { name: "PIPELAB_PROJECT_ID", example: "<project id>", stages: ALL_HOOK_STAGES },
+  { name: "PIPELAB_RELEASE_VERSION", example: "<version>", stages: ALL_HOOK_STAGES },
+  { name: "PIPELAB_HOOK_STAGE", example: "<stage>", stages: ALL_HOOK_STAGES },
+  {
+    name: "PIPELAB_ARTIFACT_PATH",
+    example: "<staged artifact>",
+    stages: ["beforeBuild", "afterBuild", "beforeDeploy"],
+  },
+  {
+    name: "PIPELAB_ARTIFACT_DIR",
+    example: "<working directory>",
+    stages: ["beforeBuild", "afterBuild", "beforeDeploy"],
+  },
+  {
+    name: "PIPELAB_BUILD_PROFILE_ID",
+    example: "<build id>",
+    stages: ["beforeBuild", "afterBuild"],
+  },
+  { name: "PIPELAB_BUILD_TARGET_ID", example: "<target id>", stages: ["afterBuild"] },
+  {
+    name: "PIPELAB_DESTINATION_ID",
+    example: "<destination id>",
+    stages: ["beforeDeploy", "afterDeploy"],
+  },
+  { name: "PIPELAB_DEPLOYMENT_SLOT_ID", example: "<slot id>", stages: ["beforeDeploy"] },
+];
 
 export type ReleaseConfigVersion = typeof RELEASE_CONFIG_VERSION;
 
@@ -166,12 +210,41 @@ export interface ReleaseWorkflowSettings {
   notifications?: ReleaseWorkflowSettingsNotifications;
 }
 
+/** Builds start on a cron schedule (five fields), in the time zone of the machine that runs Pipelab. */
+export interface ReleaseScheduleTrigger {
+  kind: "schedule";
+  cron: string;
+}
+
+/** A build starts once the source files stop changing. */
+export interface ReleaseSourceChangeTrigger {
+  kind: "source-change";
+  /** Quiet time to wait after the last change, so a save in progress is not built half-written. */
+  settleSeconds?: number;
+}
+
+/** A build starts when the version the source declares differs from the last one built. */
+export interface ReleaseNewVersionTrigger {
+  kind: "new-version";
+}
+
+/**
+ * What starts a build by itself, on the machine that hosts Pipelab, while it runs. A build can
+ * always be started by hand with Ship, so manual is not a trigger.
+ */
+export type ReleaseTriggerConfig =
+  | ReleaseScheduleTrigger
+  | ReleaseSourceChangeTrigger
+  | ReleaseNewVersionTrigger;
+
 export interface ReleaseConfig {
   version: ReleaseConfigVersion;
   id: string;
   project: string;
   name: string;
   description?: string;
+  /** Any of these starts a build. Absent or empty means builds are started by hand only. */
+  triggers?: ReleaseTriggerConfig[];
   source: ReleaseSourceConfig;
   builds: ReleaseBuildProfileConfig[];
   destinations: ReleaseDestinationConfig[];
@@ -272,13 +345,24 @@ export interface ReleaseFieldDefinition {
    * that may not exist yet, such as an output file.
    */
   pathMode?: "open" | "save";
+  /**
+   * For `text` fields: the choices come from the connected account when it can list them, shown as
+   * a picker. Any other value can still be typed, so the field works without discovery.
+   */
+  discovered?: boolean;
   /** For `text` fields: the longest value the destination accepts; longer text is cut when sent. */
   maxLength?: number;
+  /** Shows a Test button that reports the state of the source's settings as Pipelab sees it. */
+  testable?: boolean;
+  /** Shows a button that opens what the person signs in to again, such as the browser profile. */
+  reconnectable?: boolean;
 }
 
 export interface ReleaseFieldOption {
   label: string;
   value: string;
+  /** Shown before the label in pickers. */
+  icon?: IconType;
   metadata?: Record<string, unknown>;
 }
 

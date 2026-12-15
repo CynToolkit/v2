@@ -131,6 +131,7 @@ import type { BuildHistoryEntry } from "@pipelab/shared";
 import { resolveWorkflowRunsState, scheduleWorkflowRunsRefresh } from "./workflow-runs-state";
 import { useAgentAvailability } from "@renderer/composables/useAgentAvailability";
 import { useI18n } from "vue-i18n";
+import { formatDate, formatTime } from "../utils/format-date";
 
 const route = useRoute();
 const { t } = useI18n();
@@ -194,17 +195,6 @@ const loadRuns = async () => {
 };
 const openRun = (entry: BuildHistoryEntry) => router.push(`${basePath.value}/runs/${entry.id}`);
 const shortId = (id: string) => (id.length > 12 ? id.slice(0, 8) : id);
-const formatDate = (timestamp: number) =>
-  new Date(timestamp).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-const formatTime = (timestamp: number) =>
-  new Date(timestamp).toLocaleTimeString(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-  });
 const formatDuration = (entry: BuildHistoryEntry) => {
   const seconds = Math.max(
     0,

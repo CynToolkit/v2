@@ -20,9 +20,9 @@ import {
   releaseWorkflowConnectionAliases,
   resolveDesktopWorkflowConnectionValues,
   setWorkflowConnectionBinding,
-  suggestUniqueConnectionBinding,
   suggestWorkflowConnectionAlias,
   workflowConnectionBindingValue,
+  unchosenWorkflowConnectionAliases,
 } from "./release-connection-bindings";
 
 const catalog: ReleaseCatalog = {
@@ -246,18 +246,28 @@ describe("Desktop workflow connection bindings", () => {
     const options = connectionOptionsForIntegration(savedConnections, "@pipelab/plugin-steam");
 
     expect(options).toEqual([{ label: "Production · Steam Account", value: "steam-production" }]);
-    expect(suggestUniqueConnectionBinding(savedConnections, "@pipelab/plugin-steam")).toEqual(
-      options[0],
+  });
+
+  it("gives each saved connection its provider's icon when providers are known", () => {
+    const icon = { type: "icon" as const, icon: "mdi-steam" };
+    const options = connectionOptionsForIntegration(
+      [
+        {
+          id: "steam-production",
+          name: "Production",
+          pluginName: "@pipelab/plugin-steam",
+          integrationName: "Steam Account",
+          createdAt: "2026-01-01",
+          isDefault: false,
+        },
+      ] as never,
+      "@pipelab/plugin-steam",
+      [{ packageName: "@pipelab/plugin-steam", icon }],
     );
-    expect(
-      suggestUniqueConnectionBinding(savedConnections, "@pipelab/plugin-steam", "steam-production"),
-    ).toBeUndefined();
-    expect(
-      suggestUniqueConnectionBinding(
-        [...savedConnections, { ...savedConnections[0], id: "steam-preview", name: "Preview" }],
-        "@pipelab/plugin-steam",
-      ),
-    ).toBeUndefined();
+
+    expect(options).toEqual([
+      { label: "Production · Steam Account", value: "steam-production", icon },
+    ]);
   });
 
   it("previews the selected account for each active destination and slot before shipping", () => {
@@ -740,6 +750,19 @@ describe("Desktop workflow connection bindings", () => {
         connectionProviders,
       ),
     ).toThrow("Workflow 'release-a' has no remembered Connection for alias 'publish'");
+  });
+
+  it("lists every alias without a remembered binding, not only the first", () => {
+    const config = workflow();
+    const noBindings = { ...connections, workflowBindings: [] };
+
+    expect(unchosenWorkflowConnectionAliases(config, catalog, connections)).toEqual([]);
+    expect(unchosenWorkflowConnectionAliases(config, catalog, noBindings)).toEqual(
+      expect.arrayContaining(["publish"]),
+    );
+    expect(unchosenWorkflowConnectionAliases(config, catalog, noBindings).length).toBeGreaterThan(
+      1,
+    );
   });
 
   it("fails when a remembered binding points to a deleted Connection", () => {

@@ -1,10 +1,11 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkItchPreflight, testItchConnection } from "./itch/export";
+import { pokiAccountConfigRoot } from "./poki/auth";
 import { checkPokiPreflight, testPokiConnection } from "./poki/export";
-import { checkSteamPreflight, testSteamConnection } from "./steam/preflight";
+import { testSteamConnection } from "./steam/preflight";
 import { partialDouble } from "@pipelab/shared/test-doubles";
 
 const itchContext = (apiKey = "key") => ({
@@ -24,13 +25,10 @@ describe("Itch preflight", () => {
           : { games: [{ url: "https://me.itch.io/game" }] },
       ),
     );
-    expect(await checkItchPreflight(itchContext())).toEqual({ status: "verified" });
-  });
-
-  it("fails a rejected key without echoing it", async () => {
-    vi.stubGlobal("fetch", async () => Response.json({ errors: ["invalid key"] }));
-    const result = await checkItchPreflight(itchContext("super-secret"));
-    expect(result).toEqual({ status: "failed", message: "The Itch API key was rejected." });
+    expect(await checkItchPreflight(itchContext())).toMatchObject({
+      status: "verified",
+      details: [expect.stringContaining("game")],
+    });
   });
 
   it("does not block on network trouble or server errors", async () => {
@@ -59,36 +57,78 @@ describe("Poki and Steam preflight", () => {
     context: { getThirdPartyPath: (...parts: string[]) => join(thirdParty, ...parts) },
   });
 
-  it("fails Poki without a login and checks the game once one exists", async () => {
+  it("fails Poki without an account connection, then without its login, and checks the game once one exists", async () => {
     const context: Parameters<typeof checkPokiPreflight>[0] = {
       inputs: { project: "game" },
       connectionValues: {},
       services: partialDouble(services(join(root, "thirdparty"))),
     };
     expect((await checkPokiPreflight(context)).status).toBe("failed");
-    await mkdir(join(root, "empty", "poki"), { recursive: true });
-    await writeFile(join(root, "empty", "poki", "auth.json"), "{}");
-    // A login file without a token cannot be used to ask Poki, so this stays unverifiable.
-    expect((await checkPokiPreflight(context)).status).toBe("unverifiable");
-  });
 
-  it("checks only SteamCMD's saved accounts", async () => {
-    const thirdParty = join(root, "thirdparty");
-    const context: Parameters<typeof checkSteamPreflight>[0] = {
-      inputs: { accountConnectionId: "acct" },
-      connectionValues: { acct: { username: "Studio" } },
-      services: partialDouble(services(thirdParty)),
+    const named: Parameters<typeof checkPokiPreflight>[0] = {
+      ...context,
+      inputs: { project: "game", accountConnectionId: "studio" },
+      connectionValues: { studio: { account: "Studio" } },
     };
-    vi.stubEnv("HOME", join(root, "home"));
-    expect((await checkSteamPreflight(context)).status).toBe("unverifiable");
-
-    const configDir = join(thirdParty, "steamcmd", process.platform, "config");
-    await mkdir(configDir, { recursive: true });
-    await writeFile(join(configDir, "config.vdf"), '"Accounts"\n{\n\t"other"\n\t{\n\t}\n}\n');
-    expect((await checkSteamPreflight(context)).status).toBe("failed");
-    await writeFile(join(configDir, "config.vdf"), '"Accounts"\n{\n\t"studio"\n\t{\n\t}\n}\n');
-    expect(await checkSteamPreflight(context)).toEqual({ status: "verified" });
+    // The login is checked with the connection, so a missing one is not this step's to report.
+    expect((await checkPokiPreflight(named)).status).toBe("unverifiable");
+    const accountRoot = pokiAccountConfigRoot(join(root, "thirdparty"), "Studio");
+    const authDirectory = join(accountRoot, process.platform === "win32" ? "Poki" : "poki");
+    await mkdir(authDirectory, { recursive: true });
+    await writeFile(join(authDirectory, "auth.json"), "{}");
+    // A login file without a token cannot be used to ask Poki, so this stays unverifiable.
+    expect((await checkPokiPreflight(named)).status).toBe("unverifiable");
   });
+
+  /** A stand-in for steamcmd.sh: logs each run to `calls`, prints `output`, exits with `code`. */
+  const fakeSteamCmd = async (thirdParty: string, code: number, output = "") => {
+    const dir = join(thirdParty, "steamcmd", process.platform);
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "out.txt"), output);
+    await rm(join(dir, "calls"), { force: true });
+    await writeFile(
+      join(dir, "steamcmd.sh"),
+      `#!/bin/sh\ncd "$(dirname "$0")"\necho run >> calls\ncat out.txt\nexit ${code}\n`,
+      { mode: 0o755 },
+    );
+    return async () =>
+      (await readFile(join(dir, "calls"), "utf8").catch(() => "")).split("\n").filter(Boolean)
+        .length;
+  };
+
+  const steamTest = (thirdParty: string) =>
+    testSteamConnection({
+      values: { username: "Studio" },
+      services: partialDouble(services(thirdParty)),
+    });
+
+  it.skipIf(process.platform === "win32")(
+    "fails a Steam account that SteamCMD cannot log in",
+    async () => {
+      const thirdParty = join(root, "thirdparty");
+      await fakeSteamCmd(thirdParty, 5, "FAILED (No cached credentials and @NoPromptForPassword)");
+      expect((await steamTest(thirdParty)).status).toBe("failed");
+
+      // Steam being unreachable says nothing about the credentials.
+      await fakeSteamCmd(thirdParty, 5, "Rate Limit Exceeded");
+      expect((await steamTest(thirdParty)).status).toBe("unverifiable");
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "verifies a logged-in Steam account with one SteamCMD login however many ask",
+    async () => {
+      const thirdParty = join(root, "thirdparty");
+      const calls = await fakeSteamCmd(thirdParty, 0);
+      const results = await Promise.all([steamTest(thirdParty), steamTest(thirdParty)]);
+      const verifiedAsPipelab = {
+        status: "verified",
+        details: ["Signed in to Steam as Studio", expect.stringContaining("SteamCMD")],
+      };
+      expect(results).toEqual([verifiedAsPipelab, verifiedAsPipelab]);
+      expect(await calls()).toBe(1);
+    },
+  );
 });
 
 describe("Connection tests", () => {
@@ -98,6 +138,7 @@ describe("Connection tests", () => {
     vi.stubGlobal("fetch", async () => Response.json({ user: { username: "me" } }));
     expect(await testItchConnection({ values: { apiKey: "k" }, services: {} })).toEqual({
       status: "verified",
+      details: ["API key accepted for me"],
     });
     vi.stubGlobal("fetch", async () => new Response("", { status: 401 }));
     expect(await testItchConnection({ values: { apiKey: "k" }, services: {} })).toEqual({
@@ -122,18 +163,18 @@ describe("Connection tests", () => {
     );
   });
 
-  it("only fails Poki and Steam for blank names; a missing login is unverifiable", async () => {
+  it("fails Poki and Steam for blank names and a missing Poki login", async () => {
     const root = await mkdtemp(join(tmpdir(), "conn-test-"));
     try {
-      const services = partialDouble<Parameters<typeof testPokiConnection>[0]["services"]>({
+      const services = partialDouble<Parameters<typeof testPokiConnection.test>[0]["services"]>({
         context: { getThirdPartyPath: (...parts: string[]) => join(root, "tp", ...parts) },
       });
       vi.stubEnv("XDG_CONFIG_HOME", join(root, "empty"));
       vi.stubEnv("LOCALAPPDATA", join(root, "empty"));
-      expect((await testPokiConnection({ values: {}, services })).status).toBe("failed");
-      expect((await testPokiConnection({ values: { account: "studio" }, services })).status).toBe(
-        "unverifiable",
-      );
+      expect((await testPokiConnection.test({ values: {}, services })).status).toBe("failed");
+      expect(
+        (await testPokiConnection.test({ values: { account: "studio" }, services })).status,
+      ).toBe("failed");
       expect((await testSteamConnection({ values: {}, services })).status).toBe("failed");
     } finally {
       vi.unstubAllEnvs();

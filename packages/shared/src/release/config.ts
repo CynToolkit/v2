@@ -9,6 +9,7 @@ import {
 } from "./types";
 import type { ConnectionsConfig } from "../config.schema";
 import { isSafePersistedId } from "../persisted-id";
+import { validateReleaseTriggers } from "./trigger";
 import type { ValidationCode } from "./validation-codes";
 
 import { isRecord } from "../guards";
@@ -349,6 +350,7 @@ export const validateReleaseConfigShape = (config: unknown): ValidationIssue[] =
       severity: "error",
       path: "continueOnError",
     });
+  issues.push(...validateReleaseTriggers(value.triggers));
   issues.push(...validateWorkflowSettings(value.settings));
   return issues;
 };

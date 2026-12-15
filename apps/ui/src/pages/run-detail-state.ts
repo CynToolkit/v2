@@ -1,4 +1,4 @@
-import type { BuildHistoryEntry, ExecutionStep } from "@pipelab/shared";
+import type { BuildHistoryEntry, ExecutionStep, LogEntry } from "@pipelab/shared";
 import { nanoid } from "nanoid";
 import type { WorkflowEvent } from "./run-events";
 import type {
@@ -45,12 +45,22 @@ export const resetRunStepSelectionState = (state: RunStepSelectionState) => {
   state.userSelectedStep = false;
 };
 
+/**
+ * Until the reader picks a step, the selection follows the work: the step that is running, else
+ * the one that failed, else the first step.
+ */
 export const autoSelectInitialRunStep = (state: RunStepSelectionState, steps: ExecutionStep[]) => {
-  if (state.userSelectedStep || state.initialSelectionMade || !steps.length) return;
-  state.selectedStepId =
-    steps.find((step) => step.status === "running")?.id ||
-    steps.find((step) => step.status === "failed")?.id ||
-    steps[0].id;
+  if (state.userSelectedStep || !steps.length) return;
+  const active =
+    steps.find((step) => step.status === "running") ??
+    steps.find((step) => step.status === "failed");
+  if (active) {
+    state.selectedStepId = active.id;
+    state.initialSelectionMade = true;
+    return;
+  }
+  if (state.initialSelectionMade) return;
+  state.selectedStepId = steps[0].id;
   state.initialSelectionMade = true;
 };
 
@@ -366,7 +376,7 @@ export const buildRunFailureDiagnostics = (
     });
   }
 
-  // A failed preflight is already shown on the failing destination steps.
+  // A failed preflight is already shown on its own step, with the check that failed.
   if (entry.error?.code === "PREFLIGHT_FAILED" && failedSteps.length) return diagnostics;
   if (entry.error && !failedSteps.some((step) => step.error?.message === entry.error?.message)) {
     const guidance = failureGuidance(entry.error.message, t);
@@ -514,6 +524,17 @@ export const applyWorkflowEventToRunEntry = (entry: BuildHistoryEntry, event: Wo
       }
       return;
     }
+    case "step.progress": {
+      const { message, percent } = event;
+      // A report with neither field clears the progress.
+      if (message === undefined && percent === undefined) delete step.progress;
+      else
+        step.progress = {
+          ...(message !== undefined ? { message } : {}),
+          ...(percent !== undefined ? { percent } : {}),
+        };
+      return;
+    }
     case "step.log": {
       if (
         step.logs.some((log) => log.timestamp === event.timestamp && log.message === event.message)
@@ -531,12 +552,14 @@ export const applyWorkflowEventToRunEntry = (entry: BuildHistoryEntry, event: Wo
       return;
     }
     case "step.completed":
+      delete step.progress;
       step.status = "completed";
       step.endTime = event.timestamp;
       step.duration = event.duration;
       step.output = event.outputs;
       return;
     case "step.failed":
+      delete step.progress;
       step.status = "failed";
       step.endTime = event.timestamp;
       step.duration = event.duration;
@@ -547,17 +570,13 @@ export const applyWorkflowEventToRunEntry = (entry: BuildHistoryEntry, event: Wo
       };
       return;
     case "step.skipped":
+      delete step.progress;
       step.status = "skipped";
       step.endTime = event.timestamp;
       step.duration = 0;
       return;
   }
 };
-
-export const artifactDisplayName = (
-  artifact: NonNullable<BuildHistoryEntry["artifacts"]>[number],
-) =>
-  `${artifact.descriptor.platform || artifact.descriptor.kind}${artifact.descriptor.format ? ` · ${artifact.descriptor.format}` : ""}`;
 
 export const artifactDisplayDescription = (
   artifact: NonNullable<BuildHistoryEntry["artifacts"]>[number],
@@ -573,4 +592,23 @@ export const deliveryDisplayMetadata = (
     serviceId: delivery.destinationId,
     name: delivery.destinationName || delivery.destinationId,
   };
+};
+
+/**
+ * A step that failed before it wrote anything (a hook that could not start, say) has its reason
+ * only in its error. The log shows it as a line, unless the log already says it.
+ */
+export const stepErrorLogs = (step: ExecutionStep): LogEntry[] => {
+  const message = step.error?.message;
+  if (!message || step.logs.some((log) => log.level === "error" && log.message.includes(message)))
+    return [];
+  return [
+    {
+      id: `${step.id}-error`,
+      timestamp: step.error?.timestamp ?? step.endTime ?? step.startTime,
+      level: "error",
+      message,
+      source: step.id,
+    },
+  ];
 };

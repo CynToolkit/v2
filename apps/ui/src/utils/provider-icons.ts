@@ -19,10 +19,17 @@ export const providerIconClass = (
 export const providerIconImage = (icon?: IconType) =>
   icon?.type === "image" ? icon.image : undefined;
 
-export const providerMetadataIcon = (providers: IconProvider[], id: string) =>
+/** The provider that owns a source, destination or integration id (its package name, or one of its sub-ids). */
+export const providerOwning = <TProvider extends { packageName: string }>(
+  providers: readonly TProvider[],
+  id: string,
+): TProvider | undefined =>
   providers.find(
     (provider) => id === provider.packageName || id.startsWith(`${provider.packageName}/`),
-  )?.icon;
+  );
+
+export const providerMetadataIcon = (providers: IconProvider[], id: string) =>
+  providerOwning(providers, id)?.icon;
 
 export const destinationIcon = (providers: IconProvider[], id: string, icon?: IconType) =>
   icon || providerMetadataIcon(providers, id);
@@ -40,3 +47,17 @@ export const sourceIcon = (providers: IconProvider[], source?: ReleaseCatalogSou
   if (file?.fileExtensions?.includes("zip")) return { type: "icon", icon: "pi pi-file" } as const;
   return { type: "icon", icon: "pi pi-folder" } as const;
 };
+
+const CORE_TASK_ICONS: ReadonlyArray<readonly [string, string]> = [
+  ["@pipelab/core/preflight", "mdi-clipboard-check-outline"],
+  ["@pipelab/core/passthrough", "mdi-package-variant-closed"],
+  ["@pipelab/core/archive/", "mdi-folder-zip-outline"],
+  ["@pipelab/core/fs/copy", "mdi-content-copy"],
+  ["@pipelab/core/release/", "mdi-console-line"],
+];
+
+/** An icon for a step that no provider owns, so every step in a run's list has one. */
+export const coreTaskIcon = (uses: string | undefined): IconType => ({
+  type: "icon",
+  icon: CORE_TASK_ICONS.find(([prefix]) => uses?.startsWith(prefix))?.[1] ?? "mdi-cog-outline",
+});

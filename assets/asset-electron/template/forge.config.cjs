@@ -64,6 +64,9 @@ module.exports = {
       [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]:
         config.disableAsarPackaging === true ? false : true,
       [FuseV1Options.OnlyLoadAppFromAsar]: config.disableAsarPackaging === true ? false : true,
+      // Forge re-signs a macOS arm64 app after changing its fuses, with `codesign`, which only
+      // macOS has. Elsewhere that call crashes the build, so the app is left for you to sign.
+      ...(process.platform === "darwin" ? {} : { resetAdHocDarwinSignature: false }),
     }),
     new PipelabPlugin(),
   ],

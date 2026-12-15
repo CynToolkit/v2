@@ -1,5 +1,6 @@
 import { PipelabContext, isDev, registerAllHandlers, webSocketServer } from "./index";
 import { resolveBundledUiFolder } from "./bundled-cli";
+import { startTriggerScheduler } from "./triggers";
 import { rendererSecurityHeaders } from "./renderer-csp";
 import { getUiDevServerMissingWarning, uiDevPort } from "@pipelab/constants";
 import { existsSync } from "node:fs";
@@ -116,6 +117,9 @@ export async function serveCommand(options: ServeOptions, version: string, cliDi
     version,
     context,
   });
+
+  const triggers = startTriggerScheduler(context);
+  server.on("close", () => triggers.stop());
 
   sendStartupReady();
 
