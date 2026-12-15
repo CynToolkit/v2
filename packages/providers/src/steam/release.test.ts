@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  createSteamLoginArgs,
-  createSteamManualLoginCommand,
-  createSteamUploadArgs,
-} from "./upload-to-steam";
+import { createSteamManualLoginCommand, createSteamUploadArgs } from "./upload-to-steam";
 import plugin, { createSteamUploadTask, steamDestination, WORKFLOW_TASK_ID } from "./index";
 
 describe("Steam release credentials", () => {
@@ -39,18 +35,6 @@ describe("Steam release credentials", () => {
     expect(issues.find((issue) => issue.code === "steam.depot.required")?.message).toBe(
       "Choose a depot for Windows build.",
     );
-  });
-
-  it("logs in with the selected account and SteamCMD's cached credentials", () => {
-    expect(createSteamLoginArgs("steam-user")).toEqual([
-      "+@ShutdownOnFailedCommand",
-      "1",
-      "+@NoPromptForPassword",
-      "1",
-      "+login",
-      "steam-user",
-      "+quit",
-    ]);
   });
 
   it("uses cached login credentials for Steam uploads without a password", () => {

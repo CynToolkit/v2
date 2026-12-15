@@ -138,6 +138,8 @@ describe("End-to-End: Steam Integration", () => {
       "1",
       "+login",
       "portable-user",
+      "+run_app_build",
+      expect.stringMatching(/app_build\.vdf$/),
       "+quit",
     ]);
     await expect(access(services.context.getConnectionsPath())).rejects.toThrow();
