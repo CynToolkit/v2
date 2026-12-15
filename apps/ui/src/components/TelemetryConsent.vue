@@ -56,9 +56,10 @@ const openPrivacy = () => shell.openExternal("https://docs.pipelab.app/guide/pri
 <style scoped>
 .telemetry-consent {
   position: fixed;
-  right: 1rem;
+  left: 1rem;
   bottom: 1rem;
-  z-index: 1100;
+  /* Above PrimeVue modal masks (they start at 1100): the first-run welcome dialog opens at the same time. */
+  z-index: 3000;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
