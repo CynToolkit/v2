@@ -24,6 +24,8 @@ export interface RunWorkflowCommandOptions {
   releaseNotes?: string;
   verbose?: boolean;
   connection?: readonly string[];
+  /** Ship only to these destinations (`id`, or `id:slot`) for this run. */
+  destination?: readonly string[];
 }
 
 export interface RunCompletion {

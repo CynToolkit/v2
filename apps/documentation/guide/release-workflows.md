@@ -118,7 +118,12 @@ the right of the tab bar. The header and tab bar stay in place while you switch
 sections, and each section keeps its open rows and scroll position; the tab bar sticks to the top as you scroll. Builds shows how many are
 enabled, and a badge next to the title counts planner errors and opens the Plan.
 The arrow next to **Ship** offers _Ship without checking destinations_ (the CLI's
-`--skip-preflight`, for one run) and _View plan_. Configuration is the main view for the source and
+`--skip-preflight`, for one run) and _View plan_. When two or more destinations are
+enabled, each destination card also has a rocket button, **Ship to this destination
+only** (the CLI's `--destination`): that run builds and ships only what the destination
+needs, the release dialog lists just that destination, and the saved workflow does not
+change. Its readiness ignores the other destinations, so a test build to Pipelab Cloud
+can go out while a store destination is still being set up. Configuration is the main view for the source and
 destinations. Its settings save automatically as you edit; there is no Save
 button. Opening a workflow does not change its saved build or routing choices.
 Above the source, **Trigger** says what starts a build. It is **Manual** by

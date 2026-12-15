@@ -375,11 +375,12 @@ export function registerRunCommands(program: Command) {
       else if (!artifacts.length) console.log("No artifacts found.");
       else
         printTable(
-          ["AVAILABILITY", "ARTIFACT ID", "ARTIFACT"],
+          ["AVAILABILITY", "ARTIFACT ID", "ARTIFACT", "SHARE LINK"],
           artifacts.map((artifact) => [
             statusLabel(artifact.availability),
             ink(artifact.id, "dim"),
             artifact.artifact,
+            artifact.cloud?.shareUrl ?? "—",
           ]),
         );
     });

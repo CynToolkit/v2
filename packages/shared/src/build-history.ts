@@ -210,6 +210,8 @@ const parseArtifactCloud = (value: unknown, path: string): void => {
     !isNonEmptyString(value.uploadedAt)
   )
     throw new BuildHistoryParseError(path, "has an invalid hosted-artifact shape");
+  if (value.shareUrl !== undefined && !isNonEmptyString(value.shareUrl))
+    throw new BuildHistoryParseError(`${path}.shareUrl`, "must be a non-empty string");
 };
 
 const parseArtifact = (value: unknown, path: string): void => {

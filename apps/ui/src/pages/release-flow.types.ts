@@ -24,4 +24,6 @@ export interface NewBuildTarget {
 
 export interface ShipOptions {
   skipPreflight?: boolean;
+  /** Ship only to these destinations for this run; the saved workflow is not changed. */
+  destinations?: string[];
 }

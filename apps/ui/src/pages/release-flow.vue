@@ -281,6 +281,24 @@
                 :detail="firstIssueDetail(cardIssues(`destinations.${index}`))"
               />
               <Button
+                v-if="
+                  shipScopeAvailable &&
+                  destination.enabled &&
+                  !isDestinationUnavailable(destination)
+                "
+                :disabled="!canShipTo(destination)"
+                text
+                rounded
+                size="small"
+                severity="secondary"
+                icon="mdi mdi-rocket-launch-outline"
+                v-tooltip.top="t('release-flow.ship-only-tooltip')"
+                :aria-label="
+                  t('release-flow.ship-only', { label: destinationDisplayLabel(destination) })
+                "
+                @click="shipTo(destination)"
+              />
+              <Button
                 :disabled="isDestinationUnavailable(destination)"
                 text
                 rounded
@@ -986,6 +1004,9 @@
       :style="dialogStyle"
       @update:visible="(visible) => !visible && cancelReleaseDetails()"
       ><div class="settings-grid">
+        <p v-if="shipScope.length" class="ship-scope-note">
+          {{ t("release-flow.ship-only-note", { names: shipScopeLabels }) }}
+        </p>
         <ReleaseDestinationAccountPreview :previews="shippingConnectionPreviews" />
         <div class="release-field">
           <label for="release-version">{{ t("release-flow.version") }}</label
@@ -1004,7 +1025,7 @@
           :label="t('release-flow.ship-release')"
           icon="mdi mdi-rocket-launch-outline"
           :loading="running"
-          :disabled="!releaseVersion.trim() || !canShip"
+          :disabled="!releaseVersion.trim() || !readyToShip(shipScope)"
           @click="runShip" /></template
     ></Dialog>
   </div>
@@ -1512,6 +1533,40 @@ const canShip = computed(
       invalidEnvironmentPaths.value.length > 0,
     ),
 );
+// Another destination's problems do not stop a run that skips it, so they are left out here.
+const issuesFor = (ids: readonly string[]) =>
+  ids.length
+    ? issues.value.filter((issue) => {
+        const index = issue.path?.match(/^destinations\.(\d+)(?:\.|$)/)?.[1];
+        return (
+          index === undefined || ids.includes(flow.value?.destinations[Number(index)]?.id ?? "")
+        );
+      })
+    : issues.value;
+const readyToShip = (ids: readonly string[]) =>
+  agent.isReady.value &&
+  connectionsStore.status === "ready" &&
+  appStore.providerStatus === "ready" &&
+  releaseCanRun(
+    flow.value,
+    plan.value,
+    issuesFor(ids),
+    running.value,
+    planning.value,
+    saveState.value,
+    workflowLoading.value || sourceInspectionPending.value,
+    Boolean(loadError.value || plannerError.value),
+    invalidEnvironmentPaths.value.length > 0,
+  );
+// Shipping to one of several destinations only makes sense when there is another to leave out.
+const shipScopeAvailable = computed(
+  () =>
+    (flow.value?.destinations ?? []).filter(
+      (destination) => destination.enabled && !isDestinationUnavailable(destination),
+    ).length > 1,
+);
+const canShipTo = (destination: ReleaseDestinationConfig) =>
+  destination.enabled && !isDestinationUnavailable(destination) && readyToShip([destination.id]);
 let dashboardShipIntentHandled = false;
 watch(
   [
@@ -1746,11 +1801,29 @@ const connections = computed(() => connectionsStore.connections?.connections || 
 const localConnectionsConfig = computed(
   () => connectionsStore.connections || { version: "1.0.0" as const, connections: [] },
 );
-const shippingConnectionPreviews = computed(() =>
-  flow.value
-    ? releaseDestinationConnectionPreviews(flow.value, catalog.value, localConnectionsConfig.value)
-    : [],
+// The destinations this run is limited to; empty for a normal Ship to every enabled destination.
+const shipScope = ref<string[]>([]);
+const shipScopedFlow = (ids: readonly string[]): ReleaseConfig | undefined =>
+  flow.value && ids.length
+    ? {
+        ...flow.value,
+        destinations: flow.value.destinations.map((destination) =>
+          ids.includes(destination.id) ? destination : { ...destination, enabled: false },
+        ),
+      }
+    : flow.value;
+const shipScopeLabels = computed(() =>
+  (flow.value?.destinations ?? [])
+    .filter((destination) => shipScope.value.includes(destination.id))
+    .map(destinationDisplayLabel)
+    .join(", "),
 );
+const shippingConnectionPreviews = computed(() => {
+  const scoped = shipScopedFlow(shipScope.value);
+  return scoped
+    ? releaseDestinationConnectionPreviews(scoped, catalog.value, localConnectionsConfig.value)
+    : [];
+});
 const destinationDisplayLabel = (destination: ReleaseConfig["destinations"][number]) =>
   releaseDestinationLabel(
     destinationDefinition(destination.provider)?.label || destination.provider,
@@ -2665,7 +2738,8 @@ const shipMenu = [
 const skipPreflightOnce = ref(false);
 const ship = async (options: ShipOptions = {}) => {
   skipPreflightOnce.value = options.skipPreflight === true;
-  if (!flow.value || !canShip.value) return;
+  shipScope.value = options.destinations ?? [];
+  if (!flow.value || !readyToShip(shipScope.value)) return;
   try {
     await save();
     const revision = changeRevision.value;
@@ -2675,7 +2749,7 @@ const ship = async (options: ShipOptions = {}) => {
       !currentPlan ||
       revision !== changeRevision.value ||
       JSON.stringify(flow.value) !== fingerprint ||
-      issues.value.some((issue) => issue.severity === "error")
+      issuesFor(shipScope.value).some((issue) => issue.severity === "error")
     ) {
       if (props.dashboardMode) dashboardRecoveryVisible.value = true;
       return;
@@ -2704,8 +2778,11 @@ const openDashboardWorkflow = () => {
   dashboardRecoveryVisible.value = false;
   void router.push(`/workflows/${flowId.value}/${projectId.value}`);
 };
+const shipTo = (destination: ReleaseDestinationConfig) =>
+  void ship({ destinations: [destination.id] });
 const runShip = async () => {
-  if (!flow.value || !canShip.value) return;
+  const scope = [...shipScope.value];
+  if (!flow.value || !readyToShip(scope)) return;
   releaseDetailsVisible.value = false;
   running.value = true;
   try {
@@ -2718,7 +2795,7 @@ const runShip = async () => {
         revision !== changeRevision.value ||
         JSON.stringify(flow.value) !== fingerprint ||
         persistedRevision.value !== revision ||
-        issues.value.some((issue) => issue.severity === "error")
+        issuesFor(scope).some((issue) => issue.severity === "error")
       ) {
         throw new Error(t("release-flow.saved-workflow-not-ready"));
       }
@@ -2730,12 +2807,23 @@ const runShip = async () => {
       // Notifications default to on, so the permission is asked here, in answer to the user's click.
       if (shouldNotify(notifications, "success") || shouldNotify(notifications, "failure"))
         void requestNotificationPermission();
+      // A scoped run only needs the Connections of the destinations it ships to, so plan it as such.
+      const scopedFlow = shipScopedFlow(scope) ?? flow.value;
+      let scopedPlan = plan.value;
+      if (scope.length) {
+        const planned = await api.execute("release:plan", {
+          // JSON round trip: the scoped copy holds reactive proxies, which structuredClone rejects.
+          config: JSON.parse(JSON.stringify(scopedFlow)) as ReleaseConfig,
+        });
+        if (planned.type === "error") throw new Error(planned.ipcError);
+        scopedPlan = planned.result;
+      }
       const connectionValues = resolveDesktopWorkflowConnectionValues(
-        flow.value,
+        scopedFlow,
         catalog.value,
         localConnectionsConfig.value,
         appStore.providerDefinitions,
-        plan.value,
+        scopedPlan,
       );
       if (releaseVersion.value.trim())
         localStorage.setItem(LAST_RELEASE_VERSION_KEY, releaseVersion.value.trim());
@@ -2748,6 +2836,7 @@ const runShip = async () => {
           },
           connectionValues,
           ...(skipPreflightOnce.value ? { skipPreflight: true } : {}),
+          ...(scope.length ? { destinations: scope } : {}),
         },
         readEnvironment: async () => {
           if (uiEnvironment !== "desktop") return {};
@@ -2926,6 +3015,11 @@ watch([flowId, projectId], () => {
 }
 .state-error i {
   color: var(--red-500, #ef4444);
+}
+.ship-scope-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--pl-muted);
 }
 .ship-button {
   min-width: 5.5rem;

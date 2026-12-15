@@ -15,6 +15,8 @@ The preview compiles the workflow without running steps, hooks, or destination a
 
 Use connection overrides such as `--connection itch-production.apiKey=env:WORK_ITCH_KEY`. Complete provider sign-in in the selected profile before launching unattended workflows. Pass release metadata explicitly when publishing. With prompts disabled the release version defaults to `0.0.0`.
 
+Use `--destination <id>` (repeatable, or `id:slot` for one slot) on `run`, `check` and `--dry-run` to plan and run only some destinations, for example `pipelab workflow run ./release.json --destination pipelab-cloud` to send a test build to Pipelab Cloud without shipping to your stores. Builds only the skipped destinations need are not planned. See the [CLI reference](/cli/reference#ship-to-some-destinations).
+
 ## Start and watch
 
 Use `--detach` to return a run ID while the workflow continues in a local worker process. Save that ID and use it to inspect the run from a separate invocation.
@@ -35,7 +37,7 @@ Use `pipelab run cancel "$run_id"` to request cancellation. Watch reports the ev
 ```sh
 pipelab run list --workflow my-workflow --status completed-with-errors --limit 5 --json
 pipelab run view "$run_id" --log-failed --tail 50 --json
-pipelab run artifacts "$run_id" --json
+pipelab run artifacts "$run_id" --json   # includes each Pipelab Cloud share link
 pipelab run download "$run_id" --name my-artifact --dir ./downloads --json
 ```
 

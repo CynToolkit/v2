@@ -229,6 +229,24 @@ const invokeCloudWorker = async (
   return data;
 };
 
+/**
+ * Asks the Worker for the artifact's share link, creating it on first use. The link is a bonus on a
+ * finished upload, so a failure here is reported to the caller and never fails the delivery.
+ */
+export const createPipelabCloudShareLink = async (
+  workerUrl: string,
+  accessToken: string,
+  hostedArtifactId: string,
+): Promise<string> => {
+  const response = await invokeCloudWorker(workerUrl, accessToken, {
+    action: "createShareLink",
+    hostedArtifactId,
+  });
+  const shareUrl = parseOrUndefined(v.looseObject({ shareUrl: v.string() }), response)?.shareUrl;
+  if (shareUrl === undefined) throw new Error("Pipelab Cloud returned an invalid share link");
+  return shareUrl;
+};
+
 export const getPipelabCloudDownloadUrl = async (
   context: PipelabContext,
   hostedArtifactId: string,
@@ -471,6 +489,20 @@ export const createPipelabCloudUploadTask =
       }
       log(`${artifactName} uploaded to Pipelab Cloud`);
 
+      let shareUrl: string | undefined;
+      try {
+        shareUrl = await createPipelabCloudShareLink(
+          cloudWorkerUrl,
+          session.access_token,
+          uploaded.id,
+        );
+        // The link is a bearer secret for the download, so it is returned, not written to the log.
+        log("Share link created; find it in the run's artifacts");
+      } catch (shareError) {
+        const detail = shareError instanceof Error ? shareError.message : String(shareError);
+        log(`${artifactName} was uploaded, but no share link could be created: ${detail}`);
+      }
+
       return {
         artifactId,
         artifactName,
@@ -479,6 +511,7 @@ export const createPipelabCloudUploadTask =
         cloud: {
           hostedArtifactId: uploaded.id,
           uploadedAt: uploaded.uploaded_at,
+          ...(shareUrl ? { shareUrl } : {}),
         },
       };
     } finally {

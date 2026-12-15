@@ -81,6 +81,9 @@ artifacts were produced, and suggests a next action. Use **View step logs** to
 jump to that step's output. Expand **Technical details** to inspect the provider's
 original error and error code.
 
+An artifact uploaded to Pipelab Cloud shows a **Copy link** button in the run
+detail; see [Pipelab Cloud artifacts](./cloud-artifacts.md#share-and-delete).
+
 Artifacts remain available from the **Artifacts** tab, including when a later
 delivery step fails. After addressing the cause, use **Run again** or start a new workflow run. To
 retry only the failed steps of a run, use the CLI's `pipelab run rerun <id> --failed`.

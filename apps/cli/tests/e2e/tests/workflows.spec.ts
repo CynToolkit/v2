@@ -1,4 +1,4 @@
-import { copyFile, link, mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, link, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { ListrTaskState, type ListrTask } from "listr2";
@@ -317,6 +317,136 @@ describe("CLI and IPC workflow execution parity", () => {
       expect(result.artifacts.some((artifact) => artifact.stepId.includes("beforeDeploy"))).toBe(
         !hold,
       );
+    }
+  });
+
+  test("ships only the chosen destination slot through CLI and IPC, and retries inside that scope", async () => {
+    sandbox = await createSandbox("workflow-cli-ipc-destination-scope");
+    const sourcePath = join(sandbox.path, "source");
+    await mkdir(sourcePath, { recursive: true });
+    await writeFile(join(sourcePath, "marker.txt"), "scoped");
+    const config = shippableConfig(sandbox, {
+      id: "scoped-workflow",
+      project: "parity-project",
+      name: "Scoped workflow",
+      source: { provider: "@pipelab/core/source/folder", config: { path: sourcePath } },
+    });
+    config.destinations[0].slots.push({
+      id: "second",
+      enabled: true,
+      input: { source: true },
+      config: { outputPath: join(sandbox.paths.output, "second.zip") },
+    });
+    await persistWorkflowFixture(sandbox, config);
+    const savedFingerprint = coreNode.workflowConfigFingerprint(config);
+    const exists = (file: string) =>
+      readFile(join(sandbox!.paths.output, file)).then(
+        () => true,
+        () => false,
+      );
+
+    const context = new PipelabContext({ userDataPath: sandbox.paths.userData });
+    const executeSharedWorkflow = coreNode.executeWorkflow;
+    let cliResult: WorkflowResult | undefined;
+    let cliRunId: string | undefined;
+    vi.spyOn(coreNode, "executeWorkflow").mockImplementation(async (context, name, options) => {
+      const execution = await executeSharedWorkflow(context, name, options);
+      cliResult = execution.result;
+      cliRunId = execution.runId;
+      return execution;
+    });
+    await runWorkflowCommand(config.id, {
+      userData: sandbox.paths.userData,
+      destination: ["zip:second"],
+    });
+    vi.mocked(coreNode.executeWorkflow).mockRestore();
+    expect(cliResult?.status).toBe("completed");
+    expect(cliResult?.deliveries.map((delivery) => delivery.slotId)).toEqual(["second"]);
+    expect([await exists("release.zip"), await exists("second.zip")]).toEqual([false, true]);
+
+    await rm(join(sandbox.paths.output, "second.zip"));
+    registerWorkflowHandlers(context);
+    const sentEvents: Array<Events<"workflow:execute">> = [];
+    await useAPI()
+      .handlers.get("workflow:execute")
+      ?.run(
+        { sender: "parity-test" },
+        {
+          value: { name: `workflows/${config.id}`, env: {}, destinations: ["zip:second"] },
+          send: async (events) => {
+            sentEvents.push(events);
+          },
+        },
+      );
+    const completion = sentEvents.find(
+      (event) => event.type === "end" && event.data.type === "success",
+    );
+    const ipc =
+      completion?.type === "end" && completion.data.type === "success"
+        ? completion.data.result
+        : undefined;
+    expect(ipc?.result.status).toBe("completed");
+    expect(ipc?.result.deliveries.map((delivery) => delivery.slotId)).toEqual(["second"]);
+    expect([await exists("release.zip"), await exists("second.zip")]).toEqual([false, true]);
+    if (!cliRunId || !ipc) throw new Error("Expected both hosts to return a workflow run ID.");
+
+    const history = new BuildHistoryStorage(context);
+    const cliRun = await history.get(cliRunId);
+    const ipcRun = await history.get(ipc.runId);
+    // The scope is recorded next to the fingerprint of the saved workflow, not of the narrowed plan.
+    expect(cliRun?.metadata?.replay).toMatchObject({
+      fingerprint: savedFingerprint,
+      destinations: ["zip:second"],
+    });
+    expect(ipcRun?.metadata?.replay).toEqual(cliRun?.metadata?.replay);
+
+    await rm(join(sandbox.paths.output, "second.zip"));
+    if (!cliRun) throw new Error("Missing CLI run.");
+    await rerunWorkflow(cliRun, {
+      userData: sandbox.paths.userData,
+      confirmDeliveries: true,
+      json: true,
+    });
+    expect([await exists("release.zip"), await exists("second.zip")]).toEqual([false, true]);
+  });
+
+  test("rejects an unknown destination the same way through CLI and IPC", async () => {
+    sandbox = await createSandbox("workflow-cli-ipc-destination-unknown");
+    const config = shippableConfig(sandbox, {
+      id: "unknown-destination-workflow",
+      project: "parity-project",
+      name: "Unknown destination workflow",
+      source: { provider: "@pipelab/core/source/folder", config: { path: sandbox.paths.input } },
+    });
+    await persistWorkflowFixture(sandbox, config);
+    const message = "No destination named steam in this workflow. Available: zip.";
+
+    await expect(
+      runWorkflowCommand(config.id, {
+        userData: sandbox.paths.userData,
+        skipPersistence: true,
+        destination: ["steam"],
+      }),
+    ).rejects.toThrow(message);
+
+    const context = new PipelabContext({ userDataPath: sandbox.paths.userData });
+    registerWorkflowHandlers(context);
+    const sentEvents: Array<Events<"workflow:execute">> = [];
+    await useAPI()
+      .handlers.get("workflow:execute")
+      ?.run(
+        { sender: "parity-test" },
+        {
+          value: { name: `workflows/${config.id}`, env: {}, destinations: ["steam"] },
+          send: async (events) => {
+            sentEvents.push(events);
+          },
+        },
+      );
+    const error = sentEvents.find((event) => event.type === "end" && event.data.type === "error");
+    expect(error?.type).toBe("end");
+    if (error?.type === "end" && error.data.type === "error") {
+      expect(error.data.ipcError).toContain(message);
     }
   });
 
