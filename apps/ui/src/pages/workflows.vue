@@ -115,6 +115,61 @@
               />
               <i v-else :class="sourceIconClass(flow.content.source.provider)" />
             </template>
+            <template #description>
+              <span class="workflow-route" role="img" :aria-label="workflowRouteDescription(flow)">
+                <span
+                  class="workflow-route-icon"
+                  v-tooltip.top="sourceLabel(flow.content.source.provider)"
+                >
+                  <ServiceIcon
+                    :icon="sourceIcon(flow.content.source.provider)"
+                    fallback="mdi mdi-rocket-launch-outline"
+                    size="sm"
+                  />
+                </span>
+                <i class="mdi mdi-arrow-right workflow-route-arrow" aria-hidden="true" />
+                <span v-if="!workflowDestinations(flow).length" class="workflow-route-none">{{
+                  $t("release-flow.no-destinations")
+                }}</span>
+                <span v-else class="workflow-route-stack">
+                  <span
+                    v-for="destination in workflowDestinations(flow)"
+                    :key="destination.id"
+                    class="workflow-route-icon"
+                    v-tooltip.top="destination.tooltip"
+                  >
+                    <ServiceIcon
+                      :icon="destinationIconFor(destination.id)"
+                      fallback="mdi mdi-puzzle-outline"
+                      size="sm"
+                    />
+                    <span v-if="destination.count > 1" class="workflow-route-count">{{
+                      destination.count
+                    }}</span>
+                  </span>
+                </span>
+                <span v-if="workflowNotifications(flow).length" class="workflow-route-notify">
+                  <i class="mdi mdi-bell-outline" aria-hidden="true" />
+                  <span class="workflow-route-stack">
+                    <span
+                      v-for="notification in workflowNotifications(flow)"
+                      :key="notification.id"
+                      class="workflow-route-icon"
+                      v-tooltip.top="notification.tooltip"
+                    >
+                      <ServiceIcon
+                        :icon="destinationIconFor(notification.id, notification.icon)"
+                        fallback="mdi mdi-bell-outline"
+                        size="sm"
+                      />
+                      <span v-if="notification.count > 1" class="workflow-route-count">{{
+                        notification.count
+                      }}</span>
+                    </span>
+                  </span>
+                </span>
+              </span>
+            </template>
             <template #metadata>
               <span v-if="flow.lastModified" class="workflow-updated">{{
                 $t("home.updated", { date: formatLastModified(flow.lastModified) })
@@ -194,7 +249,7 @@ import { vTour } from "@renderer/tour";
 import { computed, ref, watch, defineAsyncComponent } from "vue";
 import { useToast } from "primevue/usetoast";
 import { storeToRefs } from "pinia";
-import type { ReleaseCatalog, ReleaseConfig } from "@pipelab/shared";
+import type { IconType, ReleaseCatalog, ReleaseConfig } from "@pipelab/shared";
 import { useRoute, useRouter, RouterLink } from "vue-router";
 import { useAPI } from "@renderer/composables/api";
 import { useFiles } from "@renderer/store/files";
@@ -216,8 +271,11 @@ import Skeleton from "primevue/skeleton";
 import Message from "primevue/message";
 import EditorList from "@renderer/components/EditorList.vue";
 import EditorListItem from "@renderer/components/EditorListItem.vue";
+import ServiceIcon from "@renderer/components/ServiceIcon.vue";
+import { useDestinationIcon } from "@renderer/composables/useDestinationIcon";
 import PageShell from "@renderer/components/PageShell.vue";
 import type { BrokenWorkflow } from "./workflow-load-state.types";
+import { formatDate } from "../utils/format-date";
 
 const ReleaseFlowWizard = defineAsyncComponent(
   () => import("@renderer/components/ReleaseFlowWizard.vue"),
@@ -266,14 +324,10 @@ const formatLastModified = (dateStr?: string) => {
   if (diffHours < 24) return t("home.hours-ago", { count: diffHours });
   if (diffDays < 7) return t("home.days-ago", { count: diffDays });
 
-  return new Intl.DateTimeFormat(locale.value, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(date);
+  return formatDate(date);
 };
 
-const { t, locale } = useI18n();
+const { t } = useI18n();
 const notifyPersistenceError = (error: unknown) =>
   toast.add({
     severity: "error",
@@ -427,25 +481,64 @@ const retryWorkflowLoad = async (id: string) => {
   workflowsEnhanced.value = merged.loaded;
   brokenWorkflows.value = merged.broken;
 };
+const destinationIconFor = useDestinationIcon();
 const sourceDefinition = (id: string) => catalog.value.sources.find((source) => source.id === id);
 const sourceLabel = (id: string) => sourceDefinition(id)?.label || readableProviderId(id);
 const destinationLabel = (destination: ReleaseConfig["destinations"][number]) =>
   catalog.value.destinations.find((item) => item.id === destination.provider)?.label ||
   readableProviderId(destination.provider);
 // "Construct project → Folder ×2, Steam": repeated providers are counted, not repeated.
-const workflowRouteDescription = (flow: (typeof workflowsEnhanced.value)[number]) => {
-  const counts = new Map<string, number>();
+const workflowDestinations = (flow: (typeof workflowsEnhanced.value)[number]) => {
+  const grouped = new Map<string, { id: string; label: string; count: number }>();
   for (const destination of flow.content.destinations) {
-    const label = destinationLabel(destination);
-    counts.set(label, (counts.get(label) ?? 0) + 1);
+    const entry = grouped.get(destination.provider) ?? {
+      id: destination.provider,
+      label: destinationLabel(destination),
+      count: 0,
+    };
+    entry.count += 1;
+    grouped.set(destination.provider, entry);
   }
-  const destinations = [...counts].map(([label, count]) =>
-    count > 1 ? `${label} ×${count}` : label,
-  );
-  return `${sourceLabel(flow.content.source.provider)} → ${
-    destinations.join(", ") || "no destinations"
-  }`;
+  return [...grouped.values()].map((entry) => ({
+    ...entry,
+    tooltip: entry.count > 1 ? `${entry.label} ×${entry.count}` : entry.label,
+  }));
 };
+// Enabled notification channels, grouped by provider like destinations.
+const workflowNotifications = (flow: (typeof workflowsEnhanced.value)[number]) => {
+  const grouped = new Map<string, { id: string; label: string; icon?: IconType; count: number }>();
+  for (const notification of flow.content.notifications ?? []) {
+    if (!notification.enabled) continue;
+    const definition = catalog.value.notifications?.find(
+      (item) => item.id === notification.provider,
+    );
+    const entry = grouped.get(notification.provider) ?? {
+      id: notification.provider,
+      label: definition?.label || readableProviderId(notification.provider),
+      icon: definition?.icon,
+      count: 0,
+    };
+    entry.count += 1;
+    grouped.set(notification.provider, entry);
+  }
+  return [...grouped.values()].map((entry) => ({
+    ...entry,
+    tooltip: entry.count > 1 ? `${entry.label} ×${entry.count}` : entry.label,
+  }));
+};
+// The same route as text, for the accessible name: the row shows it as icons.
+const notificationText = (flow: (typeof workflowsEnhanced.value)[number]) => {
+  const notifications = workflowNotifications(flow);
+  return notifications.length
+    ? `; notifies ${notifications.map((notification) => notification.tooltip).join(", ")}`
+    : "";
+};
+const workflowRouteDescription = (flow: (typeof workflowsEnhanced.value)[number]) =>
+  `${sourceLabel(flow.content.source.provider)} → ${
+    workflowDestinations(flow)
+      .map((destination) => destination.tooltip)
+      .join(", ") || "no destinations"
+  }${notificationText(flow)}`;
 const sourceIcon = (id: string) => {
   const catalogIcon = sourceDefinition(id)?.icon;
   if (catalogIcon?.type === "image") return catalogIcon;
@@ -593,6 +686,75 @@ watch(
   justify-content: flex-end;
   gap: 8px;
   margin-top: 8px;
+}
+
+.workflow-route {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* Above the row link's overlay so the icons can be hovered; a click still reaches the link. */
+.workflow-route-icon {
+  position: relative;
+  z-index: 2;
+  display: inline-grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 1px solid var(--pl-border);
+  border-radius: 50%;
+  background: var(--pl-card);
+}
+
+.workflow-route-arrow {
+  color: var(--p-text-muted-color);
+  font-size: 0.9rem;
+}
+
+.workflow-route-stack {
+  display: inline-flex;
+  align-items: center;
+}
+
+.workflow-route-stack .workflow-route-icon {
+  box-shadow: 0 0 0 2px var(--pl-card);
+}
+
+.workflow-route-stack .workflow-route-icon + .workflow-route-icon {
+  margin-inline-start: -8px;
+}
+
+.workflow-route-count {
+  position: absolute;
+  inset-block-end: -4px;
+  inset-inline-end: -4px;
+  min-width: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  color: var(--p-primary-contrast-color, #fff);
+  background: var(--pl-accent);
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+
+/* Notifications are a separate group: a divider, then the bell tight against its channels. */
+.workflow-route-notify {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: 4px;
+  padding-inline-start: 10px;
+  border-inline-start: 1px solid var(--pl-border);
+  color: var(--p-text-muted-color);
+  font-size: 0.9rem;
+}
+
+.workflow-route-none {
+  font-style: italic;
 }
 
 .workflow-updated {

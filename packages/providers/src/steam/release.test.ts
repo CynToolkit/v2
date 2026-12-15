@@ -37,7 +37,7 @@ describe("Steam release credentials", () => {
       ]),
     );
     expect(issues.find((issue) => issue.code === "steam.depot.required")?.message).toBe(
-      "Depot ID is required for Windows build.",
+      "Choose a depot for Windows build.",
     );
   });
 

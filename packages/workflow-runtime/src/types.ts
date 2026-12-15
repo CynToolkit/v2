@@ -125,6 +125,18 @@ export interface Logger {
 
 export type WorkflowLogStream = "stdout" | "stderr";
 
+/**
+ * What a running step is doing right now. A step has one progress, at the top level: each report
+ * replaces the previous one, an empty report clears it, and it is dropped when the step ends.
+ * Without `percent`, the step has no measurable progress. Phases report none of their own.
+ */
+export interface WorkflowStepProgress {
+  /** A short, human-readable description, such as "Uploading". */
+  message?: string;
+  /** How far along the step is, from 0 to 100. */
+  percent?: number;
+}
+
 export interface WorkflowTaskContext<TServices = unknown> {
   step: WorkflowStep;
   inputs: Record<string, unknown>;
@@ -144,6 +156,8 @@ export interface WorkflowTaskContext<TServices = unknown> {
   signal: AbortSignal;
   log(...args: unknown[]): void;
   logStream(stream: WorkflowLogStream, ...args: unknown[]): void;
+  /** Report what the step is doing and how far along it is; a repeat of the last report is ignored. */
+  reportProgress(progress: WorkflowStepProgress): void;
   setArtifact(outputId: string, path: string, metadata?: SetArtifactMetadata): void;
   withPhases<const T extends readonly WorkflowPhaseDefinition[]>(
     phases: T,
@@ -231,6 +245,7 @@ export type WorkflowEventInput =
   | WorkflowEventInputWorkflowStarted
   | WorkflowEventInputStepStarted
   | WorkflowEventInputStepLog
+  | WorkflowEventInputStepProgress
   | WorkflowEventInputStepCompleted
   | WorkflowEventInputStepFailed
   | WorkflowEventInputStepSkipped
@@ -329,6 +344,11 @@ export interface WorkflowEventInputStepLog {
   stream: WorkflowLogStream;
   message: string;
   chunk?: boolean;
+}
+
+export interface WorkflowEventInputStepProgress extends WorkflowStepProgress {
+  type: "step.progress";
+  stepId: string;
 }
 
 export interface WorkflowEventInputStepCompleted {

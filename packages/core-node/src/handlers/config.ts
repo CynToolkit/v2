@@ -17,6 +17,7 @@ import { applyRetention } from "../release/apply-retention";
 import { BuildHistoryStorage } from "./build-history";
 import {
   loadStrictConnections,
+  PlaintextConsentRequired,
   loadStrictProjects,
   saveStrictConnections,
   saveStrictProjects,
@@ -152,15 +153,22 @@ export const registerConfigHandlers = (context: PipelabContext) => {
   });
 
   handle("connections:save", async (_, { send, value }) => {
-    const { data } = value;
+    const { data, allowPlaintext } = value;
     try {
       const json = typeof data === "string" ? JSON.parse(data) : data;
-      await saveStrictConnections(context, json);
+      await saveStrictConnections(context, json, { allowPlaintext: allowPlaintext === true });
       send({
         type: "end",
         data: { type: "success", result: "ok" },
       });
     } catch (e) {
+      if (e instanceof PlaintextConsentRequired) {
+        send({
+          type: "end",
+          data: { type: "success", result: "plaintext-consent-required" },
+        });
+        return;
+      }
       logger().error("connections:save error:", e);
       send({
         type: "end",

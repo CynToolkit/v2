@@ -58,6 +58,7 @@ export async function setupCommand(options: UserDataOptions) {
         message: "Select your language:",
         initialValue: config.locale,
         options: [
+          { value: "auto", label: "Automatic (follow the system language)" },
           { value: "en-US", label: "English" },
           { value: "fr-FR", label: "French" },
           { value: "pt-BR", label: "Portuguese" },
@@ -72,7 +73,7 @@ export async function setupCommand(options: UserDataOptions) {
 
   const theme = configChanges.theme === "light" ? "light" : "dark";
   const localeValue = configChanges.locale;
-  const locale = isLocale(localeValue) ? localeValue : "en-US";
+  const locale = isLocale(localeValue) ? localeValue : "auto";
 
   await settings.setConfig({
     ...config,
@@ -117,9 +118,9 @@ export async function setupCommand(options: UserDataOptions) {
 
 function isLocale(
   value: unknown,
-): value is "en-US" | "fr-FR" | "pt-BR" | "zh-CN" | "es-ES" | "de-DE" {
+): value is "auto" | "en-US" | "fr-FR" | "pt-BR" | "zh-CN" | "es-ES" | "de-DE" {
   return (
     typeof value === "string" &&
-    ["en-US", "fr-FR", "pt-BR", "zh-CN", "es-ES", "de-DE"].includes(value)
+    ["auto", "en-US", "fr-FR", "pt-BR", "zh-CN", "es-ES", "de-DE"].includes(value)
   );
 }

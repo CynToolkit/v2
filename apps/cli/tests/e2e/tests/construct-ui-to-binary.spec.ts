@@ -378,7 +378,7 @@ describe("Construct Desktop Ship to running Electron binary", () => {
         await page.getByRole("link", { name: "Configuration", exact: true }).click();
         await page
           .locator(".source-card")
-          .getByRole("button", { name: "Edit source", exact: true })
+          .getByRole("button", { name: "Edit source settings", exact: true })
           .click();
         const sourceDialog = page.getByRole("dialog", { name: "Edit source" });
         await sourceDialog.getByText("Select browser profile", { exact: true }).click();

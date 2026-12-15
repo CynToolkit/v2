@@ -1,14 +1,10 @@
-import { planRetention, useLogger } from "@pipelab/shared";
+import { artifactBytes, planRetention, useLogger } from "@pipelab/shared";
 import type { PipelabContext } from "../context";
 import { BuildHistoryStorage } from "../handlers/build-history";
 import { loadStrictProjects } from "../strict-config-persistence";
 import { ReleasePersistence } from "../release-persistence";
+import type { WorkflowRetentionApplyEvent } from "@pipelab/shared";
 import type { ApplyRetentionInput } from "./apply-retention.types";
-
-export interface RetentionResult {
-  runs: number;
-  files: number;
-}
 
 /**
  * Applies a retention policy to one workflow's stored runs. `keepId` is the run that just
@@ -17,8 +13,8 @@ export interface RetentionResult {
 export const applyRetention = async (
   history: Pick<BuildHistoryStorage, "getByProject" | "deleteWithArtifacts" | "deleteArtifacts">,
   { projectId, workflowId, policy, keepId = "" }: ApplyRetentionInput,
-): Promise<RetentionResult> => {
-  if (!policy) return { runs: 0, files: 0 };
+): Promise<WorkflowRetentionApplyEvent> => {
+  if (!policy) return { runs: 0, files: 0, bytes: 0 };
   const { deleteRuns, deleteArtifacts } = planRetention(await history.getByProject(projectId), {
     workflowId,
     keepId,
@@ -26,7 +22,14 @@ export const applyRetention = async (
   });
   for (const entry of deleteRuns) await history.deleteWithArtifacts(entry.id, projectId);
   for (const entry of deleteArtifacts) await history.deleteArtifacts(entry.id, projectId);
-  return { runs: deleteRuns.length, files: deleteArtifacts.length };
+  return {
+    runs: deleteRuns.length,
+    files: deleteArtifacts.length,
+    bytes: [...deleteRuns, ...deleteArtifacts].reduce(
+      (sum, entry) => sum + artifactBytes(entry),
+      0,
+    ),
+  };
 };
 
 /**

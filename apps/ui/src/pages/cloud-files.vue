@@ -138,6 +138,7 @@ import PageShell from "@renderer/components/PageShell.vue";
 import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useAuth } from "@renderer/store/auth";
+import { formatDate as formatShortDate } from "../utils/format-date";
 
 interface Artifact {
   id: string;
@@ -338,7 +339,7 @@ const formatBytes = (bytes: number) => {
 const formatDate = (value: string | null) => {
   if (!value) return "an unknown date";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "an unknown date" : date.toLocaleDateString();
+  return Number.isNaN(date.getTime()) ? "an unknown date" : formatShortDate(date);
 };
 
 onMounted(() => void load());

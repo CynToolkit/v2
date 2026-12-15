@@ -2,7 +2,7 @@ import * as v from "valibot";
 import { stringInput, parseOrUndefined } from "@pipelab/shared";
 import { dirname, delimiter } from "node:path";
 import { ensureButler } from "./ensure.js";
-import { runWithLiveLogs } from "@pipelab/plugin-core";
+import { createPercentMilestones, runWithLiveLogs } from "@pipelab/plugin-core";
 import type { PipelabContext } from "@pipelab/plugin-core";
 import type { WorkflowTask, WorkflowTaskContext } from "@pipelab/workflow-runtime";
 import type { ConnectionTestContext, PreflightContext, PreflightResult } from "@pipelab/shared";
@@ -54,7 +54,7 @@ export const createItchUploadTask =
   <TServices extends ItchTaskServices>(services: TServices): WorkflowTask<TServices> =>
   async (taskContext: WorkflowTaskContext<TServices>) => {
     const { context } = services;
-    const { inputs, signal, log } = taskContext;
+    const { inputs, signal, log, reportProgress } = taskContext;
     const runtimeInputs = { ...inputs };
     const accountConnectionId = String(runtimeInputs.accountConnectionId || "").trim();
     if (!accountConnectionId)
@@ -84,6 +84,8 @@ export const createItchUploadTask =
     const butlerPath = await ensureButler(context, "LATEST", safeLog);
 
     safeLog("Uploading to itch");
+    reportProgress({ message: "Uploading to itch.io" });
+    const isUploadMilestone = createPercentMilestones();
 
     await runWithLiveLogs(
       butlerPath,
@@ -115,9 +117,14 @@ export const createItchUploadTask =
               case "log":
                 safeLog(json.message);
                 break;
-              case "progress":
-                safeLog(`${json.progress}% - ETA: ${json.eta}s`);
+              case "progress": {
+                // butler's progress runs from 0 to 1.
+                const percent = Math.round(json.progress * 100);
+                reportProgress({ message: "Uploading to itch.io", percent });
+                if (isUploadMilestone(percent))
+                  safeLog(`Uploading to itch.io: ${percent}% - ETA: ${Math.round(json.eta)}s`);
                 break;
+              }
             }
           }
         },
@@ -145,7 +152,7 @@ const verifyItchApiKey = async (apiKey: string, signal?: AbortSignal): Promise<P
     return failed("The Itch API key was rejected.");
   try {
     const data = parseOrUndefined(itchUserSchema, await response.json());
-    if (data?.user?.username) return verified();
+    if (data?.user?.username) return verified(`API key accepted for ${data.user.username}`);
     if (Array.isArray(data?.errors) && data.errors.length)
       return failed("The Itch API key was rejected.");
   } catch {
@@ -177,7 +184,7 @@ const verifyItchGame = async (
       }
     });
     return known
-      ? verified()
+      ? verified(`Game '${slug}' found on this account`)
       : failed(
           `No itch.io game '${slug}' on this account. Create it on itch.io or fix the project name.`,
         );
@@ -191,10 +198,9 @@ export const checkItchPreflight = async ({
   connectionValues,
   signal,
 }: PreflightContext<unknown>): Promise<PreflightResult> => {
+  // The API key itself was checked once, with the connection.
   const alias = String(inputs.accountConnectionId || "").trim();
   const apiKey = String(connectionValues[alias]?.apiKey ?? "").trim();
-  const account = await verifyItchApiKey(apiKey, signal);
-  if (account.status !== "verified") return account;
   return verifyItchGame(apiKey, String(inputs.project ?? "").trim(), signal);
 };
 

@@ -3,6 +3,7 @@ import { access, chmod, mkdir, mkdtemp, rename, rm } from "node:fs/promises";
 import { constants } from "node:fs";
 import { downloadFile, extractTarGz, extractZip, runWithLiveLogs } from "@pipelab/plugin-core";
 import type { PipelabContext } from "@pipelab/plugin-core";
+import type { ConnectionTestProgress } from "@pipelab/shared";
 
 const steamCmdInstallers = {
   win32: {
@@ -26,6 +27,7 @@ export const ensureSteamCmd = async (
   context: PipelabContext,
   log: typeof console.log,
   abortSignal?: AbortSignal,
+  onProgress?: (progress: ConnectionTestProgress) => void,
 ) => {
   const installer = Object.entries(steamCmdInstallers).find(
     ([platform]) => platform === process.platform,
@@ -69,7 +71,16 @@ export const ensureSteamCmd = async (
   );
   try {
     log(`Downloading SteamCMD for ${process.platform}...`);
-    await downloadFile(installer.url, archivePath, undefined, abortSignal);
+    onProgress?.({ message: "Downloading SteamCMD", percent: 0 });
+    await downloadFile(
+      installer.url,
+      archivePath,
+      {
+        onProgress: ({ progress }) =>
+          onProgress?.({ message: "Downloading SteamCMD", percent: Math.min(progress, 100) }),
+      },
+      abortSignal,
+    );
     if (installer.archive === "zip") await extractZip(archivePath, tempDir);
     else await extractTarGz(archivePath, tempDir);
 
@@ -85,12 +96,29 @@ export const ensureSteamCmd = async (
     }
 
     log("Bootstrapping SteamCMD...");
+    onProgress?.({ message: "Installing SteamCMD (first start downloads its files)" });
+    // SteamCMD prints its own update progress as `[ 42%] Downloading update ...`.
+    const reportBootstrap = (data: string) => {
+      const percent = [...data.matchAll(/\[\s*(\d+)%\]\s*([^\n\r]*)/g)].at(-1);
+      if (percent) {
+        onProgress?.({
+          message: `Installing SteamCMD · ${percent[2].trim() || "updating"}`,
+          percent: Number(percent[1]),
+        });
+      }
+    };
     await runWithLiveLogs(
       join(tempDir, installer.launcher),
       ["+quit"],
       { cwd: tempDir, shell: false },
       log,
-      { onStdout: (data) => log("[steamcmd]", data), onStderr: (data) => log("[steamcmd]", data) },
+      {
+        onStdout: (data) => {
+          log("[steamcmd]", data);
+          reportBootstrap(data);
+        },
+        onStderr: (data) => log("[steamcmd]", data),
+      },
       abortSignal,
     );
 

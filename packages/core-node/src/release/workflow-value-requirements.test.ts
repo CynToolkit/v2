@@ -15,7 +15,7 @@ describe("workflow Connection requirements", () => {
       resolveWorkflowConnectionRequirements(
         [
           { alias: "publish", integration: "@pipelab/plugin-itch", required: true },
-          { alias: "publish", integration: "@pipelab/plugin-steam", required: true },
+          { alias: "publish", integration: "Steam Account", required: true },
         ],
         builtInProviders,
       ),

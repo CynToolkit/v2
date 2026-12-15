@@ -16,7 +16,7 @@ vi.mock("@pipelab/plugin-core", async (importOriginal) => {
     runWithLiveLogs: vi.fn(async (...args: Parameters<typeof actual.runWithLiveLogs>) => {
       args[4]?.onStdout?.(
         '{"type":"log","level":"info","message":"Upload started","time":1}\n' +
-          '{"type":"progress","progress":50,"eta":10,"bps":2,"time":1736873335}\n',
+          '{"type":"progress","progress":0.5,"eta":10,"bps":2,"time":1736873335}\n',
         invalidInput(undefined),
       );
     }),
@@ -129,6 +129,70 @@ describe("Itch native upload task", () => {
     );
     expect(JSON.stringify({ result, events, logs })).not.toContain(apiKey);
     expect(JSON.stringify({ result, events, logs })).toContain("[REDACTED]");
+  });
+
+  it("reports butler's 0-1 progress as a percentage and logs it every 10%", async () => {
+    sandbox = await createSandbox("itch-progress");
+    const alias = "itch-publisher";
+    const logs: string[] = [];
+    const progress: Array<{ message?: string; percent?: number }> = [];
+    const progressLine = (value: number) =>
+      `{"type":"progress","progress":${value},"eta":9.6,"bps":2,"time":1}\n`;
+    vi.mocked(runWithLiveLogs).mockImplementationOnce(async (...args) => {
+      args[4]?.onStdout?.(
+        progressLine(0.123) + progressLine(0.128) + progressLine(0.5),
+        invalidInput(undefined),
+      );
+    });
+    const services: ItchTaskServices = {
+      context: partialDouble<PipelabContext>({ getNodePath: () => "/node/bin/node" }),
+    };
+
+    await runWorkflow(
+      {
+        version: 1,
+        steps: [
+          {
+            id: "publish",
+            uses: WORKFLOW_TASK_ID,
+            with: {
+              accountConnectionId: alias,
+              user: "builder",
+              "input-folder": sandbox.paths.input,
+              project: "game-name",
+              channel: "linux",
+            },
+          },
+        ],
+      },
+      {
+        host: createLocalHost(sandbox.path, {
+          logger: {
+            info: (...args) => logs.push(args.map(String).join(" ")),
+            warn: (...args) => logs.push(args.map(String).join(" ")),
+            error: (...args) => logs.push(args.map(String).join(" ")),
+          },
+        }),
+        connectionValues: { [alias]: { apiKey: "key" } },
+        tasks: { [WORKFLOW_TASK_ID]: createItchUploadTask(services) },
+        services,
+        onEvent: (event) => {
+          if (event.type === "step.progress")
+            progress.push({ message: event.message, percent: event.percent });
+        },
+      },
+    );
+
+    expect(progress).toEqual([
+      { message: "Uploading to itch.io", percent: undefined },
+      { message: "Uploading to itch.io", percent: 12 },
+      { message: "Uploading to itch.io", percent: 13 },
+      { message: "Uploading to itch.io", percent: 50 },
+    ]);
+    expect(logs.filter((line) => line.includes("% - ETA"))).toEqual([
+      "Uploading to itch.io: 12% - ETA: 10s",
+      "Uploading to itch.io: 50% - ETA: 10s",
+    ]);
   });
 
   it("rejects a run-scoped alias without its required API key before Butler setup", async () => {

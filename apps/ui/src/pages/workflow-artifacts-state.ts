@@ -1,4 +1,6 @@
 import type { BuildHistoryEntry } from "@pipelab/shared";
+import { artifactDisplayName } from "../utils/artifact-display";
+import { runStepLabel } from "../utils/run-step-label";
 
 export interface WorkflowArtifactViewModel {
   id: string;
@@ -7,6 +9,8 @@ export interface WorkflowArtifactViewModel {
   workflowName: string;
   runDate: number;
   displayName: string;
+  /** The step that made it, named as the run page names it. */
+  sourceStep?: string;
   releaseVersion?: string;
   platform?: string;
   architecture?: string;
@@ -21,8 +25,8 @@ const toArtifactViewModel = (
   run: BuildHistoryEntry,
   artifact: NonNullable<BuildHistoryEntry["artifacts"]>[number],
 ): WorkflowArtifactViewModel => {
-  const explicitName = artifact.artifact;
   const kind = artifact.descriptor.kind;
+  const source = run.steps.find((step) => step.id === artifact.stepId);
 
   return {
     id: `${run.id}:${artifact.id}`,
@@ -32,7 +36,8 @@ const toArtifactViewModel = (
       : run.workflowName || run.projectName || "Workflow run",
     workflowName: run.workflowName || run.projectName || "Workflow",
     runDate: run.startTime,
-    displayName: explicitName,
+    displayName: artifactDisplayName(artifact),
+    ...(source ? { sourceStep: runStepLabel(source) } : {}),
     releaseVersion: run.version ?? artifact.version,
     ...(artifact.descriptor.platform ? { platform: artifact.descriptor.platform } : {}),
     ...(artifact.descriptor.architecture ? { architecture: artifact.descriptor.architecture } : {}),

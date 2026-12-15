@@ -4,16 +4,28 @@ import type { BrowserProfileAuthStatus, BrowserProfileCandidate } from "@pipelab
 import { access, mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { homedir, platform, tmpdir } from "node:os";
-import { delimiter, join, normalize } from "node:path";
-import type { BrowserType } from "playwright";
+import { join, normalize, sep } from "node:path";
 import type { ProviderHostContext } from "@pipelab/plugin-core";
-import { loadConstructPlaywright } from "./playwright-runtime.js";
+import { ensureConstructChromium, loadConstructPlaywright } from "./playwright-runtime.js";
+import { isAnonymousConstructSession } from "./assets/script.js";
 import { preparePlaywrightProfile } from "./export-shared.js";
 
 export type BrowserProfileOption = Pick<
   BrowserProfileCandidate,
   "browser" | "profileName" | "path"
 >;
+
+const constructLicenseResponseSchema = v.looseObject({
+  request: v.optional(v.looseObject({ status: v.optional(v.unknown()) })),
+  response: v.optional(
+    v.looseObject({
+      license: v.optional(
+        v.looseObject({ type: v.optional(v.string()), reason: v.optional(v.string()) }),
+      ),
+      user: v.optional(v.looseObject({ username: v.optional(v.string()) })),
+    }),
+  ),
+});
 
 /** What Construct's login endpoints answer; shared by the profile and credential checks. */
 export const constructLoginResponseSchema = v.looseObject({
@@ -39,6 +51,13 @@ export const detectConstructAuthStatusFromResponse = (
   if (!payload || typeof payload !== "object") return "unknown";
   const body = parseOrUndefined(constructLoginResponseSchema, payload);
   if (!body) return "unknown";
+  // The editor's own session exchange, which the export waits for as well. Its answer carries the
+  // licence, not the account. An error is a stale token that the editor answers again; an "ok" that
+  // grants the free licence is the visitor the editor carries on as.
+  if (requestUrl.pathname === "/token.json") {
+    if (body.request?.status !== "ok") return "unknown";
+    return isAnonymousConstructSession(payload) ? "visitor" : "authenticated";
+  }
   if (body.request?.status === "ok" && (body.response?.userID || body.response?.token)) {
     return "authenticated";
   }
@@ -52,16 +71,38 @@ export const detectConstructAuthStatusFromResponse = (
   return "unknown";
 };
 
-const waitForConstructAuthResponse = (page: import("playwright").Page) =>
+export interface ConstructAuthWait {
+  /** How long to wait for Construct to answer about the session. */
+  waitMs: number;
+  /**
+   * What silence means once the editor itself has loaded. A strict check answers "not signed in",
+   * as the export would; otherwise the answer stays unknown.
+   */
+  strict: boolean;
+}
+
+const DISCOVERY_AUTH_WAIT: ConstructAuthWait = { waitMs: 12_000, strict: false };
+
+/** Waits for Construct to say whether the page's session is valid. */
+export const waitForConstructAuthStatus = (
+  page: import("playwright").Page,
+  { waitMs, strict }: ConstructAuthWait,
+) =>
   new Promise<BrowserProfileAuthStatus>((resolve) => {
-    const timeout = setTimeout(() => finish("unknown"), 5000);
+    let editorLoaded = false;
+    const timeout = setTimeout(
+      () => finish(strict && editorLoaded ? "not-authenticated" : "unknown"),
+      waitMs,
+    );
     const finish = (status: BrowserProfileAuthStatus) => {
       clearTimeout(timeout);
       page.off("response", onResponse);
       resolve(status);
     };
     const onResponse = async (response: import("playwright").Response) => {
-      if (new URL(response.url()).hostname !== "account.construct.net") return;
+      const url = new URL(response.url());
+      if (url.origin === "https://editor.construct.net" && response.ok()) editorLoaded = true;
+      if (url.hostname !== "account.construct.net") return;
       const payload = await response.json().catch((): null => null);
       const status = detectConstructAuthStatusFromResponse(
         response.url(),
@@ -72,6 +113,26 @@ const waitForConstructAuthResponse = (page: import("playwright").Page) =>
     };
     page.on("response", onResponse);
   });
+
+/** Who an answer of the session exchange is for, and the licence it grants, such as `free`. */
+export interface ConstructSessionDetails {
+  /** The account's name, only when the session is signed in: a visitor has none. */
+  username?: string;
+  licenseType?: string;
+  /** Why the licence is what it is, as Construct words it. */
+  licenseReason?: string;
+}
+
+const constructSessionDetails = (payload: unknown): ConstructSessionDetails => {
+  const body = parseOrUndefined(constructLicenseResponseSchema, payload);
+  if (body?.request?.status !== "ok") return {};
+  const { license, user } = body.response ?? {};
+  return {
+    username: user?.username?.trim() || undefined,
+    licenseType: license?.type,
+    licenseReason: license?.reason,
+  };
+};
 
 const files = async (root: string): Promise<string[]> => {
   try {
@@ -117,6 +178,7 @@ const constructStorageUpdatedAt = async (profile: string) => {
   return value || null;
 };
 
+/** Where each Chromium-based browser keeps its profiles. Firefox and Safari use other engines. */
 const chromiumRoots = (): Array<[string, string]> => {
   const testProfileRoot = process.env.PIPELAB_TEST_CONSTRUCT_PROFILE_ROOT;
   if (process.env.PIPELAB_TEST_MODE === "true" && testProfileRoot) {
@@ -126,22 +188,36 @@ const chromiumRoots = (): Array<[string, string]> => {
   const config = process.env.XDG_CONFIG_HOME || join(home, ".config");
   if (platform() === "win32") {
     const local = process.env.LOCALAPPDATA || join(home, "AppData", "Local");
+    const roaming = process.env.APPDATA || join(home, "AppData", "Roaming");
     return [
       ["Chrome", join(local, "Google", "Chrome", "User Data")],
+      ["Chrome Beta", join(local, "Google", "Chrome Beta", "User Data")],
+      ["Chrome Canary", join(local, "Google", "Chrome SxS", "User Data")],
       ["Edge", join(local, "Microsoft", "Edge", "User Data")],
       ["Chromium", join(local, "Chromium", "User Data")],
       ["Brave", join(local, "BraveSoftware", "Brave-Browser", "User Data")],
+      ["Vivaldi", join(local, "Vivaldi", "User Data")],
+      ["Opera", join(roaming, "Opera Software", "Opera Stable")],
+      ["Opera GX", join(roaming, "Opera Software", "Opera GX Stable")],
     ];
   }
   if (platform() === "darwin") {
     const app = join(home, "Library", "Application Support");
     return [
       ["Chrome", join(app, "Google", "Chrome")],
+      ["Chrome Beta", join(app, "Google", "Chrome Beta")],
+      ["Chrome Canary", join(app, "Google", "Chrome Canary")],
       ["Edge", join(app, "Microsoft Edge")],
       ["Chromium", join(app, "Chromium")],
       ["Brave", join(app, "BraveSoftware", "Brave-Browser")],
+      ["Vivaldi", join(app, "Vivaldi")],
+      ["Opera", join(app, "com.operasoftware.Opera")],
+      ["Opera GX", join(app, "com.operasoftware.OperaGX")],
+      ["Arc", join(app, "Arc", "User Data")],
     ];
   }
+  const flatpak = (app: string, ...segments: string[]) =>
+    join(home, ".var", "app", app, "config", ...segments);
   return [
     ["Chrome", join(config, "google-chrome")],
     ["Chrome Beta", join(config, "google-chrome-beta")],
@@ -151,29 +227,21 @@ const chromiumRoots = (): Array<[string, string]> => {
     ["Brave", join(config, "BraveSoftware", "Brave-Browser")],
     ["Vivaldi", join(config, "vivaldi")],
     ["Opera", join(config, "opera")],
+    ["Chrome (Flatpak)", flatpak("com.google.Chrome", "google-chrome")],
+    ["Chromium (Flatpak)", flatpak("org.chromium.Chromium", "chromium")],
+    ["Edge (Flatpak)", flatpak("com.microsoft.Edge", "microsoft-edge")],
+    ["Brave (Flatpak)", flatpak("com.brave.Browser", "BraveSoftware", "Brave-Browser")],
+    ["Chromium (Snap)", join(home, "snap", "chromium", "common", "chromium")],
   ];
 };
 
-const executable = (browser: string, chromium: BrowserType) => {
-  const names =
-    browser === "Chrome"
-      ? ["google-chrome-stable", "chrome"]
-      : browser === "Edge"
-        ? ["microsoft-edge", "msedge"]
-        : browser === "Chromium"
-          ? ["chromium", "chromium-browser"]
-          : browser === "Brave"
-            ? ["brave-browser"]
-            : browser === "Vivaldi"
-              ? ["vivaldi"]
-              : ["opera"];
-  const dirs = (process.env.PATH || "").split(delimiter);
-  const installedBrowser = names
-    .map((name) => dirs.map((dir) => join(dir, name)).find(existsSync))
-    .find(Boolean);
-  if (installedBrowser) return installedBrowser;
-  const playwrightBrowser = chromium.executablePath();
-  return existsSync(playwrightBrowser) ? playwrightBrowser : undefined;
+/** The browser whose data folder holds a profile, when it is one of the known ones. */
+export const browserForProfile = (profilePath: string): string | undefined => {
+  const path = normalize(profilePath);
+  return chromiumRoots().find(([, root]) => {
+    const folder = normalize(root);
+    return path === folder || path.startsWith(folder.endsWith(sep) ? folder : folder + sep);
+  })?.[0];
 };
 
 interface ChromiumProfile {
@@ -218,79 +286,140 @@ export const chromiumProfiles = async (root: string): Promise<ChromiumProfile[]>
     /* older or damaged browser state */
   }
   try {
-    return (await readdir(root, { withFileTypes: true }))
-      .filter((entry) => entry.isDirectory() && existsSync(join(root, entry.name, "Preferences")))
-      .map((entry) => ({ path: entry.name, name: entry.name }));
+    const found: ChromiumProfile[] = [];
+    // Opera keeps its one profile in the browser's own folder rather than in a "Default" subfolder.
+    if (existsSync(join(root, "Preferences"))) found.push({ path: "", name: "Default" });
+    for (const entry of await readdir(root, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const folder = join(root, entry.name);
+      // A folder with its own "Local State" is a browser data folder holding profiles, not a profile.
+      const nested = existsSync(join(folder, "Local State")) ? await chromiumProfiles(folder) : [];
+      if (nested.length) {
+        found.push(
+          ...nested.map((profile) => ({ ...profile, path: join(entry.name, profile.path) })),
+        );
+      } else if (existsSync(join(folder, "Preferences"))) {
+        found.push({ path: entry.name, name: entry.name });
+      }
+    }
+    return found;
   } catch {
     return [];
   }
 };
 
+/** The check the export itself would pass: it waits as long as the export waits for Construct. */
+const EXPORT_AUTH_WAIT: ConstructAuthWait = { waitMs: 30_000, strict: true };
+
+/** What Pipelab sees in a profile: its Construct session, and the addons installed in the editor. */
+export interface ChromiumProfileInspection
+  extends
+    Pick<BrowserProfileCandidate, "addonCount" | "authStatus" | "lastUpdatedAt" | "usable">,
+    ConstructSessionDetails {
+  /** The addons' storage keys, such as `plugin-myplugin`, sorted. */
+  addons: string[];
+}
+
+export interface InspectChromiumProfileOptions {
+  /** Stops the check and closes its browser. */
+  signal?: AbortSignal;
+  auth?: ConstructAuthWait;
+}
+
+/**
+ * Opens a throwaway copy of a profile of any Chromium-based browser (Chrome, Edge, Brave, Opera,
+ * Vivaldi, ...) in the same engine the export uses, and reads what Construct sees in it.
+ */
 export const inspectChromiumProfile = async (
   profile: string,
   context: ProviderHostContext,
-): Promise<
-  Pick<BrowserProfileCandidate, "addonCount" | "authStatus" | "lastUpdatedAt" | "usable">
-> => {
-  const inspection = await inspectChromiumProfileForBrowser(profile, "Chrome", context);
+  { signal, auth = EXPORT_AUTH_WAIT }: InspectChromiumProfileOptions = {},
+): Promise<ChromiumProfileInspection> => {
+  const { session, ...inspection } = await readChromiumProfile(profile, context, auth, signal);
   return {
     ...inspection,
+    ...session,
     lastUpdatedAt: await constructStorageUpdatedAt(profile),
     usable: inspection.addonCount !== null,
   };
 };
 
-const inspectChromiumProfileForBrowser = async (
+interface ProfileReading {
+  addonCount: number | null;
+  addons: string[];
+  authStatus: BrowserProfileAuthStatus;
+  session?: ConstructSessionDetails;
+}
+
+const unreadable: ProfileReading = { addonCount: null, addons: [], authStatus: "unknown" };
+
+const readChromiumProfile = async (
   profile: string,
-  browser: string,
   context: ProviderHostContext,
-) => {
+  auth: ConstructAuthWait,
+  signal?: AbortSignal,
+): Promise<ProfileReading> => {
   try {
     await access(join(profile, "Preferences"));
   } catch {
-    return { addonCount: null, authStatus: "unknown" as const };
+    return unreadable;
   }
   const temp = await mkdtemp(join(tmpdir(), "pipelab-profile-"));
   try {
-    const { playwright } = await loadConstructPlaywright(context);
-    const { chromium } = playwright;
-    const browserPath = executable(browser, chromium);
-    if (!browserPath) return { addonCount: null, authStatus: "unknown" as const };
-    await preparePlaywrightProfile(profile, temp, () => {});
-    const browserContext = await chromium.launchPersistentContext(temp, {
-      executablePath: browserPath,
-      headless: true,
+    const { packageDir, playwright } = await loadConstructPlaywright(context);
+    const executablePath = await ensureConstructChromium({
+      packageDir,
+      playwright,
+      node: await context.ensureNodeJS(),
+      abortSignal: signal,
     });
+    await preparePlaywrightProfile(profile, temp, () => {}, signal);
+    const browserContext = await playwright.chromium.launchPersistentContext(temp, {
+      executablePath,
+      headless: true,
+      locale: "en-US",
+    });
+    const close = () => void browserContext.close().catch(() => {});
+    signal?.addEventListener("abort", close, { once: true });
     try {
       const page = await browserContext.newPage();
-      const authStatusPromise = waitForConstructAuthResponse(page);
+      let session: ConstructSessionDetails = {};
+      page.on("response", async (response) => {
+        const url = new URL(response.url());
+        if (url.hostname !== "account.construct.net" || url.pathname !== "/token.json") return;
+        const payload: unknown = await response.json().catch((): null => null);
+        const details = constructSessionDetails(payload);
+        if (details.licenseType) session = details;
+      });
+      const authStatusPromise = waitForConstructAuthStatus(page, auth);
       await page
         .goto("https://editor.construct.net/", { waitUntil: "domcontentloaded", timeout: 15000 })
         .catch(() => {});
       const authStatus = await authStatusPromise;
-      const addonCount = await page.evaluate(async () => {
+      const addons = await page.evaluate(async () => {
         const db = await new Promise<IDBDatabase | null>((resolve) => {
           const request = indexedDB.open("c3-addon-files");
           request.onsuccess = () => resolve(request.result);
           request.onerror = () => resolve(null);
         });
-        if (!db) return 0;
+        if (!db) return [];
         const store = db.objectStoreNames.contains("keyvaluepairs")
           ? "keyvaluepairs"
           : db.objectStoreNames[0];
-        if (!store) return 0;
-        return await new Promise<number>((resolve) => {
-          const request = db.transaction(store).objectStore(store).count();
-          request.onsuccess = () => resolve(request.result);
-          request.onerror = () => resolve(0);
+        if (!store) return [];
+        return await new Promise<string[]>((resolve) => {
+          const request = db.transaction(store).objectStore(store).getAllKeys();
+          request.onsuccess = () => resolve(request.result.map(String));
+          request.onerror = () => resolve([]);
         });
       });
-      return { addonCount, authStatus };
+      return { addonCount: addons.length, addons: addons.toSorted(), authStatus, session };
     } finally {
+      signal?.removeEventListener("abort", close);
       await browserContext.close();
     }
   } catch {
-    return { addonCount: null, authStatus: "unknown" as const };
+    return unreadable;
   } finally {
     await rm(temp, { recursive: true, force: true }).catch(() => {});
   }
@@ -302,12 +431,12 @@ const discoverChromium = async (context: ProviderHostContext) => {
     for (const profile of await chromiumProfiles(root)) {
       const path = normalize(join(root, profile.path));
       if (!existsSync(join(path, "Preferences"))) continue;
-      const inspection = await inspectChromiumProfileForBrowser(path, browser, context);
+      const inspection = await readChromiumProfile(path, context, DISCOVERY_AUTH_WAIT);
       found.push({
         browser,
         profileName: profile.name,
         path,
-        isDefault: profile.path.split(/[\\/]/).pop() === "Default",
+        isDefault: ["", "Default"].includes(profile.path.split(/[\\/]/).pop() ?? ""),
         ...inspection,
         lastUpdatedAt: await constructStorageUpdatedAt(path),
         score: null,

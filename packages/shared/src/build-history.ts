@@ -4,6 +4,7 @@ import type {
   ArtifactInstance as WorkflowArtifactInstance,
   WorkflowPhaseResult,
   WorkflowDeliveryResult,
+  WorkflowStepProgress,
 } from "@pipelab/workflow-runtime";
 
 export interface BuildHistoryFolderUsage {
@@ -47,6 +48,8 @@ export interface ExecutionStep {
   slotId?: string;
   artifact?: string;
   phases?: WorkflowPhaseResult[];
+  /** What the step is doing while it runs; dropped once it ends. */
+  progress?: WorkflowStepProgress;
   diagnostics?: string[];
   /** Steps whose failure or skip stopped this step from running. */
   blockedBy?: string[];

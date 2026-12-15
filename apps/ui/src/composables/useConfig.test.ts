@@ -24,6 +24,11 @@ vi.mock("./api", () => ({
   }),
 }));
 
+const confirmPlaintext = vi.hoisted(() => vi.fn());
+vi.mock("./confirm-plaintext-connections", () => ({
+  confirmPlaintextConnections: confirmPlaintext,
+}));
+
 import { useConnectionsConfig } from "./useConfig";
 
 describe("useConnectionsConfig", () => {
@@ -31,6 +36,7 @@ describe("useConnectionsConfig", () => {
     connected = true;
     mocks.agentStatus!.value = "ready";
     execute.mockReset();
+    confirmPlaintext.mockReset();
     execute.mockResolvedValue({
       type: "success",
       result: { version: "1.0.0", connections: [] },
@@ -80,6 +86,61 @@ describe("useConnectionsConfig", () => {
     await expect(config.save({ version: "1.0.0", connections: [] })).rejects.toThrow(
       "Unable to save connections",
     );
+  });
+
+  describe("when the credential store is unavailable", () => {
+    const withSecret = {
+      version: "1.0.0" as const,
+      connections: [
+        {
+          id: "c1",
+          pluginName: "itch",
+          name: "Itch",
+          createdAt: "2026-01-01T00:00:00.000Z",
+          isDefault: true,
+          apiKey: "secret",
+        },
+      ],
+    };
+    const saveCalls = () =>
+      execute.mock.calls.filter(([channel]) => channel === "connections:save");
+
+    it("saves unencrypted only after the user agrees", async () => {
+      confirmPlaintext.mockResolvedValue(true);
+      const config = useConnectionsConfig();
+      await config.load();
+      execute
+        .mockResolvedValueOnce({ type: "success", result: "plaintext-consent-required" })
+        .mockResolvedValueOnce({ type: "success", result: "ok" });
+
+      await config.save(withSecret);
+
+      expect(confirmPlaintext).toHaveBeenCalledOnce();
+      expect(saveCalls().map(([, input]) => input.allowPlaintext)).toEqual([undefined, true]);
+      expect(config.data.value).toEqual(withSecret);
+    });
+
+    it("saves nothing when the user declines", async () => {
+      confirmPlaintext.mockResolvedValue(false);
+      const config = useConnectionsConfig();
+      await config.load();
+      execute.mockResolvedValueOnce({ type: "success", result: "plaintext-consent-required" });
+
+      await expect(config.save(withSecret)).rejects.toThrow("without encryption");
+
+      expect(saveCalls()).toHaveLength(1);
+      expect(config.data.value.connections).toEqual([]);
+    });
+
+    it("does not ask when the save went through", async () => {
+      const config = useConnectionsConfig();
+      await config.load();
+      execute.mockResolvedValueOnce({ type: "success", result: "ok" });
+
+      await config.save(withSecret);
+
+      expect(confirmPlaintext).not.toHaveBeenCalled();
+    });
   });
 
   it("propagates connection load failures instead of presenting defaults as loaded", async () => {

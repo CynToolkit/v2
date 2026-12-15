@@ -1,5 +1,9 @@
-import { RELEASE_BEFORE_BUILD_TASK_ID, RELEASE_HOOK_TASK_ID } from "@pipelab/shared";
-import type { WorkflowStep } from "@pipelab/workflow-runtime";
+import {
+  PREFLIGHT_TASK_ID,
+  RELEASE_BEFORE_BUILD_TASK_ID,
+  RELEASE_HOOK_TASK_ID,
+} from "@pipelab/shared";
+import type { WorkflowStep, WorkflowStepProgress } from "@pipelab/workflow-runtime";
 
 const providerNames: Record<string, string> = {
   construct: "Construct",
@@ -26,6 +30,7 @@ const providerFromUse = (uses: string) => {
 export const workflowStepTitle = (
   step: Pick<WorkflowStep, "id" | "uses" | "delivery" | "with">,
 ) => {
+  if (step.uses === PREFLIGHT_TASK_ID) return "Preflight checks";
   if (step.uses === RELEASE_BEFORE_BUILD_TASK_ID) return "Run beforeBuild hook";
   if (step.uses === RELEASE_HOOK_TASK_ID) {
     switch (step.with?.stage) {
@@ -58,3 +63,9 @@ export const workflowStepTitle = (
   const readableUse = titleWords(useName);
   return readableUse || titleWords(step.id);
 };
+
+/** What a running step reports, as it reads after the step's title: "Uploading to Steam 92%". */
+export const formatWorkflowStepProgress = (progress: WorkflowStepProgress) =>
+  [progress.message, progress.percent === undefined ? undefined : `${progress.percent}%`]
+    .filter(Boolean)
+    .join(" ");

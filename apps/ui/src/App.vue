@@ -19,6 +19,7 @@
     </Dialog>
     <DevBenefitsOverride v-if="isDevMode" />
     <WebFilePicker v-if="uiStore.isFilePickerVisible" />
+    <ConnectionTestPromptDialog />
     <Toast />
   </div>
 </template>
@@ -28,11 +29,13 @@ import { defineAsyncComponent, onMounted, onUnmounted, ref, provide, watch } fro
 import { useRouter } from "vue-router";
 import { handle } from "./composables/handlers";
 import type { Locales } from "@pipelab/shared";
+import { resolveLocale } from "@pipelab/shared";
 import { useLogger, MessageSchema } from "@pipelab/shared";
 import { useI18n } from "vue-i18n";
 import Layout from "./components/Layout.vue";
 import ConnectingPage from "./components/ConnectingPage.vue";
 import Dialog from "primevue/dialog";
+import ConnectionTestPromptDialog from "./components/ConnectionTestPromptDialog.vue";
 import Toast from "primevue/toast";
 import { OpenUpgradeDialogKey } from "./utils/injection-keys";
 import { useAgentAvailability } from "./composables/useAgentAvailability";
@@ -46,6 +49,7 @@ import { useAppStore } from "./store/app";
 import { useFiles } from "./store/files";
 import { useUIStore } from "./store/ui";
 import { browserPreferences } from "./composables/browser-preferences";
+import { setDateLocale, setTimeFormat } from "./utils/format-date";
 import { shouldAutoConnectAgent, uiEnvironment } from "./composables/ui-runtime";
 import type { I18nSchema } from "./i18n.types";
 
@@ -150,10 +154,24 @@ watch(
 );
 
 watch(
+  () =>
+    uiEnvironment === "browser"
+      ? browserPreferences.timeFormat
+      : settingsStore.settings?.timeFormat,
+  (timeFormat) => setTimeFormat(timeFormat ?? "auto"),
+  { immediate: true },
+);
+
+watch(
   () => (uiEnvironment === "browser" ? browserPreferences.locale : settingsStore.settings?.locale),
   (savedLocale) => {
-    const supportedLocale = availableLocales.find((available) => available === savedLocale);
-    if (supportedLocale) locale.value = supportedLocale;
+    // No saved choice yet means "auto", which follows the browser or system language.
+    const resolved = resolveLocale(savedLocale, navigator.languages);
+    const supportedLocale = availableLocales.find((available) => available === resolved);
+    if (supportedLocale) {
+      locale.value = supportedLocale;
+      setDateLocale(supportedLocale);
+    }
   },
   { immediate: true },
 );

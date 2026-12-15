@@ -12,6 +12,7 @@ export {
 export type { Migrator } from "./config/migrators";
 export type { IpcDefinition } from "./apis";
 export type { RequestId } from "./apis";
+export type { WorkflowRetentionApplyEvent } from "./apis.types";
 
 // 3. Core Library exports (Systematic restoration)
 export * from "./apis";
@@ -19,6 +20,7 @@ export * from "./build-history";
 export * from "./release/descriptor";
 export * from "./release/deployment-folder";
 export * from "./config.schema";
+export * from "./connection-test-fingerprint";
 export * from "./database.types";
 export * from "./fmt";
 export * from "./i18n-utils";
@@ -41,6 +43,8 @@ export {
 } from "./release/validation-codes";
 export * from "./release/matcher";
 export * from "./release/config";
+export * from "./release/trigger";
+export * from "./release/cron";
 export * from "./release/catalog";
 export * from "./release/builtin-descriptors";
 export * from "./release/compiler";

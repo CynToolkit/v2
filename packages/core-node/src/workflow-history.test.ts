@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseBuildHistoryDocument, type BuildHistoryEntry } from "@pipelab/shared";
+import {
+  parseBuildHistoryDocument,
+  type BuildHistoryEntry,
+  type ExecutionStep,
+} from "@pipelab/shared";
 import {
   definePhases,
   runWorkflow,
@@ -104,6 +108,32 @@ const releaseWorkflow = {
 } as const;
 
 describe("workflow history event projection", () => {
+  it("keeps a running step's progress and drops it once the step ends", () => {
+    const steps: ExecutionStep[] = [
+      { id: "build", name: "build", status: "pending", startTime: 0, logs: [] },
+    ];
+    const apply = (event: Record<string, unknown>) =>
+      applyWorkflowEventToHistory(steps, [], {
+        stepId: "build",
+        timestamp: 1,
+        ...event,
+      } as WorkflowEvent);
+
+    apply({ type: "step.started", uses: "fake/build" });
+    apply({ type: "step.progress", message: "Uploading", percent: 40 });
+    expect(steps[0]).toMatchObject({ progress: { message: "Uploading", percent: 40 } });
+
+    apply({ type: "step.progress", message: "Waiting" });
+    expect(steps[0].progress).toEqual({ message: "Waiting" });
+
+    apply({ type: "step.progress" });
+    expect(steps[0]).not.toHaveProperty("progress");
+
+    apply({ type: "step.progress", message: "Uploading", percent: 40 });
+    apply({ type: "step.completed", uses: "fake/build", outputs: {}, artifacts: [], duration: 1 });
+    expect(steps[0]).not.toHaveProperty("progress");
+  });
+
   it("persists live step logs and status changes", () => {
     const steps = [
       {

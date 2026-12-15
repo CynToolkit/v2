@@ -28,6 +28,12 @@ const routes: RouterOptions["routes"] = [
   { path: "/plugins", redirect: "/connections" },
   { path: "/integrations", redirect: "/connections" },
   {
+    path: "/project-settings",
+    name: "ProjectSettings",
+    component: () => import("../pages/project-settings.vue"),
+    meta: { title: "Project settings" },
+  },
+  {
     path: "/connections/:connectionId?",
     name: "Connections",
     component: () => import("../pages/connections.vue"),

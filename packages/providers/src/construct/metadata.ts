@@ -30,6 +30,10 @@ export const constructSourceDescriptor: ReleaseSourceDescriptor = {
       key: "profilePath",
       type: "select",
       label: "Browser profile",
+      testable: true,
+      reconnectable: true,
+      description:
+        "The profile is required: it holds the plugins (addons) installed in your Construct editor, and Pipelab exports with a copy of it. Pick a profile of Chrome, Edge, Brave, Opera, Vivaldi or another Chromium-based browser. Firefox and Safari profiles cannot be used.",
       required: true,
     },
     {
@@ -37,6 +41,8 @@ export const constructSourceDescriptor: ReleaseSourceDescriptor = {
       type: "connection",
       integration: "Construct Account",
       label: "Construct account",
+      description:
+        "Optional. Only needed to be sure the session is always signed in: Pipelab then signs in with this account instead of using the profile's. Without it, Pipelab is in the same state as the profile you picked, so that profile must stay signed in to Construct.",
       required: false,
     },
     {

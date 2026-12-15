@@ -33,8 +33,25 @@
           />
         </div>
 
+        <small v-if="description" class="connection-settings-help">{{ description }}</small>
+        <a
+          v-if="helpUrl"
+          class="connection-settings-link"
+          :href="helpUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+          @click="followExternalLink($event, helpUrl)"
+        >
+          {{ $t("connections.help-link") }}
+          <i class="pi pi-external-link" aria-hidden="true" />
+        </a>
+
         <template v-if="fields?.length">
-          <div v-for="field in fields" :key="field.key" class="connection-settings-field">
+          <div
+            v-for="field in fields.filter((candidate) => !candidate.generated)"
+            :key="field.key"
+            class="connection-settings-field"
+          >
             <label :for="`${inputPrefix}-field-${field.key}`">{{ field.label }}</label>
             <div
               v-if="field.type === 'file' || field.type === 'directory'"
@@ -71,6 +88,9 @@
               fluid
               @update:model-value="setField(field.key, $event ?? '')"
             />
+            <small v-if="field.description" class="connection-settings-help">
+              {{ field.description }}
+            </small>
           </div>
         </template>
 
@@ -112,27 +132,40 @@
         "
         size="small"
       >
-        {{
-          testResult.status === "verified"
-            ? $t("connections.status-verified")
-            : connectionTestMessage(testResult)
-        }}
+        <template v-if="testResult.status === 'verified'">
+          <strong>{{ $t("connections.status-verified") }}</strong>
+          <ul v-if="testResult.details?.length" class="connection-test-details">
+            <li v-for="line in testResult.details" :key="line">{{ line }}</li>
+          </ul>
+        </template>
+        <template v-else>{{ connectionTestMessage(testResult) }}</template>
       </Message>
     </form>
 
     <template #footer>
       <div class="connection-settings-footer">
-        <Button
+        <span
           v-if="testable"
-          :label="$t('connections.test')"
-          type="button"
-          icon="pi pi-check-circle"
-          severity="secondary"
-          text
-          :loading="testing && !saving"
-          :disabled="!ready || saving"
-          @click="$emit('test')"
-        />
+          v-tooltip.top="{
+            value: connectionTestProgressDetails(testProgress),
+            disabled: !testing || !testProgress,
+            class: 'connection-test-tooltip',
+          }"
+          class="connection-test-button"
+        >
+          <Button
+            :label="
+              connectionTestButtonLabel($t('connections.test'), testing ? testProgress : undefined)
+            "
+            type="button"
+            icon="pi pi-check-circle"
+            severity="secondary"
+            text
+            :loading="testing && !saving"
+            :disabled="!ready || saving"
+            @click="$emit('test')"
+          />
+        </span>
         <div class="connection-settings-actions">
           <Button
             :label="$t('connections.cancel')"
@@ -160,6 +193,7 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type { IconType, IntegrationField, PreflightResult } from "@pipelab/shared";
 import { useAPI } from "@renderer/composables/api";
+import { followExternalLink } from "../utils/external-link";
 import { vTour } from "@renderer/tour";
 import Button from "primevue/button";
 import Dialog from "primevue/dialog";
@@ -167,7 +201,12 @@ import InputText from "primevue/inputtext";
 import Message from "primevue/message";
 import EditorIconTile from "./EditorIconTile.vue";
 import ServiceIcon from "./ServiceIcon.vue";
-import { connectionTestMessage } from "../utils/connection-test";
+import {
+  connectionTestButtonLabel,
+  connectionTestMessage,
+  connectionTestProgressDetails,
+  type ConnectionTestProgressState,
+} from "../utils/connection-test";
 
 const props = defineProps<{
   visible: boolean;
@@ -176,16 +215,22 @@ const props = defineProps<{
   providerLabel: string;
   providerIcon?: IconType;
   fields?: IntegrationField[];
+  /** What the connection is for and how it signs in, shown under the Name field. */
+  description?: string;
+  /** Where to learn how to get the credentials this connection needs. */
+  helpUrl?: string;
   ready: boolean;
   saving: boolean;
   testable: boolean;
   testing: boolean;
+  /** What a running test reports, such as a download's percent. */
+  testProgress?: ConnectionTestProgressState;
   testResult?: PreflightResult;
 }>();
 defineEmits<{ close: []; cancel: []; save: []; test: [] }>();
 const name = defineModel<string>("name", { required: true });
-const email = defineModel<string>("email", { required: true });
-const apiKey = defineModel<string>("apiKey", { required: true });
+const email = defineModel<string>("email", { default: "" });
+const apiKey = defineModel<string>("apiKey", { default: "" });
 const values = defineModel<Record<string, string>>("values", { required: true });
 const { t } = useI18n();
 const api = useAPI();
@@ -216,6 +261,11 @@ const browseForPath = async (field: IntegrationField) => {
 </script>
 
 <style scoped>
+.connection-test-details {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
 .connection-settings,
 .connection-settings-fields {
   display: grid;
@@ -239,6 +289,17 @@ const browseForPath = async (field: IntegrationField) => {
   color: var(--p-text-color);
   font-size: 0.78rem;
   font-weight: 600;
+}
+
+.connection-settings-help {
+  color: var(--pl-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+.connection-settings-link {
+  width: fit-content;
+  color: var(--p-primary-color);
+  font-size: 0.75rem;
 }
 
 .connection-path-field {
@@ -270,8 +331,19 @@ const browseForPath = async (field: IntegrationField) => {
   width: 100%;
 }
 
+.connection-test-button {
+  display: inline-flex;
+}
+
 .connection-settings-actions {
   margin-inline-start: auto;
   justify-content: flex-end;
+}
+</style>
+
+<style>
+/* The tooltip lives outside the component, and lists one action per line. */
+.connection-test-tooltip .p-tooltip-text {
+  white-space: pre-line;
 }
 </style>

@@ -19,7 +19,12 @@ export * from "./workflow-tasks/filesystem";
 export * from "./release/builtins";
 export { buildCoreReleaseRegistry } from "./release/registry";
 export * from "./release/workflow-value-requirements";
-export { listPreflightDestinations, PreflightFailedError } from "./release/preflight";
+export {
+  listPreflightDestinations,
+  PreflightFailedError,
+  preflightSkipped,
+  workflowForRun,
+} from "./release/preflight";
 export { builtInProviders } from "./providers-registry";
 export * from "./server";
 export * from "./desktop-host";

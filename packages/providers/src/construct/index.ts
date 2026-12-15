@@ -13,7 +13,12 @@ export { discoverBrowserProfiles, inspectChromiumProfile } from "./browser-profi
 import { constructWorkflowTaskFactories } from "./export-c3p";
 import { constructMetadata, constructSourceDescriptor, constructVersionKeywords } from "./metadata";
 import { constructProducer } from "./producer";
-import { checkConstructPreflight, testConstructConnection } from "./preflight";
+import {
+  checkConstructPreflight,
+  checkConstructSource,
+  reconnectConstructSource,
+  testConstructConnection,
+} from "./preflight";
 
 let browserProfiles: BrowserProfileOption[] | undefined;
 let browserProfileScan: Promise<BrowserProfileOption[]> | undefined;
@@ -152,6 +157,8 @@ export const provider = createProviderDefinition({
   workflowTasks: constructWorkflowTaskFactories,
   connectionTests: { "@pipelab/plugin-construct": testConstructConnection },
   preflights: { "@pipelab/plugin-construct/export-construct-project": checkConstructPreflight },
+  sourceChecks: { [constructSource.id]: checkConstructSource },
+  sourceReconnects: { [constructSource.id]: reconnectConstructSource },
 });
 
 export { constructWorkflowTaskFactories };

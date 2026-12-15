@@ -49,6 +49,23 @@ export const useFiles = defineStore("files", () => {
     });
   };
 
+  /** Chooses (or with an empty id, clears) the connection a project uses for an editor-only integration. */
+  const setProjectIntegration = async (
+    projectId: string,
+    provider: string,
+    connectionId: string,
+  ) => {
+    await update((state) => {
+      const project = state.projects.find((candidate) => candidate.id === projectId);
+      if (!project) throw new Error(`Project '${projectId}' does not exist.`);
+      const next = { ...project.integrations };
+      if (connectionId) next[provider] = connectionId;
+      else delete next[provider];
+      if (Object.keys(next).length) project.integrations = next;
+      else delete project.integrations;
+    });
+  };
+
   const saveWorkflow = async (flow: ReleaseConfig) => {
     const result = await api.execute("workflow:save", {
       workflowId: flow.id,
@@ -82,6 +99,7 @@ export const useFiles = defineStore("files", () => {
     load,
     update,
     removeProject,
+    setProjectIntegration,
     saveWorkflow,
     removeWorkflow,
   };

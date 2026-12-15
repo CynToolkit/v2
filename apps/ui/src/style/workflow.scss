@@ -219,3 +219,28 @@ label.text-xs.font-bold {
 .status-failed {
   --pl-status-color: var(--pl-danger);
 }
+
+/* "New …" entry pinned at the bottom of a Select's list (footer slot). */
+.select-create {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  border-top: 1px solid var(--pl-border);
+  background: transparent;
+  color: var(--p-primary-color);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.select-create:hover {
+  background: var(--pl-hover);
+}
+.select-create:focus-visible {
+  outline: none;
+  box-shadow: var(--pl-ring);
+}

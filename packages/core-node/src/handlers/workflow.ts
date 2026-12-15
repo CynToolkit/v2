@@ -23,10 +23,13 @@ import {
   type BuildHistoryEntry,
   type ExecutionStep,
   type LogEntry,
+  type PreflightResult,
+  type ReleaseSourceTestInput,
   type ReleaseConfig,
   type ValidationIssue,
   type ReleaseNotificationEvent,
   parseReleaseConfig,
+  PREFLIGHT_TASK_ID,
   useLogger,
 } from "@pipelab/shared";
 import { CacheFolder, PipelabContext } from "../context";
@@ -49,11 +52,21 @@ import {
   releaseConfigForHost,
 } from "../release/plan-for-host";
 import { builtInProviders } from "../providers-registry";
-import { testConnection } from "./connection-test";
+import { contextOnlyServices, testConnection } from "./connection-test";
+import { ConnectionTestPrompts } from "./connection-test-prompts";
+import { discoverConnection } from "./connection-discovery";
 import { selectReleaseHookArtifacts } from "../release/hook-artifacts";
 import { applyRetention } from "../release/apply-retention";
 import { dispatchRunNotifications } from "../release/notifications";
-import { PreflightFailedError, runPreflights, type PreflightOutcome } from "../release/preflight";
+import {
+  preflightSkipped,
+  runPreflights,
+  workflowForRun,
+  type PreflightOutcome,
+  type PreflightScope,
+} from "../release/preflight";
+import { readConnectionTestStates, recordConnectionTest } from "./connection-test-state";
+import { createPreflightTask } from "../workflow-tasks/preflight";
 import type { ExecuteWorkflowOptionsRelease } from "./workflow.types";
 
 // Run IDs are positional CLI arguments, so they cannot start with a hyphen.
@@ -140,6 +153,10 @@ const executionPlan = (workflow: Workflow) =>
       : {}),
   }));
 
+/** The code a history entry gives a step error; a failed preflight has its own. */
+const stepErrorCode = (errorName: string) =>
+  errorName === "PreflightFailedError" ? "PREFLIGHT_FAILED" : errorName;
+
 export const applyWorkflowEventToHistory = (
   steps: ExecutionStep[],
   logs: LogEntry[],
@@ -208,6 +225,17 @@ export const applyWorkflowEventToHistory = (
       step.status = "running";
       step.startTime = event.timestamp;
       return;
+    case "step.progress": {
+      const { message, percent } = event;
+      // A report with neither field clears the progress.
+      if (message === undefined && percent === undefined) delete step.progress;
+      else
+        step.progress = {
+          ...(message !== undefined ? { message } : {}),
+          ...(percent !== undefined ? { percent } : {}),
+        };
+      return;
+    }
     case "step.log": {
       const log: LogEntry = {
         id: nanoid(),
@@ -221,22 +249,25 @@ export const applyWorkflowEventToHistory = (
       return;
     }
     case "step.completed":
+      delete step.progress;
       step.status = "completed";
       step.endTime = event.timestamp;
       step.duration = event.duration;
       step.output = event.outputs;
       return;
     case "step.failed":
+      delete step.progress;
       step.status = "failed";
       step.endTime = event.timestamp;
       step.duration = event.duration;
       step.error = {
         message: event.error.message,
-        code: event.error.name,
+        code: stepErrorCode(event.error.name),
         timestamp: event.timestamp,
       };
       return;
     case "step.skipped":
+      delete step.progress;
       step.status = "skipped";
       step.blockedBy = [...event.blockedBy];
       step.endTime = event.timestamp;
@@ -293,7 +324,7 @@ export interface ExecuteWorkflowOptions {
   skipPreflight?: boolean;
 }
 
-function prepareWorkflowExecution(stored: ReleaseConfig, options: ExecuteWorkflowOptions) {
+export function prepareWorkflowExecution(stored: ReleaseConfig, options: ExecuteWorkflowOptions) {
   const version = options.release?.version?.trim() || "0.0.0";
   const runEnvironment = Object.freeze({ ...(options.env ?? process.env) });
   const releaseNotes = options.release?.description?.trim() || "";
@@ -390,7 +421,18 @@ const executeWorkflowInternal = async (
     );
   const { version, runEnvironment, releaseNotes, prepared, valueResolver } =
     prepareWorkflowExecution(stored, options);
-  const { config, workflow, connectionRequirements, requiredEnvironmentVariables } = prepared;
+  const { config, connectionRequirements, requiredEnvironmentVariables } = prepared;
+  const skipPreflight = preflightSkipped(config, options);
+  const preflightScope: PreflightScope = {
+    workflow: prepared.workflow,
+    config,
+    providers: builtInProviders,
+    registry: prepared.registry,
+    connectionRequirements,
+  };
+  // The preflight is the run's first step, so every check shows in the run and nothing else starts
+  // before it passes.
+  const workflow = workflowForRun(prepared, builtInProviders, options);
   const hasEnabledBeforeBuildHooks = config.builds.some((build) =>
     build.beforeBuild?.some((hook) => hook.enabled),
   );
@@ -506,8 +548,6 @@ const executeWorkflowInternal = async (
           temporaryDirectory: tmpdir(),
         }).createTempFolder("pipelab-workflow-")
       : undefined;
-  const skipPreflight =
-    options.skipPreflight === true || config.settings?.checkDestinations === false;
   const pruneOldRuns = async () => {
     if (!persistHistory) return;
     try {
@@ -551,7 +591,18 @@ const executeWorkflowInternal = async (
     });
   let result: WorkflowResult;
   let preflightOutcomes: PreflightOutcome[] | undefined;
-  let preflightFailure: PreflightFailedError | undefined;
+  const preflightMetadata = () =>
+    skipPreflight
+      ? { preflight: "skipped" }
+      : preflightOutcomes
+        ? {
+            preflight: valueResolver.redactObject(
+              preflightOutcomes.map(({ destinationId, destination, result }) =>
+                Object.assign({ destinationId, destination }, result),
+              ),
+            ),
+          }
+        : {};
   try {
     await options.onRunCreated?.(buildId);
     const workspaceRoot = temporaryRunRoot
@@ -594,43 +645,18 @@ const executeWorkflowInternal = async (
       services,
       createWorkflowTaskRegistry(workflowTaskFactories, services),
     );
-    const logPreflight = (level: LogEntry["level"], message: string) => {
-      liveLogs.push({
-        id: nanoid(),
-        timestamp: Date.now(),
-        level,
-        message: valueResolver.redactString(message),
-        source: "preflight",
-      });
-    };
-    if (skipPreflight) {
-      logPreflight("warn", "Preflight skipped: destinations were not checked before the run.");
-    } else {
-      preflightOutcomes = await runPreflights({
-        workflow,
-        config,
-        providers: builtInProviders,
-        registry: prepared.registry,
-        valueResolver,
-        services,
-        signal: options.signal,
-      });
-      for (const outcome of preflightOutcomes) {
-        const { result } = outcome;
-        logPreflight(
-          result.status === "failed" ? "error" : "info",
-          result.status === "failed"
-            ? `${outcome.destination}: ${result.message}`
-            : result.status === "unverifiable"
-              ? `${outcome.destination}: not verified (${result.reason})`
-              : `${outcome.destination}: verified`,
-        );
-      }
-      if (preflightOutcomes.some((outcome) => outcome.result.status === "failed")) {
-        preflightFailure = new PreflightFailedError(preflightOutcomes);
-        throw preflightFailure;
-      }
-    }
+    tasks[PREFLIGHT_TASK_ID] = createPreflightTask({
+      scope: preflightScope,
+      run: { valueResolver, services },
+      onOutcomes: (outcomes) => {
+        preflightOutcomes = outcomes;
+      },
+      // A run that keeps no data does not leave its findings in the Connections list either.
+      onConnectionTested: persistHistory
+        ? ({ pluginName, values }, result) =>
+            recordConnectionTest(context, pluginName, values, result)
+        : undefined,
+    });
     // tslog's level methods take either a message or a fields object first, while the workflow
     // logger contract is variadic `unknown`, so the first argument is narrowed here.
     const emit = (level: "info" | "warn" | "error", [first, ...rest]: unknown[]) => {
@@ -665,58 +691,24 @@ const executeWorkflowInternal = async (
     }
     await flushLiveHistory();
     const finalStatus = options.signal?.aborted ? ("cancelled" as const) : ("failed" as const);
-    // A destination that failed its preflight is the failing step; every other step was never started.
-    const preflightFailureOf = (stepId: string) => {
-      const result = preflightFailure?.outcomes.find(
-        (outcome) => outcome.stepId === stepId,
-      )?.result;
-      return result?.status === "failed" ? result : undefined;
-    };
-    const steps = liveSteps.map((step) => ({
+    const steps = liveSteps.map(({ progress: _unfinished, ...step }) => ({
       ...step,
-      ...(preflightFailureOf(step.id)
-        ? {
-            error: {
-              message: valueResolver.redactString(preflightFailureOf(step.id)!.message),
-              code: "PREFLIGHT_FAILED",
-              timestamp: Date.now(),
-            },
-          }
-        : {}),
       status:
         observedSteps.get(step.id) === "completed"
           ? ("completed" as const)
           : observedSteps.get(step.id) === "skipped"
             ? ("skipped" as const)
-            : preflightFailure
-              ? preflightFailureOf(step.id)
+            : finalStatus === "cancelled"
+              ? ("cancelled" as const)
+              : observedSteps.get(step.id) === "running" || observedSteps.get(step.id) === "failed"
                 ? ("failed" as const)
-                : ("skipped" as const)
-              : finalStatus === "cancelled"
-                ? ("cancelled" as const)
-                : observedSteps.get(step.id) === "running" ||
-                    observedSteps.get(step.id) === "failed"
-                  ? ("failed" as const)
-                  : step.status,
+                : step.status,
       ...(observedSteps.get(step.id) === "running" ||
       observedSteps.get(step.id) === "failed" ||
-      preflightFailureOf(step.id) ||
       finalStatus === "cancelled"
         ? { endTime: Date.now() }
         : {}),
     }));
-    const preflightMetadata = () =>
-      skipPreflight
-        ? { preflight: "skipped" }
-        : preflightOutcomes
-          ? {
-              preflight: valueResolver.redactObject(
-                preflightOutcomes.map(({ destinationId, destination, result }) =>
-                  Object.assign({ destinationId, destination }, result),
-                ),
-              ),
-            }
-          : {};
     const errorMessage = valueResolver.redactString(
       error instanceof Error ? error.message : String(error),
     );
@@ -744,11 +736,12 @@ const executeWorkflowInternal = async (
           metadata: { replay, ...preflightMetadata() },
           error: {
             message: errorMessage,
-            code: preflightFailure
-              ? "PREFLIGHT_FAILED"
-              : finalStatus === "cancelled"
-                ? "CANCELLED"
-                : "FAILED",
+            code:
+              error instanceof Error && error.name === "PreflightFailedError"
+                ? "PREFLIGHT_FAILED"
+                : finalStatus === "cancelled"
+                  ? "CANCELLED"
+                  : "FAILED",
             timestamp: Date.now(),
           },
         },
@@ -788,7 +781,17 @@ const executeWorkflowInternal = async (
     endTime: Date.now(),
     duration: Date.now() - startTime,
     artifacts: historyArtifacts(result),
-    deliveries: result.deliveries,
+    // Name each delivery's destination as configured, so the run page can show it later even
+    // if the workflow is renamed or edited.
+    deliveries: result.deliveries.map((delivery) => ({
+      ...delivery,
+      destinationName:
+        delivery.destinationName ??
+        config.destinations
+          .find((destination) => destination.id === delivery.destinationId)
+          ?.name?.trim() ??
+        undefined,
+    })),
     output: result.outputs,
     logs: [...liveLogs],
     steps: Object.values(result.steps).map((step) => {
@@ -807,7 +810,11 @@ const executeWorkflowInternal = async (
         logs: live?.logs ?? [],
         output: step.outputs,
         error: step.error
-          ? { message: step.error.message, code: step.error.name, timestamp: step.completedAt }
+          ? {
+              message: step.error.message,
+              code: stepErrorCode(step.error.name),
+              timestamp: step.completedAt,
+            }
           : undefined,
         ...(step.blockedBy?.length ? { blockedBy: step.blockedBy } : {}),
       };
@@ -818,7 +825,7 @@ const executeWorkflowInternal = async (
       (step) => step.status === "failed" || step.status === "skipped",
     ).length,
     cancelledSteps: 0,
-    metadata: { replay, ...(skipPreflight ? { preflight: "skipped" } : {}) },
+    metadata: { replay, ...preflightMetadata() },
   });
   if (persistHistory) {
     await history.update(buildId, historyUpdate, projectId);
@@ -853,9 +860,13 @@ const executeWorkflowInternal = async (
 };
 
 const activeRuns = new WorkflowRunCancellationRegistry();
+const connectionTestPrompts = new ConnectionTestPrompts();
 
 /** Abort every in-flight workflow run (used when the hosting process shuts down). */
-export const cancelAllWorkflowRuns = () => activeRuns.cancelAll();
+export const cancelAllWorkflowRuns = () => {
+  activeRuns.cancelAll();
+  connectionTestPrompts.cancelAll();
+};
 
 export const registerWorkflowHandlers = (context: PipelabContext) => {
   const { handle } = useAPI();
@@ -879,6 +890,30 @@ export const registerWorkflowHandlers = (context: PipelabContext) => {
         data: { type: "error", ipcError: error instanceof Error ? error.message : String(error) },
       });
     }
+  });
+  const runSourceCheck = async (
+    registry: "sourceChecks" | "sourceReconnects",
+    activity: string,
+    { provider, config }: ReleaseSourceTestInput,
+  ): Promise<PreflightResult> => {
+    const check = builtInProviders.find((candidate) => candidate[registry]?.[provider])?.[
+      registry
+    ]?.[provider];
+    if (!check) return { status: "unverifiable", reason: "This source has nothing to do here." };
+    return check({ config, services: contextOnlyServices(context, activity) }).catch(
+      (error: unknown): PreflightResult => ({
+        status: "unverifiable",
+        reason: error instanceof Error ? error.message : String(error),
+      }),
+    );
+  };
+  handle("release:source:test", async (_, { send, value }) => {
+    const result = await runSourceCheck("sourceChecks", "testing a source", value);
+    await send({ type: "end", data: { type: "success", result } });
+  });
+  handle("release:source:reconnect", async (_, { send, value }) => {
+    const result = await runSourceCheck("sourceReconnects", "reconnecting a source", value);
+    await send({ type: "end", data: { type: "success", result } });
   });
   handle("release:producer:inspect", async (_, { send, value }) => {
     try {
@@ -927,17 +962,34 @@ export const registerWorkflowHandlers = (context: PipelabContext) => {
         },
       }),
   );
-  handle(
-    "connection:test",
-    async (_, { send, value }) =>
-      await send({
-        type: "end",
-        data: {
-          type: "success",
-          result: await testConnection(builtInProviders, context, value),
-        },
+  handle("connection:test", async (_, { send, value }) => {
+    const result = await testConnection(builtInProviders, context, value, {
+      interactive: true,
+      report: (progress) => void send({ type: "progress", data: progress }),
+      prompt: connectionTestPrompts.promptFor({
+        open: (data) => void send({ type: "prompt", data }),
+        close: (id) => void send({ type: "prompt-closed", data: { id } }),
       }),
-  );
+    });
+    await recordConnectionTest(context, value.pluginName, value.values, result);
+    await send({ type: "end", data: { type: "success", result } });
+  });
+  handle("connection:test:answer", async (_, { send, value }) => {
+    connectionTestPrompts.answer(value);
+    await send({ type: "end", data: { type: "success", result: "ok" } });
+  });
+  handle("connection:discover", async (_, { send, value }) => {
+    await send({
+      type: "end",
+      data: { type: "success", result: await discoverConnection(builtInProviders, context, value) },
+    });
+  });
+  handle("connection:test-states", async (_, { send, value }) => {
+    await send({
+      type: "end",
+      data: { type: "success", result: await readConnectionTestStates(context, value.hashes) },
+    });
+  });
   handle("workflow:execute", async (_, { send, value }) => {
     const controller = new AbortController();
     let runId: string | undefined;

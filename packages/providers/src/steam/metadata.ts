@@ -9,13 +9,13 @@ export const steamDestinationDescriptor: ReleaseDestinationDescriptor = {
     {
       key: "accountConnectionId",
       type: "connection",
-      integration: "@pipelab/plugin-steam",
+      integration: "Steam Account",
       label: "Steam account",
       required: true,
     },
-    { key: "appId", type: "text", label: "Steam App ID", required: true },
+    { key: "appId", type: "text", label: "Steam app", required: true, discovered: true },
   ],
-  slotFields: [{ key: "depotId", type: "text", label: "Depot ID", required: true }],
+  slotFields: [{ key: "depotId", type: "text", label: "Depot", required: true, discovered: true }],
   createDefaultConfig: () => ({ accountConnectionId: "", appId: "" }),
 };
 
@@ -36,6 +36,23 @@ export const steamMetadata = {
           label: "Steam Username",
           type: "text",
           placeholder: "e.g., steam_user",
+        },
+      ],
+    },
+    {
+      name: "Steam Publisher",
+      description: "Lists your Steam apps and depots in the editor. Never used for uploads.",
+      helpUrl: "https://partner.steamgames.com/pub/groups/",
+      testable: true,
+      editorOnly: true,
+      fields: [
+        {
+          key: "webApiKey",
+          label: "Publisher Web API key",
+          type: "password",
+          placeholder: "Publisher Web API key",
+          description:
+            "Create it in Steamworks under Users & Permissions > Manage Groups > Create WebAPI Key. It is stored encrypted on this computer and only sent to partner.steam-api.com.",
         },
       ],
     },

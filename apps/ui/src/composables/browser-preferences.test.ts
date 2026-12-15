@@ -17,10 +17,18 @@ describe("browser preferences", () => {
   it("loads only supported theme and locale values", () => {
     expect(
       readBrowserPreferences(storage({ "pipelab.theme": "dark", "pipelab.locale": "fr-FR" })),
-    ).toEqual({ theme: "dark", locale: "fr-FR" });
+    ).toEqual({ theme: "dark", locale: "fr-FR", timeFormat: "auto" });
     expect(
       readBrowserPreferences(storage({ "pipelab.theme": "sepia", "pipelab.locale": "unknown" })),
-    ).toEqual({ theme: "light", locale: "en-US" });
+    ).toEqual({ theme: "light", locale: "auto", timeFormat: "auto" });
+    expect(readBrowserPreferences(storage({ "pipelab.locale": "auto" })).locale).toBe("auto");
+  });
+
+  it("loads a saved time format and ignores unknown ones", () => {
+    expect(readBrowserPreferences(storage({ "pipelab.timeFormat": "24h" })).timeFormat).toBe("24h");
+    expect(readBrowserPreferences(storage({ "pipelab.timeFormat": "military" })).timeFormat).toBe(
+      "auto",
+    );
   });
 
   it("applies a browser preference only after its storage write succeeds", () => {

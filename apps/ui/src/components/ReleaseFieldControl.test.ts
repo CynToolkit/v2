@@ -33,8 +33,8 @@ const mountField = (
   fieldDefinition: ReleaseFieldDefinition = field,
   options: Array<{ label: string; value: string }> = [],
   connectionBinding = "",
-  connectionBindingSuggestion?: { label: string; value: string },
   allowPathEdit = false,
+  extraProps: Record<string, unknown> = {},
 ) => {
   const root = document.createElement("div");
   const updates: unknown[] = [];
@@ -48,8 +48,8 @@ const mountField = (
         options,
         inputId: "field-title",
         connectionBinding: binding.value,
-        connectionBindingSuggestion,
         allowPathEdit,
+        ...extraProps,
         "onUpdate:value": (nextValue: unknown) => updates.push(nextValue),
         "onUpdate:connection-binding": (nextValue: string) => {
           binding.value = nextValue;
@@ -127,7 +127,6 @@ describe("ReleaseFieldControl", () => {
       { key: "path", type: "directory", label: "Folder" },
       [],
       "",
-      undefined,
       true,
     );
 
@@ -149,7 +148,6 @@ describe("ReleaseFieldControl", () => {
       { key: "projectPath", type: "directory", label: "Project folder" },
       [],
       "",
-      undefined,
       true,
     );
     const input = root.querySelector("#field-title") as HTMLInputElement | null;
@@ -275,7 +273,7 @@ describe("ReleaseFieldControl", () => {
       { key: "path", type: "directory", label: "Folder" },
       { key: "secret", type: "password", label: "Secret" },
     ] as ReleaseFieldDefinition[]) {
-      const { root } = mountField("", definition, [], "", undefined, true);
+      const { root } = mountField("", definition, [], "", true);
       const row = root.querySelector(".field-control-row");
       expect(row?.lastElementChild).toBe(environmentToggle(root));
       expect(row?.firstElementChild).not.toBe(environmentToggle(root));
@@ -470,26 +468,158 @@ describe("ReleaseFieldControl", () => {
     expect(bound.root.querySelector('[data-pc-section="clearicon"]')).toBeNull();
   });
 
-  it("requires explicit confirmation before applying a unique compatible Connection suggestion", async () => {
-    const { root, bindingUpdates } = mountField(
-      "steam-publish",
-      { key: "account", type: "connection", label: "Steam account", integration: "steam" },
-      [{ label: "Production · Steam Account", value: "steam-prod" }],
-      "",
-      { label: "Production · Steam Account", value: "steam-prod" },
-    );
+  const appId: ReleaseFieldDefinition = {
+    key: "appId",
+    type: "text",
+    label: "App ID",
+    discovered: true,
+  };
+  const discovered = [{ label: "Spacewar · 480", value: "480" }];
 
-    expect(root.querySelector('[role="status"]')?.textContent).toContain(
-      "Production · Steam Account",
-    );
-    expect(bindingUpdates).toEqual([]);
+  it("turns a discovered text field into a strict, filterable picker", () => {
+    const { root } = mountField("480", appId, discovered, "", false, {
+      discovery: { status: "ready" },
+    });
 
-    const confirm = [...root.querySelectorAll("button")].find((button) =>
-      button.textContent?.includes("Use this Connection"),
+    expect(root.querySelector(".p-select")).not.toBeNull();
+    expect(root.querySelector(".p-select")?.getAttribute("aria-disabled")).not.toBe("true");
+    expect(root.querySelector("input.p-select-label")).toBeNull();
+    expect(root.querySelector(".suggestion-chip")).toBeNull();
+  });
+
+  it("keeps the saved value but not editable while the list is missing, with the way out", () => {
+    const message = mountField("123", appId, [], "", false, {
+      discovery: {
+        status: "unavailable",
+        message: "No connection.",
+        link: { to: "/integrations", label: "Open Integrations" },
+        retry: true,
+      },
+    });
+
+    expect(message.root.querySelector(".p-select")?.classList.contains("p-disabled")).toBe(true);
+    expect(message.root.textContent).toContain("123");
+    expect(message.root.querySelector(".discovery-note")?.textContent).toContain("No connection.");
+    expect(message.root.querySelector(".discovery-note")?.textContent).toContain(
+      "Open Integrations",
     );
-    expect(confirm).toBeDefined();
-    confirm?.click();
-    await nextTick();
-    expect(bindingUpdates).toEqual(["steam-prod"]);
+    expect(message.root.querySelector(".discovery-retry")).not.toBeNull();
+  });
+
+  it("warns, without erasing it, when the saved value is not in the account's list", () => {
+    const { root, updates } = mountField("999", appId, discovered, "", false, {
+      discovery: { status: "ready" },
+    });
+
+    expect(root.textContent).toContain("999");
+    expect(root.querySelector(".field-issue-warning")?.textContent).toContain("999");
+    expect(updates).toEqual([]);
+  });
+
+  it("is a plain text field when no discovery is offered", () => {
+    const { root } = mountField("123", appId);
+
+    expect(root.querySelector(".p-select")).toBeNull();
+    expect((root.querySelector("#field-title") as HTMLInputElement).value).toBe("123");
+  });
+
+  describe("Test and Reconnect buttons", () => {
+    const profile: ReleaseFieldDefinition = {
+      key: "profilePath",
+      type: "select",
+      label: "Browser profile",
+      testable: true,
+      reconnectable: true,
+    };
+    const listed = [{ label: "Chromium / Default", value: "/profiles/default" }];
+
+    it("offers a Test button that asks the host to test the current value", () => {
+      const onTest = vi.fn();
+      const { root } = mountField("/profiles/default", profile, listed, "", false, { onTest });
+
+      const button = root.querySelector<HTMLButtonElement>(".field-test");
+      expect(button?.getAttribute("aria-label")).toBe("Test Browser profile");
+      button?.click();
+
+      expect(onTest).toHaveBeenCalledOnce();
+    });
+
+    it("offers a Reconnect button that asks the host to open the browser", () => {
+      const onReconnect = vi.fn();
+      const { root } = mountField("/profiles/default", profile, listed, "", false, {
+        onReconnect,
+      });
+
+      const button = root.querySelector<HTMLButtonElement>(".field-reconnect");
+      expect(button?.getAttribute("aria-label")).toBe("Open Browser profile to sign in");
+      button?.click();
+
+      expect(onReconnect).toHaveBeenCalledOnce();
+    });
+
+    it("shows what the test found as chips, each with its tooltip", () => {
+      const { root } = mountField("/profiles/default", profile, listed, "", false, {
+        test: {
+          status: "verified",
+          lines: ["Signed in to Construct"],
+          facts: [
+            { label: "Edition", value: "Free", description: "The licence of the session." },
+            { label: "Addons", value: "3" },
+          ],
+        },
+      });
+
+      const chips = [...root.querySelectorAll(".test-facts li")].map((chip) => [
+        chip.querySelector(".fact-label")?.textContent,
+        chip.querySelector(".fact-value")?.textContent,
+      ]);
+      expect(chips).toEqual([
+        ["Edition", "Free"],
+        ["Addons", "3"],
+      ]);
+    });
+
+    it("shows a warning as a warning", () => {
+      const { root } = mountField("/profiles/default", profile, listed, "", false, {
+        test: { status: "unverifiable", lines: ["Runs as a visitor"] },
+      });
+
+      const result = root.querySelector(".field-test-result");
+      expect(result?.classList.contains("field-test-unverifiable")).toBe(true);
+      expect(result?.querySelector(".pi-exclamation-triangle")).not.toBeNull();
+    });
+
+    it("has no Test button unless the field is testable", () => {
+      const { root } = mountField("/profiles/default", { ...profile, testable: undefined }, listed);
+
+      expect(root.querySelector(".field-test")).toBeNull();
+    });
+
+    it("has nothing to test while the field is empty", () => {
+      const { root } = mountField("", profile, listed);
+
+      expect(root.querySelector(".field-test")?.hasAttribute("disabled")).toBe(true);
+    });
+
+    it("says it is checking while the test runs", () => {
+      const { root } = mountField("/profiles/default", profile, listed, "", false, {
+        test: { status: "running", lines: [] },
+      });
+
+      expect(root.querySelector(".field-test-result")?.textContent).toContain(
+        "Checking the profile",
+      );
+    });
+
+    it("shows what Pipelab saw", () => {
+      const { root } = mountField("/profiles/default", profile, listed, "", false, {
+        test: { status: "verified", lines: ["Signed in to Construct", "Construct addons found"] },
+      });
+
+      const result = root.querySelector(".field-test-result");
+      expect(result?.classList.contains("field-test-verified")).toBe(true);
+      expect(result?.textContent).toContain("Signed in to Construct");
+      expect(result?.textContent).toContain("Construct addons found");
+    });
   });
 });

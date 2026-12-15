@@ -68,17 +68,12 @@
             <div class="artifact-content">
               <strong class="artifact-name">{{ artifact.displayName }}</strong>
               <div class="artifact-metadata" :aria-label="$t('workflow-artifacts.details')">
+                <span v-if="artifact.sourceStep">{{ artifact.sourceStep }}</span>
                 <span v-if="artifact.releaseVersion"
                   >{{ $t("workflow-artifacts.release") }} {{ artifact.releaseVersion }}</span
                 >
-                <span v-if="artifact.platform"
-                  >{{ $t("workflow-artifacts.platform") }}: {{ artifact.platform }}</span
-                >
                 <span v-if="artifact.architecture"
                   >{{ $t("workflow-artifacts.architecture") }}: {{ artifact.architecture }}</span
-                >
-                <span v-if="artifact.format"
-                  >{{ $t("workflow-artifacts.format") }}: {{ artifact.format }}</span
                 >
                 <span v-if="artifact.kind"
                   >{{ $t("workflow-artifacts.kind") }}: {{ artifact.kind }}</span
@@ -88,7 +83,7 @@
                 </span>
               </div>
               <div class="artifact-provenance">
-                <span>{{ formatDate(artifact.runDate) }}</span>
+                <span>{{ formatDateTime(artifact.runDate) }}</span>
                 <span aria-hidden="true">·</span>
                 <span>{{ artifact.runLabel }} · #{{ shortId(artifact.runId) }}</span>
                 <Tag v-if="artifact.localPath" :value="$t('home.local')" severity="secondary" />
@@ -99,25 +94,12 @@
               </div>
             </div>
           </div>
-          <div class="artifact-actions">
-            <Button
-              v-if="artifact.localPath"
-              :label="$t('home.open')"
-              icon="mdi mdi-folder-open-outline"
-              text
-              size="small"
-              :aria-label="$t('workflow-artifacts.open', { name: artifact.displayName })"
-              @click="openArtifact(artifact.localPath)"
-            />
-            <Button
-              v-if="artifact.hostedArtifactId"
-              :label="$t('cloud.download')"
-              icon="mdi mdi-download"
-              text
-              size="small"
-              :aria-label="$t('workflow-artifacts.download', { name: artifact.displayName })"
-              @click="downloadArtifact(artifact.hostedArtifactId)"
-            />
+          <ArtifactActions
+            :name="artifact.displayName"
+            :path="artifact.localPath"
+            :hosted-artifact-id="artifact.hostedArtifactId"
+            @error="actionError = $event"
+          >
             <Button
               :label="$t('workflow-artifacts.view-run')"
               icon="mdi mdi-open-in-new"
@@ -131,7 +113,7 @@
               "
               @click="viewRun(artifact.runId)"
             />
-          </div>
+          </ArtifactActions>
         </li>
       </ul>
     </main>
@@ -151,6 +133,9 @@ import { useAPI } from "@renderer/composables/api";
 import { aggregateWorkflowArtifacts } from "./workflow-artifacts-state";
 import { useAgentAvailability } from "@renderer/composables/useAgentAvailability";
 import { useI18n } from "vue-i18n";
+import { formatDateTime } from "../utils/format-date";
+import { formatSize } from "../utils/format-size";
+import ArtifactActions from "../components/ArtifactActions.vue";
 
 const route = useRoute();
 const { t } = useI18n();
@@ -216,55 +201,9 @@ const loadArtifacts = async () => {
   }
 };
 
-const formatDate = (timestamp: number) =>
-  new Date(timestamp).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-const formatSize = (bytes: number) => {
-  if (!Number.isFinite(bytes) || bytes < 0) return "—";
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ["KB", "MB", "GB", "TB"];
-  let size = bytes / 1024;
-  let unit = 0;
-  while (size >= 1024 && unit < units.length - 1) {
-    size /= 1024;
-    unit++;
-  }
-  return `${size.toFixed(size >= 10 ? 0 : 1)} ${units[unit]}`;
-};
 const shortId = (id: string) => (id.length > 12 ? id.slice(0, 8) : id);
 const viewRuns = () => router.push(`${basePath.value}/runs`);
 const viewRun = (runId: string) => router.push(`${basePath.value}/runs/${runId}`);
-
-const openArtifact = async (path: string) => {
-  try {
-    const response = await api.openPath(path);
-    if (response.type === "error") actionError.value = response.ipcError;
-  } catch (cause) {
-    actionError.value = cause instanceof Error ? cause.message : String(cause);
-  }
-};
-
-const downloadArtifact = async (hostedArtifactId: string) => {
-  if (!agent.isReady.value) return;
-  try {
-    const response = await api.execute("pipelab-cloud:artifact-download-url", {
-      hostedArtifactId,
-    });
-    if (response.type === "error") {
-      actionError.value = response.ipcError;
-      return;
-    }
-    const link = document.createElement("a");
-    link.href = response.result.url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.click();
-  } catch (cause) {
-    actionError.value = cause instanceof Error ? cause.message : String(cause);
-  }
-};
 
 watch([flowId, projectId], () => {
   artifacts.value = [];

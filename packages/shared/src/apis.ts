@@ -1,4 +1,9 @@
-import type { PreflightResult } from "./plugins/definitions";
+import type {
+  ConnectionDiscoveryResult,
+  ConnectionTestPromptRequest,
+  ConnectionTestProgress,
+  PreflightResult,
+} from "./plugins/definitions";
 import type { AuthError } from "@supabase/supabase-js";
 import type { AppConfig, ConnectionsConfig } from "./config.schema";
 import type { FileRepo } from "./config/projects-definition";
@@ -17,6 +22,17 @@ export interface ReleaseSourceInspection {
   fieldOptions?: Record<string, ReleaseFieldOption[]>;
 }
 
+/** A question a running connection test is waiting on; answer it with `connection:test:answer`. */
+export interface ConnectionTestPromptEvent extends ConnectionTestPromptRequest {
+  id: string;
+}
+
+export interface ConnectionTestAnswerInput {
+  id: string;
+  /** What the person pasted; leave it out to cancel the question (and so the test). */
+  value?: string;
+}
+
 export interface AuthErrorResult {
   error: AuthError | null;
 }
@@ -30,7 +46,15 @@ export interface AuthInvokeResult {
   error: AuthInvokeError | null;
 }
 
-export type BrowserProfileAuthStatus = "authenticated" | "not-authenticated" | "unknown";
+/**
+ * `visitor`: Construct accepted the profile but as nobody, on its free licence. `not-authenticated`:
+ * it gave no session at all.
+ */
+export type BrowserProfileAuthStatus =
+  | "authenticated"
+  | "visitor"
+  | "not-authenticated"
+  | "unknown";
 
 export interface BrowserProfileCandidate {
   browser: string;
@@ -77,6 +101,7 @@ export type IpcDefinition = {
   "fs:createDirectory": [FsReadInput, EndEvent<FsWriteEvent>];
   "fs:getRoots": [void, EndEvent<FsGetRootsEvent>];
   "fs:isPathBlacklisted": [FsReadInput, EndEvent<FsIsPathBlacklistedEvent>];
+  "fs:checkCleanup": [FsReadInput, EndEvent<FsCleanupCheckEvent>];
   "fs:getHomeDirectory": [void, EndEvent<FsReadInput>];
   "shell:openPath": [FsReadInput, EndEvent<void>];
   "dialog:showOpenDialog": [
@@ -96,7 +121,7 @@ export type IpcDefinition = {
   "settings:reset": [SettingsResetInput, EndEvent<"ok">];
 
   "connections:load": [void, EndEvent<ConnectionsConfig>];
-  "connections:save": [ConnectionsSaveInput, EndEvent<"ok">];
+  "connections:save": [ConnectionsSaveInput, EndEvent<ConnectionsSaveResult>];
   "connections:reset": [SettingsResetInput, EndEvent<"ok">];
   "construct:profiles:discover": [
     ConstructProfilesDiscoverInput,
@@ -110,12 +135,38 @@ export type IpcDefinition = {
   "workflow:load": [WorkflowLoadInput, EndEvent<ReleaseConfig>];
   "release:catalog:get": [void, EndEvent<ReleaseCatalog>];
   "release:source:inspect": [ReleaseSourceInspectInput, EndEvent<ReleaseSourceInspection>];
+  /** Reports the state of a source's settings on this machine; never throws. */
+  "release:source:test": [ReleaseSourceTestInput, EndEvent<PreflightResult>];
+  /** Opens what a source's settings sign in to, for the person to sign in again; never throws. */
+  "release:source:reconnect": [ReleaseSourceTestInput, EndEvent<PreflightResult>];
   "release:producer:inspect": [ReleaseProducerInspectInput, EndEvent<ProducerInspection>];
   "release:validate": [ReleaseValidateInput, EndEvent<ReleaseValidateEvent>];
   "release:plan": [ReleasePlanInput, EndEvent<ReleasePlan>];
   "release:resolve-defaults": [ReleaseValidateInput, EndEvent<ReleaseConfig>];
   /** Read-only credential check for a connection; never throws, unsupported types are unverifiable. */
-  "connection:test": [ConnectionTestInput, EndEvent<PreflightResult>];
+  "connection:test": [
+    ConnectionTestInput,
+    (
+      | { type: "progress"; data: ConnectionTestProgress }
+      /** The test waits for the person to answer; a new prompt replaces the previous one. */
+      | { type: "prompt"; data: ConnectionTestPromptEvent }
+      /** The prompt no longer needs an answer: it was answered elsewhere or the test moved on. */
+      | { type: "prompt-closed"; data: { id: string } }
+      | EndEvent<PreflightResult>
+    ),
+  ];
+  /** Answers (or cancels) the question a running `connection:test` is waiting on. */
+  "connection:test:answer": [ConnectionTestAnswerInput, EndEvent<"ok">];
+  /** Read-only lookup of what a connection can reach; never throws, failures are `unavailable`. */
+  "connection:discover": [ConnectionDiscoverInput, EndEvent<ConnectionDiscoveryResult>];
+  /**
+   * The last verified or failed result for each requested hash, from the Test button or a run's
+   * preflight. Results never expire: a newer test or preflight of the same values replaces them.
+   */
+  "connection:test-states": [
+    ConnectionTestStatesInput,
+    EndEvent<Record<string, ConnectionTestState>>,
+  ];
   "workflow:save": [WorkflowSaveInput, EndEvent<"ok">];
   "workflow:delete": [WorkflowLoadInput, EndEvent<"ok">];
   /** Applies the workflow's saved retention policy now; returns what was removed. */
@@ -169,7 +220,16 @@ export type Events<KEY extends Channels> = IpcDefinition[KEY][1];
 export type End<KEY extends Channels> = Extract<IpcDefinition[KEY][1], EndEventShape>["data"];
 
 export type { RequestId } from "./ipc.types";
-export type { ConnectionTestInput, FsDirectoryEntry, FsRoot } from "./apis.types";
+export type {
+  ConnectionDiscoverInput,
+  ConnectionTestInput,
+  ConnectionTestState,
+  ConnectionTestStatesInput,
+  FsDirectoryEntry,
+  FsRoot,
+  ReleaseSourceTestInput,
+  ConnectionsSaveResult,
+} from "./apis.types";
 import type {
   FsReadInput,
   FsReadEvent,
@@ -179,19 +239,25 @@ import type {
   FsListDirectoryEvent,
   FsGetRootsEvent,
   FsIsPathBlacklistedEvent,
+  FsCleanupCheckEvent,
   ProvidersMetadataGetEvent,
   SettingsSaveInput,
   SettingsResetInput,
   ConnectionsSaveInput,
+  ConnectionsSaveResult,
   ConstructProfilesDiscoverInput,
   ProjectsSaveInput,
   WorkflowLoadInput,
   ReleaseSourceInspectInput,
+  ReleaseSourceTestInput,
   ReleaseProducerInspectInput,
   ReleaseValidateInput,
   ReleasePlanInput,
   ReleaseValidateEvent,
+  ConnectionDiscoverInput,
   ConnectionTestInput,
+  ConnectionTestState,
+  ConnectionTestStatesInput,
   WorkflowSaveInput,
   WorkflowRetentionApplyEvent,
   WorkflowExecuteInput,

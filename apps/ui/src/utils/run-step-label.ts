@@ -1,6 +1,7 @@
 import type { RunStepLabelStep } from "./run-step-label.types";
 
 const KNOWN_TASKS: Record<string, string> = {
+  preflight: "Preflight checks",
   passthrough: "Prepare source",
   "export-construct-project": "Export Construct project",
   "archive/unzip": "Extract archive",
@@ -25,6 +26,13 @@ const TARGETS: Array<[RegExp, string]> = [
   [/mac|darwin/i, "macOS"],
 ];
 
+const ARCHITECTURES: Array<[RegExp, string]> = [
+  [/arm64|aarch64/i, "arm64"],
+  [/x64|x86[-_]64|amd64/i, "x64"],
+  [/ia32|x86\b/i, "x86"],
+  [/universal/i, "universal"],
+];
+
 /** A readable label for a run step, derived from its task; falls back to the raw id. */
 export const runStepLabel = (step: RunStepLabelStep): string => {
   if (!step.uses) return step.name || step.id;
@@ -34,7 +42,10 @@ export const runStepLabel = (step: RunStepLabelStep): string => {
     KNOWN_TASKS[task] ??
     (/package/.test(task) && plugin ? `Package with ${humanize(plugin)}` : humanize(task));
   const target = TARGETS.find(([pattern]) => pattern.test(step.id))?.[1];
-  if (target) label += ` · ${target}`;
+  if (target) {
+    const architecture = ARCHITECTURES.find(([pattern]) => pattern.test(step.id))?.[1];
+    label += ` · ${architecture ? `${target} ${architecture}` : target}`;
+  }
   if (step.destinationName) label += ` · ${step.destinationName}`;
   return label;
 };

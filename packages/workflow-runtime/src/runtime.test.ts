@@ -1522,4 +1522,91 @@ describe("artifact-aware workflow runtime", () => {
       ).rejects.toThrow(error);
     }
   });
+
+  it("emits a step's progress, keeping it whole and within 0-100 and skipping repeats", async () => {
+    const progress: unknown[] = [];
+
+    await runWorkflow(
+      { version: 1, steps: [{ id: "upload", uses: "test:upload" }] },
+      {
+        host,
+        tasks: {
+          "test:upload": async ({ reportProgress }) => {
+            reportProgress({ message: "  Waiting  " });
+            reportProgress({ message: "Waiting" });
+            reportProgress({ message: "Uploading", percent: 41.6 });
+            reportProgress({ message: "Uploading", percent: 41.9 });
+            reportProgress({ percent: 250 });
+            reportProgress({ percent: Number.NaN });
+          },
+        },
+        onEvent: (event) => {
+          if (event.type === "step.progress") {
+            const { type: _type, timestamp: _timestamp, ...report } = event;
+            progress.push(report);
+          }
+        },
+      },
+    );
+
+    expect(progress).toEqual([
+      { stepId: "upload", message: "Waiting" },
+      { stepId: "upload", message: "Uploading", percent: 42 },
+      { stepId: "upload", percent: 100 },
+      { stepId: "upload" },
+    ]);
+  });
+
+  it("clears a step's progress with an empty report, and ignores one when there is none", async () => {
+    const progress: unknown[] = [];
+
+    await runWorkflow(
+      { version: 1, steps: [{ id: "check", uses: "test:check" }] },
+      {
+        host,
+        tasks: {
+          "test:check": async ({ reportProgress }) => {
+            reportProgress({});
+            reportProgress({ message: "Downloading", percent: 10 });
+            reportProgress({});
+            reportProgress({});
+          },
+        },
+        onEvent: (event) => {
+          if (event.type === "step.progress") {
+            const { type: _type, timestamp: _timestamp, ...report } = event;
+            progress.push(report);
+          }
+        },
+      },
+    );
+
+    expect(progress).toEqual([
+      { stepId: "check", message: "Downloading", percent: 10 },
+      { stepId: "check" },
+    ]);
+  });
+
+  it("ignores progress a task reports after it has finished", async () => {
+    const reports: string[] = [];
+    let late: (() => void) | undefined;
+
+    await runWorkflow(
+      { version: 1, steps: [{ id: "upload", uses: "test:upload" }] },
+      {
+        host,
+        tasks: {
+          "test:upload": async ({ reportProgress }) => {
+            late = () => reportProgress({ message: "Too late" });
+          },
+        },
+        onEvent: (event) => {
+          if (event.type === "step.progress") reports.push(event.stepId);
+        },
+      },
+    );
+    late?.();
+
+    expect(reports).toEqual([]);
+  });
 });

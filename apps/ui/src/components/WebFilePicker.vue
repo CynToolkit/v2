@@ -191,6 +191,7 @@ import { useAPI } from "../composables/api";
 import { useLogger } from "@pipelab/shared";
 import type { FileRowDoubleClick } from "./WebFilePicker.types";
 import type { FsDirectoryEntry, FsRoot } from "@pipelab/shared";
+import { formatDateTime } from "../utils/format-date";
 const uiStore = useUIStore();
 const api = useAPI();
 const { logger } = useLogger();
@@ -410,7 +411,7 @@ const formatSize = (b: number) =>
   b === 0
     ? "0 B"
     : `${parseFloat((b / Math.pow(1024, Math.floor(Math.log(b) / Math.log(1024)))).toFixed(2))} ${["B", "KB", "MB", "GB", "TB"][Math.floor(Math.log(b) / Math.log(1024))]}`;
-const formatDate = (t: number) => (t ? new Date(t).toLocaleString() : "--");
+const formatDate = (t: number) => (t ? formatDateTime(t) : "--");
 watch(
   () => uiStore.isFilePickerVisible,
   (v) => {

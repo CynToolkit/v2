@@ -24,6 +24,7 @@ export const buildIntegrationGroups = (providers: readonly RendererProviderMetad
           pluginName: provider.id,
           integrationName: integration.name,
           fields: integration.fields,
+          description: integration.description,
           testable: integration.testable === true,
           iconClass: integrationIconClass(integration.fields),
         })),

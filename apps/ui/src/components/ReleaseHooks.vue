@@ -1,7 +1,23 @@
 <template>
   <section class="hook-editor" :aria-labelledby="`${sectionId}-title`">
     <div class="hook-editor-heading">
-      <h3 :id="`${sectionId}-title`">{{ title }}</h3>
+      <h3 :id="`${sectionId}-title`">
+        <button
+          type="button"
+          class="hook-toggle"
+          :aria-expanded="expanded"
+          :disabled="!showCommands"
+          @click="open = !expanded"
+        >
+          <i
+            class="mdi"
+            :class="expanded ? 'mdi-chevron-down' : 'mdi-chevron-right'"
+            aria-hidden="true"
+          />
+          {{ title }}
+          <span v-if="hooks.length" class="hook-count">{{ hooks.length }}</span>
+        </button>
+      </h3>
       <Button
         v-if="supported && showCommands"
         :label="t('release-fields.add-hook')"
@@ -22,7 +38,7 @@
       option-value="value"
       :aria-labelledby="`${sectionId}-title`"
     />
-    <template v-if="showCommands">
+    <template v-if="showCommands && expanded">
       <p v-if="supported" class="hook-description">
         {{
           t(
@@ -97,20 +113,49 @@
       <small v-if="supported && hooks.length" :id="`${sectionId}-help`" class="hook-help">
         {{ t(`release-fields.${stage}-help`) }}
       </small>
+      <details v-if="supported" class="hook-variables">
+        <summary>
+          {{ t("release-fields.hook-variables") }}
+          <span class="hook-count">{{ variables.length }}</span>
+        </summary>
+        <ul>
+          <li v-for="variable in variables" :key="variable.name">
+            <button
+              type="button"
+              class="variable-chip"
+              v-tooltip.top="
+                `${t(`release-fields.hook-variable-${variable.name}`)} ${t('release-fields.hook-variable-copy')}`
+              "
+              :aria-label="t('release-fields.hook-variable-copy-name', { name: variable.name })"
+              @click="copyVariable(variable.name)"
+            >
+              <span class="variable-name">{{ variable.name }}</span>
+              <span v-if="copied === variable.name" class="variable-value known">
+                <i class="mdi mdi-check" aria-hidden="true" /> {{ t("release-fields.copied") }}
+              </span>
+              <span v-else class="variable-value" :class="{ known: variable.known }">{{
+                variable.value
+              }}</span>
+            </button>
+          </li>
+        </ul>
+      </details>
     </template>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, useId } from "vue";
+import { computed, ref, useId } from "vue";
 import { nanoid } from "nanoid";
 import { useI18n } from "vue-i18n";
 import {
   RELEASE_BEFORE_DEPLOY_MODES,
+  RELEASE_HOOK_VARIABLES,
   type ReleaseBeforeDeployMode,
   type ReleaseHook,
 } from "@pipelab/shared";
 import type { ReleaseHooksProps } from "./ReleaseHooks.types";
+import { writeClipboard } from "../utils/clipboard";
 import Button from "primevue/button";
 import Message from "primevue/message";
 import ToggleSwitch from "primevue/toggleswitch";
@@ -122,12 +167,36 @@ const hooks = defineModel<ReleaseHook[]>({ default: () => [] });
 const beforeDeployMode = defineModel<ReleaseBeforeDeployMode>("beforeDeployMode");
 const { t } = useI18n();
 const sectionId = useId();
+// Closed when there is nothing in it: a destination's settings hold several of these sections.
+const open = ref<boolean>();
+const expanded = computed(() => open.value ?? hooks.value.length > 0);
+const copied = ref<string>();
+const copyVariable = async (name: string) => {
+  try {
+    await writeClipboard(name);
+    copied.value = name;
+    window.setTimeout(() => {
+      if (copied.value === name) copied.value = undefined;
+    }, 1500);
+  } catch {
+    copied.value = undefined;
+  }
+};
 const showCommands = computed(() => !beforeDeployMode.value || beforeDeployMode.value === "custom");
 const beforeDeployModes = computed(() =>
   RELEASE_BEFORE_DEPLOY_MODES.map((value) => ({
     value,
     label: t(`release-fields.beforeDeploy-mode-${value}`),
   })),
+);
+const variables = computed(() =>
+  RELEASE_HOOK_VARIABLES.filter((variable) => variable.stages.includes(props.stage)).map(
+    (variable) => {
+      const known =
+        variable.name === "PIPELAB_HOOK_STAGE" ? props.stage : props.values?.[variable.name];
+      return { name: variable.name, value: known ?? variable.example, known: known !== undefined };
+    },
+  ),
 );
 const title = computed(() =>
   t(
@@ -154,7 +223,8 @@ const setCommand = (index: number, command: string | undefined) => {
     enabled: Boolean(value.trim()) && (hook.enabled || !hook.command.trim()),
   });
 };
-const addHook = () =>
+const addHook = () => {
+  open.value = true;
   commit([
     ...hooks.value,
     {
@@ -163,6 +233,7 @@ const addHook = () =>
       command: "",
     },
   ]);
+};
 const removeHook = (index: number) =>
   commit(hooks.value.filter((_hook, itemIndex) => itemIndex !== index));
 const moveHook = (index: number, direction: -1 | 1) => {
@@ -246,6 +317,87 @@ const moveHook = (index: number, direction: -1 | 1) => {
 
 .hook-card-actions {
   gap: 4px;
+}
+
+.hook-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hook-toggle:disabled {
+  cursor: default;
+}
+
+.hook-count {
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--pl-sunken);
+  color: var(--pl-muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.hook-variables summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--pl-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hook-variables ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.variable-chip {
+  display: inline-flex;
+  gap: 6px;
+  max-width: 100%;
+  padding: 2px 9px;
+  border: 1px solid var(--pl-border);
+  border-radius: 999px;
+  background: var(--pl-sunken);
+  color: inherit;
+  font-family: var(--pl-font-mono);
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.variable-chip:hover {
+  border-color: var(--pl-border-strong);
+}
+
+.variable-name {
+  color: var(--pl-text);
+  font-weight: 600;
+}
+
+.variable-value {
+  overflow: hidden;
+  color: var(--pl-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.variable-value.known {
+  color: var(--pl-text);
 }
 
 .hook-command {

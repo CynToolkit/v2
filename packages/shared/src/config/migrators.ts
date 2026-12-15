@@ -25,7 +25,7 @@ export interface Migrator<T> {
 const settingsMigratorInternal = createMigrator<AppConfig, AppConfig>();
 
 export const defaultAppSettings = settingsMigratorInternal.createDefault({
-  locale: "en-US",
+  locale: "auto",
   theme: "light",
   version: "1.0.0",
   autosave: true,

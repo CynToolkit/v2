@@ -51,13 +51,10 @@
           <strong>{{ titleFor(target) }}</strong><span>{{ summaryFor(target) }}</span>
         </div>
         <ReleaseStatus
-          :label="
-            !target.enabled
-              ? $t('notification-targets.disabled')
-              : missingFields(index).length
-                ? $t('notification-targets.needs-attention')
-                : $t('notification-targets.ready')
+          :status="
+            !target.enabled ? 'disabled' : missingFields(index).length ? 'attention' : 'ready'
           "
+          :detail="target.enabled ? missingFields(index)[0]?.message : undefined"
         />
         <Button
           text
@@ -161,9 +158,6 @@
                 :options="optionsFor(field)"
                 :input-id="`${editing.id}-${field.key}`"
                 :connection-binding="bindingFor(fieldValue(editing, field.key))"
-                :connection-binding-suggestion="
-                  suggestionFor(fieldValue(editing, field.key), field)
-                "
                 :issues="
                   field.type === 'connection' ? [] : issuesFor(targets.indexOf(editing), field.key)
                 "
@@ -212,44 +206,16 @@
     </template>
   </Dialog>
 
-  <Dialog
-    v-model:visible="connectionVisible"
-    class="pl-dialog"
-    modal
-    :header="$t('notification-targets.add-connection')"
-    :style="{ width: '560px', maxWidth: '94vw' }"
-  >
-    <div class="settings-grid">
-      <div class="release-field">
-        <label for="notification-connection-name">{{
-          $t("notification-targets.connection-name")
-        }}</label>
-        <InputText
-          id="notification-connection-name"
-          v-model="connectionDraft.name"
-          :placeholder="$t('notification-targets.team-channel')"
-        />
-      </div>
-      <div v-for="field in connectionFields" :key="field.key" class="release-field">
-        <label :for="`notification-connection-${field.key}`">{{ field.label }}</label>
-        <InputText
-          :id="`notification-connection-${field.key}`"
-          v-model="connectionDraft.values[field.key]"
-          :type="field.type === 'password' ? 'password' : 'text'"
-          :placeholder="field.placeholder || $t('notification-targets.stored-securely')"
-        />
-      </div>
-    </div>
-    <template #footer>
-      <Button :label="$t('base.cancel')" text @click="connectionVisible = false" />
-      <Button
-        :label="$t('notification-targets.create-connection')"
-        :loading="connectionSaving"
-        :disabled="!connectionDraft.name.trim() || !connectionHasValue"
-        @click="createConnection"
-      />
-    </template>
-  </Dialog>
+  <AddConnectionDialog
+    v-model:name="connectionDraft.name"
+    v-model:values="connectionDraft.values"
+    :visible="connectionVisible"
+    :integration="connectionDraft.integration"
+    :integration-name="connectionDraft.integrationName"
+    :saving="connectionSaving"
+    @cancel="connectionVisible = false"
+    @save="createConnection"
+  />
 </template>
 
 <script setup lang="ts">
@@ -264,6 +230,7 @@ import type {
   ValidationIssue,
 } from "@pipelab/shared";
 import { useAPI } from "../composables/api";
+import { useConnectionTest } from "../composables/connection-test";
 import { useAppStore } from "../store/app";
 import { useConnectionsStore } from "../store/connections";
 import { notificationVariableInfos } from "../utils/notification-template";
@@ -277,7 +244,6 @@ import {
   releaseWorkflowConnectionAliases,
   resolveFieldConnectionAlias,
   setWorkflowConnectionBinding,
-  suggestUniqueConnectionBinding,
   suggestWorkflowConnectionAlias,
   workflowConnectionBindingValue,
 } from "../utils/release-connection-bindings";
@@ -291,6 +257,7 @@ import InputText from "primevue/inputtext";
 import Message from "primevue/message";
 import ToggleSwitch from "primevue/toggleswitch";
 import ReleaseFieldControl from "./ReleaseFieldControl.vue";
+import AddConnectionDialog from "./AddConnectionDialog.vue";
 import NotificationTemplateEditor from "./NotificationTemplateEditor.vue";
 import NotificationTriggerPicker from "./NotificationTriggerPicker.vue";
 import ReleaseStatus from "./ReleaseStatus.vue";
@@ -302,6 +269,7 @@ const props = defineProps<NotificationTargetsProps>();
 const { t } = useI18n();
 
 const api = useAPI();
+const connectionTest = useConnectionTest();
 const appStore = useAppStore();
 const connectionsStore = useConnectionsStore();
 const error = ref("");
@@ -451,14 +419,14 @@ const connectionsConfig = computed(
 );
 const optionsFor = (field: ReleaseFieldDefinition) =>
   field.type === "connection"
-    ? connectionOptionsForIntegration(connections.value, field.integration)
+    ? connectionOptionsForIntegration(
+        connections.value,
+        field.integration,
+        appStore.providerDefinitions,
+      )
     : (field.options ?? []);
 const bindingFor = (alias: string) =>
   workflowConnectionBindingValue(connectionsConfig.value, props.flow.id, alias);
-const suggestionFor = (alias: string, field: ReleaseFieldDefinition) =>
-  alias
-    ? suggestUniqueConnectionBinding(connections.value, field.integration, bindingFor(alias))
-    : undefined;
 
 const bind = async (
   target: ReleaseNotificationConfig,
@@ -534,7 +502,7 @@ const sendTest = async () => {
       const value = Object.entries(connection).find(([name]) => name === field.key)?.[1];
       if (typeof value === "string") values[field.key] = value;
     }
-    const response = await api.execute("connection:test", {
+    const response = await connectionTest.run({
       pluginName: connection.pluginName,
       values,
     });
@@ -597,45 +565,17 @@ const createConnection = async () => {
   const started = pending;
   connectionSaving.value = true;
   try {
-    const record = {
-      id: nanoid(),
-      pluginName: connectionDraft.value.integration,
-      integrationName: connectionDraft.value.integrationName || undefined,
-      name: connectionDraft.value.name.trim(),
-      ...Object.fromEntries(
-        Object.entries(connectionDraft.value.values).map(([key, value]) => [key, value.trim()]),
-      ),
-      createdAt: new Date().toISOString(),
-      isDefault: false,
-    };
-    let workflowBindings = connectionsConfig.value.workflowBindings ?? [];
     let alias: string | undefined;
-    if (started) {
+    await connectionsStore.addConnection(connectionDraft.value, (id, current) => {
+      if (!started) return current;
       alias = resolveFieldConnectionAlias(
         fieldValue(started.target, started.field.key),
         started.field.label || started.field.key,
         connections.value.map((connection) => connection.id),
         releaseWorkflowConnectionAliases(props.flow, props.catalog),
       );
-      workflowBindings = setWorkflowConnectionBinding(
-        workflowBindings,
-        props.flow.id,
-        alias,
-        record.id,
-      );
-    }
-    const result = await api.execute("connections:save", {
-      data: {
-        ...connectionsConfig.value,
-        connections: [...connections.value, record],
-        workflowBindings,
-      },
+      return setWorkflowConnectionBinding(current, props.flow.id, alias, id);
     });
-    if (result.type === "error") {
-      error.value = result.ipcError;
-      return;
-    }
-    await connectionsStore.load(true);
     if (started && alias) setField(started.target, started.field.key, alias);
     pending = undefined;
     connectionVisible.value = false;

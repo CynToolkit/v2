@@ -40,7 +40,7 @@ import {
   probeCompatibleBuildCandidates,
   deploymentIdentity,
   deploymentSlotLabel,
-  readinessLabel,
+  readinessStatus,
   releaseCanRun,
   shouldInspectReleaseProviderConfig,
   releaseBlockerPresentation,
@@ -1097,11 +1097,11 @@ describe("release flow model", () => {
     );
   });
 
-  it("labels destination readiness consistently", () => {
-    expect(readinessLabel(true, true, false)).toBe("Ready");
-    expect(readinessLabel(true, false, false)).toBe("Needs attention");
-    expect(readinessLabel(true, true, true)).toBe("Needs attention");
-    expect(readinessLabel(false, true, false)).toBe("Disabled");
+  it("reports destination readiness consistently", () => {
+    expect(readinessStatus(true, true, false)).toBe("ready");
+    expect(readinessStatus(true, false, false)).toBe("attention");
+    expect(readinessStatus(true, true, true)).toBe("attention");
+    expect(readinessStatus(false, true, false)).toBe("disabled");
   });
 
   it("deduplicates summary issues without collapsing different actionable paths", () => {

@@ -29,18 +29,30 @@ export interface IconTypeIcon {
   icon: string;
 }
 
+/** One thing a check found, shown as a chip: `Edition` `Free`. The description is its tooltip. */
+export interface PreflightFact {
+  label: string;
+  value: string;
+  description?: string;
+}
+
 export interface PreflightResultVerified {
   status: "verified";
+  facts?: PreflightFact[];
+  /** What was confirmed, one short line each, such as "Signed in as pipelab". */
+  details?: string[];
 }
 
 export interface PreflightResultUnverifiable {
   status: "unverifiable";
   reason: string;
+  facts?: PreflightFact[];
 }
 
 export interface PreflightResultFailed {
   status: "failed";
   message: string;
+  facts?: PreflightFact[];
 }
 
 export interface MainPluginDefinitionValidators {

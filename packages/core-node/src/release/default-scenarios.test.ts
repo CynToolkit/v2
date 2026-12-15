@@ -85,7 +85,12 @@ const poki = (): Destination => ({
   id: "poki",
   provider: "@pipelab/plugin-poki/destination",
   enabled: true,
-  config: { project: "space-game", name: "1.0.0", notes: "Weekly build" },
+  config: {
+    accountConnectionId: "poki",
+    project: "space-game",
+    name: "1.0.0",
+    notes: "Weekly build",
+  },
   slots: [slot("web")],
 });
 

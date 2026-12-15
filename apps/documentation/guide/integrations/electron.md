@@ -20,7 +20,7 @@ For **Package app with configuration**, enable the checkbox directly. For a Rele
 
 ## Release workflow producer
 
-The Electron producer accepts a web application directory and declares Windows x64 and ARM64, Linux x64 and ARM64, and macOS x64 (Intel) and ARM64 desktop targets. Every target can be packaged from any host. A macOS bundle is packaged unsigned: signing and notarization require a macOS machine and are not done by Pipelab. Native modules and other host tool requirements can affect cross-target builds.
+The Electron producer accepts a web application directory and declares Windows x64 and ARM64, Linux x64 and ARM64, and macOS x64 (Intel) and ARM64 desktop targets. Every target can be packaged from any host. A macOS bundle is packaged unsigned: signing and notarization require a macOS machine and are not done by Pipelab. An Apple Silicon (ARM64) app has to be signed before it runs, at least ad hoc: on a macOS machine, run `codesign --sign - --force --deep <App>.app` (or sign and notarize it for distribution). When Pipelab builds it on a macOS machine it does this ad hoc signing itself; on Linux or Windows it cannot, and leaves the app unsigned. Native modules and other host tool requirements can affect cross-target builds.
 
 ## Prebuilt packages
 

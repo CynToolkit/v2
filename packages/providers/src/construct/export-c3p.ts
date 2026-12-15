@@ -69,6 +69,7 @@ export const constructExportWorkflowTaskFactory =
       abortSignal: task.signal,
       context: services.context,
       projectId: services.run.projectId,
+      reportProgress: task.reportProgress,
     };
     const outputs = await exportc3p(file, execution);
     task.setArtifact("zipFile", outputs.zipFile);

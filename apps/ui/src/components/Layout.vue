@@ -170,6 +170,32 @@
           <i class="mdi mdi-cloud-outline nav-icon" aria-hidden="true" />
           <span v-show="!isSidebarCollapsed" class="nav-label">{{ $t("home.cloud-files") }}</span>
         </router-link>
+
+        <router-link
+          to="/project-settings"
+          class="sidebar-nav-item"
+          :aria-label="$t('home.project-settings')"
+          :class="{ active: route.name === 'ProjectSettings' }"
+          :aria-current="route.name === 'ProjectSettings' ? 'page' : undefined"
+          v-tooltip.right="
+            integrationNeeds.missing.value.length
+              ? $t('project-integrations.attention')
+              : isSidebarCollapsed
+                ? $t('home.project-settings')
+                : undefined
+          "
+        >
+          <i class="mdi mdi-tune-variant nav-icon" aria-hidden="true" />
+          <span v-show="!isSidebarCollapsed" class="nav-label">{{
+            $t("home.project-settings")
+          }}</span>
+          <span
+            v-if="integrationNeeds.missing.value.length"
+            class="nav-attention-dot"
+            role="img"
+            :aria-label="$t('project-integrations.attention')"
+          />
+        </router-link>
       </nav>
 
       <!-- Spacer -->
@@ -582,6 +608,7 @@ import { pageTourFor, pageTours } from "@renderer/tour/tours/pages";
 import { useAppSettings } from "@renderer/store/settings";
 import ConfirmDialog from "primevue/confirmdialog";
 import { useFiles } from "@renderer/store/files";
+import { useProjectIntegrationNeeds } from "@renderer/composables/project-integration-needs";
 import { storeToRefs } from "pinia";
 import { useToast } from "primevue/usetoast";
 import { useConfirm } from "primevue/useconfirm";
@@ -604,6 +631,7 @@ const { isReady, status: agentStatus, reconnect } = useAgentAvailability();
 const isBrowser = uiEnvironment === "browser";
 const appStore = useAppStore();
 const fileStore = useFiles();
+const integrationNeeds = useProjectIntegrationNeeds();
 const authStore = useAuth();
 const toast = useToast();
 const confirm = useConfirm();
@@ -1406,6 +1434,7 @@ handle("update:set-status", async (_event, { value }) => {
 }
 
 .sidebar-nav-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1482,6 +1511,18 @@ handle("update:set-status", async (_event, { value }) => {
       background: var(--p-surface-800);
     }
   }
+}
+
+/* The orange dot used everywhere a thing needs attention. */
+.nav-attention-dot {
+  position: absolute;
+  top: 6px;
+  left: 22px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--p-orange-500, #f97316);
+  box-shadow: 0 0 0 2px var(--pl-surface, var(--p-content-background));
 }
 
 .sidebar-collapsed .sidebar-nav-item {

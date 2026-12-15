@@ -119,6 +119,17 @@ Artifact descriptors have `kind` (`project`, `application`, or `files`) and `con
 
 `artifactInputs` passes a referenced artifact's filesystem path to the consumer task. `delivery` instead makes destination ID, slot ID, and artifact instance available in the task's `delivery` context. Results include artifacts and delivery records; this low-level context does not itself define a provider's compatibility or publishing behavior.
 
+## Step progress
+
+A task tells the host what it is doing with `context.reportProgress({ message, percent })`.
+`message` is a short description such as `Uploading to Steam`, and `percent` is how
+far along the step is, from 0 to 100. Both are optional: a report without `percent`
+means the step has no measurable progress, such as waiting its turn. Each report
+replaces the previous one, and an empty report (neither field) clears it. A step has one progress, at the top level: phases report none of their own, so a task with phases names the phase in its message. The runtime keeps `percent` whole and within 0 to
+100, ignores a report identical to the last one, and ignores reports made after the
+task returned. Each change emits a `step.progress` event. The latest report stays on
+the step until it completes, fails or is skipped, and is not part of the result.
+
 ## Provider phases
 
 Providers can expose a fixed phase catalog on a workflow step and bind that
@@ -154,6 +165,6 @@ The run context can also provide `variables`, `env`, additional `tasks`, a `vers
 
 Ready steps can execute concurrently. A failed prerequisite causes dependent steps to be skipped. With `continueOnError` false or omitted, the runtime stops scheduling new work after a failed ready batch; already-running peers finish first, and later work is skipped. With `continueOnError: true`, independent branches continue.
 
-An aborted signal prevents queued work from starting and is passed to running tasks. The runtime emits lifecycle and log events such as `workflow.started`, `step.started`, `step.log`, `step.completed`, `step.failed`, `step.skipped`, and `workflow.completed`. Event records include timestamps. The returned result carries overall status (`completed` or `completed-with-errors`), per-step status and outputs, artifacts, deliveries, timing, and serialized errors. Invalid workflow structure or unsupported versions can reject before a result is returned.
+An aborted signal prevents queued work from starting and is passed to running tasks. The runtime emits lifecycle and log events such as `workflow.started`, `step.started`, `step.log`, `step.progress`, `step.completed`, `step.failed`, `step.skipped`, and `workflow.completed`. Event records include timestamps. The returned result carries overall status (`completed` or `completed-with-errors`), per-step status and outputs, artifacts, deliveries, timing, and serialized errors. Invalid workflow structure or unsupported versions can reject before a result is returned.
 
 These semantics are exercised by `packages/workflow-runtime/src/runtime.test.ts`; Pipelab's release workflow CLI behavior is covered in `apps/cli/tests/e2e/tests/workflows.spec.ts`.

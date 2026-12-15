@@ -19,6 +19,7 @@ import {
   type WorkflowPhaseResult,
   type WorkflowPhaseRunner,
   type WorkflowPhaseTools,
+  type WorkflowStepProgress,
 } from "./types";
 import { RUN_COMMAND_TASK_ID, runCommandTask } from "./tasks/run-command";
 import type { WorkflowArtifactReference } from "./types";
@@ -560,6 +561,24 @@ const normalizePhaseOutcome = (value: unknown): WorkflowPhaseOutcome | undefined
   throw new Error("Workflow phase callback returned an invalid outcome");
 };
 
+/** A percentage is kept whole and within 0-100; anything else is not a progress and is dropped. */
+const normalizeStepProgress = (progress: WorkflowStepProgress): WorkflowStepProgress => {
+  const message = typeof progress.message === "string" ? progress.message.trim() : "";
+  const percent =
+    typeof progress.percent === "number" && Number.isFinite(progress.percent)
+      ? Math.min(100, Math.max(0, Math.round(progress.percent)))
+      : undefined;
+  return {
+    ...(message ? { message } : {}),
+    ...(percent !== undefined ? { percent } : {}),
+  };
+};
+
+const sameStepProgress = (
+  left: WorkflowStepProgress | undefined,
+  right: WorkflowStepProgress,
+): boolean => left?.message === right.message && left?.percent === right.percent;
+
 const samePhaseCatalog = (
   left: readonly WorkflowPhaseDefinition[] | undefined,
   right: readonly WorkflowPhaseDefinition[],
@@ -1006,6 +1025,8 @@ export async function runWorkflow(
           return { phase };
         };
 
+        let lastProgress: WorkflowStepProgress | undefined;
+        let taskFinished = false;
         let taskResult: Record<string, unknown> | void;
         try {
           taskResult = await task({
@@ -1044,6 +1065,13 @@ export async function runWorkflow(
               context.host.logger.info(message);
               emit({ type: "step.log", stepId: step.id, stream, message, chunk: true });
             },
+            reportProgress: (progress) => {
+              if (taskFinished) return;
+              const next = normalizeStepProgress(progress);
+              if (sameStepProgress(lastProgress, next)) return;
+              lastProgress = next;
+              emit({ type: "step.progress", stepId: step.id, ...next });
+            },
             setArtifact: (outputId, path, metadata) => {
               const definition = step.artifacts?.[outputId];
               if (!definition)
@@ -1071,6 +1099,7 @@ export async function runWorkflow(
             withPhases,
           });
         } finally {
+          taskFinished = true;
           await Promise.allSettled(phaseCalls);
         }
         if (phaseCallErrors.length) throw phaseCallErrors[0];

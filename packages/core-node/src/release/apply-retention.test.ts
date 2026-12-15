@@ -10,7 +10,7 @@ const run = (id: string, ageDays: number) =>
     workflowId: "wf",
     status: "completed",
     createdAt: Date.now() - ageDays * DAY,
-    artifacts: [{ id: `${id}-a` }],
+    artifacts: [{ id: `${id}-a`, size: 100 }],
   });
 
 const fakeHistory = (entries: BuildHistoryEntry[]) => {
@@ -30,21 +30,18 @@ describe("applyRetention", () => {
     const history = fakeHistory(entries);
     expect(
       await applyRetention(history, { projectId: "p", workflowId: "wf", policy: undefined }),
-    ).toEqual({
-      runs: 0,
-      files: 0,
-    });
+    ).toEqual({ runs: 0, files: 0, bytes: 0 });
     expect(history.calls).toEqual([]);
   });
 
-  it("deletes runs and artifact files per the policy and reports the counts", async () => {
+  it("deletes runs and artifact files per the policy and reports the counts and freed size", async () => {
     const history = fakeHistory(entries);
     const result = await applyRetention(history, {
       projectId: "p",
       workflowId: "wf",
       policy: { history: { maxRuns: 3 }, artifacts: { maxRuns: 2 } },
     });
-    expect(result).toEqual({ runs: 1, files: 1 });
+    expect(result).toEqual({ runs: 1, files: 1, bytes: 200 });
     expect(history.calls).toEqual(["run:older", "files:old"]);
   });
 });

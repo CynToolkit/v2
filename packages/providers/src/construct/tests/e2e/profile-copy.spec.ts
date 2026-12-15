@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { preparePlaywrightProfile } from "../../export-shared";
 
-test("preserves selected-profile addon and login data while omitting stale browser state", async () => {
+test("preserves selected-profile addon, login data and service workers while omitting stale browser state", async () => {
   const root = await mkdtemp(join(tmpdir(), "construct-profile-copy-"));
   const source = join(root, "PipelabConstruct", "Default");
   const destination = join(root, "playwright-profile");
@@ -63,7 +63,12 @@ test("preserves selected-profile addon and login data while omitting stale brows
       ),
     ).resolves.toBe("profile-data");
 
-    for (const transientFile of [cacheFile, serviceWorkerCache, sessionFile, currentSessionFile]) {
+    // Without them Construct's account site cannot answer for a profile whose token expired.
+    await expect(
+      readFile(join(copiedProfile, "Service Worker", "CacheStorage", "cached-script"), "utf8"),
+    ).resolves.toBe("profile-data");
+
+    for (const transientFile of [cacheFile, sessionFile, currentSessionFile]) {
       await expect(
         access(join(copiedProfile, transientFile.slice(source.length + 1))),
       ).rejects.toThrow();

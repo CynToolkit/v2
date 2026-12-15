@@ -3,6 +3,8 @@ import { useAPI } from "./api";
 import { useAgentAvailability } from "./useAgentAvailability";
 import type { AppConfig, ConnectionsConfig, FileRepo } from "@pipelab/shared";
 import { defaultAppSettings, defaultConnections, defaultFileRepo } from "@pipelab/shared";
+import { i18n } from "../i18n";
+import { confirmPlaintextConnections } from "./confirm-plaintext-connections";
 
 interface ConfigSuccess<R> {
   type: "success";
@@ -176,7 +178,24 @@ export const useConnectionsConfig = () => {
     {
       name: "connections",
       load: () => api.execute("connections:load"),
-      save: (data) => api.execute("connections:save", { data }),
+      save: async (data): Promise<ConfigResult<"ok">> => {
+        const saved = await api.execute("connections:save", { data });
+        if (saved.type !== "success") return saved;
+        if (saved.result === "ok") return { type: "success", result: "ok" };
+        if (!(await confirmPlaintextConnections())) {
+          return { type: "error", ipcError: i18n.global.t("connections.save-plaintext-declined") };
+        }
+        const agreed = await api.execute("connections:save", { data, allowPlaintext: true });
+        return agreed.type === "success" && agreed.result === "ok"
+          ? { type: "success", result: "ok" }
+          : {
+              type: "error",
+              ipcError:
+                agreed.type === "error"
+                  ? agreed.ipcError
+                  : i18n.global.t("connections.save-unable"),
+            };
+      },
       reset: (key) => api.execute("connections:reset", { key }),
     },
     defaultConnections,

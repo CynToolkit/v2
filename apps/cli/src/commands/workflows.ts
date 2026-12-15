@@ -10,6 +10,7 @@ import {
   loadStrictProjects,
   prepareReleaseWorkflow,
   listPreflightDestinations,
+  workflowForRun,
   builtInProviders,
 } from "@pipelab/core-node";
 import {
@@ -32,7 +33,7 @@ import { dirname, isAbsolute, resolve } from "node:path";
 import { getDefaultUserDataPath } from "../paths";
 import { parseWorkflowConnectionOverrides } from "./workflow-connection-overrides";
 import { createWorkflowTaskGroups, type WorkflowStepTask } from "./workflow-task-groups";
-import { workflowStepTitle } from "./workflow-task-title";
+import { formatWorkflowStepProgress, workflowStepTitle } from "./workflow-task-title";
 import { createWorkflowTaskOutputBuffer, workflowTaskOutputLines } from "./workflow-task-output";
 import type { RunWorkflowCommandOptions, RunCompletion, WorkflowLogs } from "./workflows.types";
 import { CliError, writeJson } from "../output";
@@ -583,7 +584,7 @@ async function runSelectedWorkflow(
       }
       if (checks.length)
         console.log(
-          `A real run checks these destinations first (not checked in a dry run): ${checks.join(", ")}`,
+          `A real run checks these first (not checked in a dry run): ${checks.join(", ")}`,
         );
     }
     return;
@@ -769,7 +770,8 @@ async function runWithRenderer(
   options: RunWorkflowCommandOptions,
   engineOptions: ExecuteWorkflowOptions,
 ) {
-  const workflow = prepared.workflow;
+  // The same workflow the engine runs: led by its preflight step unless skipped.
+  const workflow = workflowForRun(prepared, builtInProviders, engineOptions);
   const completion = new Map<string, RunCompletion>();
   const waiters = new Map<string, Promise<void>>();
   const phaseCompletion = new Map<string, () => void>();
@@ -788,6 +790,7 @@ async function runWithRenderer(
   const taskLogs = new Map<string, string[]>();
   const taskStartedAt = new Map<string, number>();
   const taskElapsed = new Map<string, number>();
+  const taskProgress = new Map<string, string>();
   const taskTimers = new Map<string, ReturnType<typeof setInterval>>();
   const workflowTitle = flow.name || "Workflow";
   let workflowTaskControl: WorkflowListrTask | undefined;
@@ -817,7 +820,8 @@ async function runWithRenderer(
     const title = stepTitleById.get(stepId);
     // Let Listr2's renderer cadence redraw the latest title without forcing a render per timer tick.
     if (task && title) {
-      task.task.title = `${title} · ${formatWorkflowStepElapsed(durationMs)}`;
+      const progress = taskProgress.get(stepId);
+      task.task.title = `${title} · ${formatWorkflowStepElapsed(durationMs)}${progress ? ` · ${progress}` : ""}`;
     }
   };
   const clearTaskTimer = (stepId: string) => {
@@ -839,6 +843,7 @@ async function runWithRenderer(
   };
   const finishTaskTimer = (stepId: string, durationMs?: number) => {
     clearTaskTimer(stepId);
+    taskProgress.delete(stepId);
     const startedAt = taskStartedAt.get(stepId);
     const elapsed =
       durationMs ??
@@ -1045,6 +1050,8 @@ async function runWithRenderer(
         if (event.type === "step.started") {
           startTaskTimer(event.stepId);
           updateTask(event.stepId, ListrTaskState.STARTED);
+        } else if (event.type === "step.progress") {
+          taskProgress.set(event.stepId, formatWorkflowStepProgress(event));
         } else if (event.type === "step.log") {
           if (options.verbose) {
             workflowLogs.push({

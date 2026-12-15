@@ -78,25 +78,40 @@ export function isWorkflowPathProtected(pathToCheck: string): boolean {
   );
 }
 
-export async function assertSafeDirectoryCleanup(directoryPath: string): Promise<void> {
-  if (!directoryPath) return;
+/** Why Pipelab would refuse to clear a directory, or `safe` when it may. */
+export type DirectoryCleanupVerdict = "safe" | "protected" | "not-pipelab";
+
+/** Pipelab only clears a directory that is empty or that it created, never a protected one. */
+export async function checkDirectoryCleanup(
+  directoryPath: string,
+): Promise<DirectoryCleanupVerdict> {
+  if (!directoryPath) return "safe";
   const resolvedPath = resolve(directoryPath);
-  if (isWorkflowPathProtected(resolvedPath)) {
-    throw new Error(`Cannot cleanup/delete protected system or user directory: ${resolvedPath}`);
-  }
+  if (isWorkflowPathProtected(resolvedPath)) return "protected";
 
   try {
     const destinationStats = await stat(resolvedPath);
     if (destinationStats.isDirectory()) {
       const entries = await readdir(resolvedPath);
-      if (entries.length > 0 && !entries.includes(".pipelab")) {
-        throw new Error(
-          `Directory is not empty and was not created by Pipelab: ${resolvedPath}. Aborting to prevent data loss.`,
-        );
-      }
+      if (entries.length > 0 && !entries.includes(".pipelab")) return "not-pipelab";
     }
   } catch (error) {
     if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+  }
+  return "safe";
+}
+
+export async function assertSafeDirectoryCleanup(directoryPath: string): Promise<void> {
+  const verdict = await checkDirectoryCleanup(directoryPath);
+  if (verdict === "protected") {
+    throw new Error(
+      `Cannot cleanup/delete protected system or user directory: ${resolve(directoryPath)}`,
+    );
+  }
+  if (verdict === "not-pipelab") {
+    throw new Error(
+      `Directory is not empty and was not created by Pipelab: ${resolve(directoryPath)}. Aborting to prevent data loss.`,
+    );
   }
 }
 
@@ -178,7 +193,13 @@ export async function copyPath({
   const previousNoAsar = process.noAsar;
   process.noAsar = true;
   try {
-    await cp(from, to, { recursive: recursive && !sourceIsFile, force: overwrite });
+    // Symlinks are copied as they are. Without this, Node rewrites a relative link to an absolute
+    // path into the source, which breaks a macOS .app or a framework once it is moved.
+    await cp(from, to, {
+      recursive: recursive && !sourceIsFile,
+      force: overwrite,
+      verbatimSymlinks: true,
+    });
     if (!sourceIsFile) await writePipelabFolderMarker(to, "fs:copy");
     log("Copied", from, "to", to);
   } catch (error) {

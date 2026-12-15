@@ -27,7 +27,7 @@ The dashboard summarizes the selected project from its run history:
 The workflow's **Artifacts** tab collects artifact records across its runs for
 discovery. It links each artifact to the originating run; the run detail page
 continues to show artifacts alongside the steps and delivery results that
-produced them.
+produced them. Both lists name an artifact the same way (its platform and format), say which step made it, and offer the same **Open** and **Download** actions.
 
 ## Run list
 
@@ -40,14 +40,27 @@ detail page waits briefly and retries the lookup before showing an error.
 The run detail page shows:
 
 - overall status and summary;
-- each workflow step and its status;
-- provider phases nested under steps, including skipped, failed, and unreported work;
+- each workflow step and its status, with a progress ring in place of the spinner and its percentage at the end of the title line for a running step that reports one, such as a Steam upload (hover it for what the step is doing), or a short note while it waits;
+- provider phases nested under steps, including skipped, failed, and unreported work; a finished phase shows only its title, with its duration at the right end of the line, and its detail is a hover away, while a running, skipped or failed phase and any warning keep their text visible;
 - step logs, which can be filtered by step;
-- artifacts produced by build steps;
-- destination delivery results.
+- artifacts produced by build steps, each with the step that made it and its technology;
+- destination delivery results, grouped by destination (named as configured when the run started), each line naming the artifact delivered and the step that made it, with its time at the right.
 
-In a narrow window, the step list moves above the execution log. Select a step
-to filter the log, or select **All logs** to see the full run.
+The header gives the status, start time, duration, how many steps have finished
+and the run ID (select it to copy it), with **Cancel run** on the right while the
+run is active and **Run again** once it has finished. **Run again** opens the
+workflow's release dialog with this run's version, so you can review it and
+start a new run; the editor still validates the workflow first. **Logs**,
+**Artifacts** and **Deliveries** are the sections below it. When steps failed, one **Failures** panel lists them, one line each; open a line for the explanation, the next action and the technical details, use **Fix** where Pipelab knows one, or the log button to jump to the step's output. **Hide** folds the whole panel away.
+
+In **Logs**, the step list sits beside the execution log. While a run is active,
+the log follows the step that is running, or the one that failed; select a step
+to stay on it, or select **All logs** to see the full run. Steps that would
+otherwise read alike are told apart by their target and architecture, or
+numbered. Every step has an icon: the provider's, or one for the kind of step
+(preflight, copy, archive, hook). The **Preflight checks** step lists each check
+with its result and duration; its log repeats them, with the details each check
+found. In a narrow window, the step list moves above the execution log.
 
 When a run is still eligible for cancellation, the page can send a cancel
 request. While a run is active, its detail page refreshes persisted history so
@@ -69,8 +82,8 @@ jump to that step's output. Expand **Technical details** to inspect the provider
 original error and error code.
 
 Artifacts remain available from the **Artifacts** tab, including when a later
-delivery step fails. Pipelab does not show a user-facing retry action in the run
-detail screen; after addressing the cause, start a new workflow run.
+delivery step fails. After addressing the cause, use **Run again** or start a new workflow run. To
+retry only the failed steps of a run, use the CLI's `pipelab run rerun <id> --failed`.
 
 ## History retention and cleanup
 

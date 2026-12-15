@@ -70,6 +70,69 @@
             />
           </div>
         </Message>
+        <section class="release-section">
+          <div class="section-heading">
+            <div>
+              <h2>
+                {{ t("release-flow.trigger")
+                }}<span v-if="triggers.length" class="section-count">{{ triggers.length }}</span>
+              </h2>
+            </div>
+            <div class="section-actions">
+              <Button
+                :label="t('release-flow.trigger-add')"
+                icon="pi pi-plus"
+                outlined
+                size="small"
+                severity="secondary"
+                @click="openAddTrigger"
+              />
+            </div>
+          </div>
+          <article class="source-card">
+            <div class="provider-icon">
+              <i :class="MANUAL_TRIGGER_OPTION.icon" aria-hidden="true" />
+            </div>
+            <div class="source-copy">
+              <strong>{{ t(MANUAL_TRIGGER_OPTION.label) }}</strong>
+              <span>{{ t(MANUAL_TRIGGER_OPTION.detail) }}</span>
+            </div>
+          </article>
+          <article
+            v-for="(item, index) in triggers"
+            :key="triggerKey(item)"
+            class="source-card trigger-card"
+          >
+            <div class="provider-icon">
+              <i :class="triggerSummary(item).icon" aria-hidden="true" />
+            </div>
+            <div class="source-copy">
+              <strong>{{ t(triggerSummary(item).label) }}</strong>
+              <span>{{ t(triggerSummary(item).detail, triggerSummary(item).params) }}</span>
+            </div>
+            <Button
+              v-if="triggerHasOptions(item.kind)"
+              text
+              rounded
+              size="small"
+              severity="secondary"
+              icon="pi pi-pencil"
+              v-tooltip.top="t('release-flow.edit-trigger-settings')"
+              :aria-label="t('release-flow.edit-trigger-settings')"
+              @click="openEditTrigger(index)"
+            />
+            <Button
+              text
+              rounded
+              size="small"
+              severity="secondary"
+              icon="pi pi-trash"
+              v-tooltip.top="t('release-flow.trigger-remove')"
+              :aria-label="t('release-flow.trigger-remove')"
+              @click="removeTrigger(index)"
+            />
+          </article>
+        </section>
         <section v-tour="'workflow-source'" class="release-section">
           <div class="section-heading">
             <div>
@@ -94,12 +157,8 @@
               <span>{{ sourcePath || t("release-flow.no-source") }}</span>
             </div>
             <ReleaseStatus
-              :label="
-                cardIssues('source').length
-                  ? t('release-flow.needs-attention')
-                  : sourcePath
-                    ? t('release-flow.ready')
-                    : t('release-flow.not-configured')
+              :status="
+                cardIssues('source').length ? 'attention' : sourcePath ? 'ready' : 'not-configured'
               "
               :detail="firstIssueDetail(cardIssues('source'))"
             />
@@ -109,8 +168,8 @@
               size="small"
               severity="secondary"
               icon="pi pi-pencil"
-              v-tooltip.top="t('release-flow.edit-source')"
-              :aria-label="t('release-flow.edit-source')"
+              v-tooltip.top="t('release-flow.edit-source-settings')"
+              :aria-label="t('release-flow.edit-source-settings')"
               @click="sourceSettingsVisible = true"
             />
           </article>
@@ -209,10 +268,15 @@
                 ><span>{{ destinationSummary(destination) }}</span>
               </div>
               <ReleaseStatus
+                :status="
+                  isDestinationUnavailable(destination)
+                    ? 'unavailable'
+                    : destinationReadiness(destination, index)
+                "
                 :label="
                   isDestinationUnavailable(destination)
                     ? t('release-flow.cloud-unavailable')
-                    : destinationReadiness(destination, index)
+                    : undefined
                 "
                 :detail="firstIssueDetail(cardIssues(`destinations.${index}`))"
               />
@@ -315,17 +379,8 @@
                   >
                 </div>
                 <ReleaseStatus
-                  :label="
-                    slotUnavailableReason(slot)
-                      ? slotUnavailableReason(slot)!
-                      : !slot.enabled
-                        ? t('release-flow.disabled')
-                        : slotCardIssues(slot).length
-                          ? t('release-flow.needs-attention')
-                          : slot.input
-                            ? t('release-flow.ready')
-                            : t('release-flow.output-required')
-                  "
+                  :status="slotStatus(slot)"
+                  :label="slotUnavailableReason(slot)"
                   :detail="firstIssueDetail(slotCardIssues(slot))"
                 />
                 <Select
@@ -592,6 +647,90 @@
     />
     <Dialog
       class="pl-dialog"
+      v-model:visible="triggerDialogVisible"
+      modal
+      :header="
+        t(editingTrigger === null ? 'release-flow.trigger-add' : 'release-flow.edit-trigger')
+      "
+      :style="dialogStyle"
+    >
+      <p v-if="editingTrigger === null" class="trigger-help">
+        {{ t("release-flow.trigger-help") }}
+      </p>
+      <div v-if="editingTrigger === null" class="trigger-group">
+        <label v-for="kind in addableTriggerKinds" :key="kind" class="trigger-option">
+          <input
+            type="radio"
+            name="release-trigger"
+            :value="kind"
+            :checked="kind === draft.kind"
+            @change="draft = defaultTrigger(kind)"
+          />
+          <i :class="TRIGGER_OPTIONS[kind].icon" aria-hidden="true" />
+          <span class="trigger-option-copy">
+            <strong>{{ t(TRIGGER_OPTIONS[kind].label) }}</strong>
+            <small>{{ t(TRIGGER_OPTIONS[kind].detail) }}</small>
+          </span>
+        </label>
+      </div>
+      <div v-if="draft.kind === 'schedule'" class="settings-grid trigger-fields">
+        <label class="trigger-field">
+          <span class="field-label">{{ t("release-flow.trigger-preset") }}</span>
+          <Select
+            :model-value="presetFor(draft.cron)"
+            :options="schedulePresets"
+            option-label="label"
+            option-value="value"
+            @update:model-value="$event && (draft = { kind: 'schedule', cron: $event })"
+          />
+        </label>
+        <label class="trigger-field">
+          <span class="field-label">{{ t("release-flow.trigger-cron") }}</span>
+          <InputText
+            class="trigger-cron"
+            :model-value="draft.cron"
+            :invalid="!!draftProblem"
+            spellcheck="false"
+            @update:model-value="draft = { kind: 'schedule', cron: String($event ?? '') }"
+          />
+          <small v-if="draftProblem" class="trigger-error">{{
+            t("release-flow.trigger-cron-invalid")
+          }}</small>
+          <small v-else>{{ t("release-flow.trigger-cron-help") }}</small>
+        </label>
+        <div v-if="!draftProblem && nextRuns.length" class="trigger-field trigger-field-wide">
+          <span class="field-label">{{ t("release-flow.trigger-next-runs") }}</span>
+          <ul class="trigger-runs">
+            <li v-for="run in nextRuns" :key="run">{{ run }}</li>
+          </ul>
+        </div>
+      </div>
+      <div v-else-if="draft.kind === 'source-change'" class="settings-grid trigger-fields">
+        <label class="trigger-field">
+          <span class="field-label">{{ t("release-flow.trigger-settle") }}</span>
+          <InputNumber
+            :model-value="draft.settleSeconds ?? null"
+            :min="MIN_SOURCE_SETTLE_SECONDS"
+            :max="MAX_SOURCE_SETTLE_SECONDS"
+            :use-grouping="false"
+            show-buttons
+            @update:model-value="
+              typeof $event === 'number' &&
+              (draft = { kind: 'source-change', settleSeconds: $event })
+            "
+          />
+        </label>
+      </div>
+      <template #footer>
+        <Button
+          :label="t(editingTrigger === null ? 'release-flow.trigger-add' : 'release-flow.done')"
+          :disabled="!!draftProblem"
+          @click="saveTrigger"
+        />
+      </template>
+    </Dialog>
+    <Dialog
+      class="pl-dialog"
       v-model:visible="sourceSettingsVisible"
       modal
       :header="t('release-flow.edit-source')"
@@ -605,10 +744,8 @@
             :input-id="`source-${field.key}`"
             :options-pending="sourceInspectionPending && !inspectionOptions[field.key]"
             :issues="fieldIssues(`source.${field.key}`)"
+            :test="sourceFieldTests[field.key]"
             :connection-binding="connectionBindingFor(fieldValue(flow.source.config, field.key))"
-            :connection-binding-suggestion="
-              connectionBindingSuggestionFor(fieldValue(flow.source.config, field.key), field)
-            "
             @update:value="
               field.type === 'connection'
                 ? setConnectionFieldAlias(flow.source.config, field, $event)
@@ -616,6 +753,8 @@
             "
             @update:connection-binding="bindConnectionField(flow.source.config, field, $event)"
             @add-connection="openConnection($event, flow.source.config, field)"
+            @test="testSourceField(field)"
+            @reconnect="reconnectSourceField(field)"
           />
         </template>
       </div>
@@ -672,15 +811,10 @@
             :field="field"
             :value="fieldValue(settingsDestination.config, field.key)"
             :options="fieldOptions(field)"
+            :discovery="fieldDiscovery(field)"
             :input-id="`destination-${settingsDestination.id}-${field.key}`"
             :connection-binding="
               connectionBindingFor(fieldValue(settingsDestination.config, field.key))
-            "
-            :connection-binding-suggestion="
-              connectionBindingSuggestionFor(
-                fieldValue(settingsDestination.config, field.key),
-                field,
-              )
             "
             :issues="
               fieldIssues(
@@ -696,13 +830,19 @@
               bindConnectionField(settingsDestination.config, field, $event)
             "
             @add-connection="openConnection($event, settingsDestination.config, field)"
+            @retry-discovery="discovery.reload()"
         /></template>
         <ReleaseHooks
           v-model="settingsDestination.beforeDeploy"
           stage="beforeDeploy"
           destination-defaults
+          :values="{ PIPELAB_DESTINATION_ID: settingsDestination.id }"
         />
-        <ReleaseHooks v-model="settingsDestination.afterDeploy" stage="afterDeploy" />
+        <ReleaseHooks
+          v-model="settingsDestination.afterDeploy"
+          stage="afterDeploy"
+          :values="{ PIPELAB_DESTINATION_ID: settingsDestination.id }"
+        />
       </div>
       <template #footer>
         <div class="settings-footer">
@@ -778,11 +918,9 @@
             :field="field"
             :value="fieldValue(settingsSlot.config, field.key)"
             :options="fieldOptions(field)"
+            :discovery="fieldDiscovery(field)"
             :input-id="`slot-${settingsSlot.id}-${field.key}`"
             :connection-binding="connectionBindingFor(fieldValue(settingsSlot.config, field.key))"
-            :connection-binding-suggestion="
-              connectionBindingSuggestionFor(fieldValue(settingsSlot.config, field.key), field)
-            "
             :issues="
               fieldIssues(
                 `destinations.${flow?.destinations.indexOf(settingsDestination)}.slots.${settingsDestination?.slots.indexOf(settingsSlot)}.config.${field.key}`,
@@ -795,11 +933,16 @@
             "
             @update:connection-binding="bindConnectionField(settingsSlot.config, field, $event)"
             @add-connection="openConnection($event, settingsSlot.config, field)"
+            @retry-discovery="discovery.reload()"
         /></template>
         <ReleaseHooks
           v-model="settingsSlot.beforeDeploy"
           v-model:before-deploy-mode="slotBeforeDeployMode"
           stage="beforeDeploy"
+          :values="{
+            PIPELAB_DESTINATION_ID: settingsDestination.id,
+            PIPELAB_DEPLOYMENT_SLOT_ID: settingsSlot.id,
+          }"
         />
       </div>
       <template #footer>
@@ -820,38 +963,16 @@
         </div>
       </template>
     </Dialog>
-    <Dialog
-      class="pl-dialog"
-      v-model:visible="connectionVisible"
-      modal
-      :header="t('release-flow.add-connection')"
-      :style="dialogStyle"
-      ><div class="settings-grid">
-        <div class="release-field">
-          <label for="connection-name">{{ t("release-flow.connection-name") }}</label
-          ><InputText
-            id="connection-name"
-            v-model="connectionDraft.name"
-            :placeholder="t('release-flow.my-account')"
-          />
-        </div>
-        <div v-for="field in connectionFields" :key="field.key" class="release-field">
-          <label :for="`connection-${field.key}`">{{ field.label }}</label
-          ><InputText
-            :id="`connection-${field.key}`"
-            v-model="connectionDraft.values[field.key]"
-            :type="field.type === 'password' ? 'password' : 'text'"
-            :placeholder="field.placeholder || t('release-flow.stored-securely')"
-          />
-        </div>
-      </div>
-      <template #footer
-        ><Button :label="t('release-flow.cancel')" text @click="cancelConnection" /><Button
-          :label="t('release-flow.add-connection')"
-          :loading="connectionSaving"
-          :disabled="!connectionDraft.name.trim() || !connectionHasValue"
-          @click="createConnection" /></template
-    ></Dialog>
+    <AddConnectionDialog
+      v-model:name="connectionDraft.name"
+      v-model:values="connectionDraft.values"
+      :visible="connectionVisible"
+      :integration="connectionDraft.integration"
+      :integration-name="connectionDraft.integrationName"
+      :saving="connectionSaving"
+      @cancel="cancelConnection"
+      @save="createConnection"
+    />
     <Dialog
       class="pl-dialog"
       v-if="!dashboardMode || releaseDetailsVisible"
@@ -897,6 +1018,7 @@ import { computed, onUnmounted, ref, toRaw, watch } from "vue";
 import { nanoid } from "nanoid";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
+import { formatDateTime } from "../utils/format-date";
 import { availabilityText } from "../utils/validation-issue-text";
 import { useValidationIssueText } from "../composables/useValidationIssueText";
 import { useConfirm } from "primevue/useconfirm";
@@ -914,12 +1036,32 @@ import {
   deploymentFolderName,
   deploymentFolderPath,
   isRecord,
+  MAX_SOURCE_SETTLE_SECONDS,
+  MIN_SOURCE_SETTLE_SECONDS,
+  cronProblem,
+  type ReleaseTriggerConfig,
   releaseBeforeDeployMode,
 } from "@pipelab/shared";
 import { useAPI } from "../composables/api";
+import { useConnectionDiscovery } from "../composables/connection-discovery";
+import { useFiles } from "../store/files";
+import type {
+  ReleaseFieldDiscovery,
+  ReleaseFieldTest,
+} from "../components/ReleaseFieldControl.types";
 import { useWorkflowTab } from "../composables/workflow-header-state";
 import { useWorkflowDocument } from "../composables/useWorkflowDocument";
 import { publishRunEvent } from "./run-events";
+import {
+  MANUAL_TRIGGER_OPTION,
+  SCHEDULE_PRESETS,
+  TRIGGER_OPTIONS,
+  addableKinds,
+  defaultTrigger,
+  triggerHasOptions,
+  triggerSummary,
+  upcomingRuns,
+} from "./release-trigger";
 import {
   notifyRunFinished,
   requestNotificationPermission,
@@ -946,7 +1088,7 @@ import {
   missingRequiredFieldIssues,
   planOutputOptions,
   selectSlotOutput,
-  readinessLabel,
+  readinessStatus,
   releaseCanRun,
   shouldInspectReleaseProviderConfig,
   releaseBlockerPresentation,
@@ -973,8 +1115,10 @@ import {
   releaseDestinationLabel,
   renameWorkflowConnectionAlias,
   resolveDesktopWorkflowConnectionValues,
+  connectionValues as valuesOfConnection,
+  integrationForReference,
+  unchosenWorkflowConnectionAliases,
   setWorkflowConnectionBinding,
-  suggestUniqueConnectionBinding,
   resolveFieldConnectionAlias,
   suggestWorkflowConnectionAlias,
   workflowConnectionBindingValue,
@@ -983,6 +1127,7 @@ import { submitDesktopWorkflowExecution } from "../utils/workflow-execution-inpu
 import {
   sourceIcon,
   providerIconClass,
+  providerOwning,
   providerIconImage,
   providerMetadataIcon,
 } from "../utils/provider-icons";
@@ -997,6 +1142,7 @@ import Button from "primevue/button";
 import SplitButton from "primevue/splitbutton";
 import ConfirmDialog from "primevue/confirmdialog";
 import Dialog from "primevue/dialog";
+import InputNumber from "primevue/inputnumber";
 import InputText from "primevue/inputtext";
 import Message from "primevue/message";
 import Select from "primevue/select";
@@ -1004,12 +1150,15 @@ import Tag from "primevue/tag";
 import Textarea from "primevue/textarea";
 import ToggleSwitch from "primevue/toggleswitch";
 import ReleaseHooks from "../components/ReleaseHooks.vue";
+import AddConnectionDialog from "../components/AddConnectionDialog.vue";
+import { watchDebounced } from "@vueuse/core";
 import ReleaseFieldControl from "../components/ReleaseFieldControl.vue";
 import ReleaseDestinationAccountPreview from "../components/ReleaseDestinationAccountPreview.vue";
 import NewBuildDialog from "../components/NewBuildDialog.vue";
 import NotificationTargets from "../components/NotificationTargets.vue";
 import OutputIcon from "../components/OutputIcon.vue";
 import ReleaseStatus from "../components/ReleaseStatus.vue";
+import type { ReleaseStatusKind } from "../components/ReleaseStatus.types";
 import type { ConnectionDraft } from "../utils/release-connection-bindings.types";
 import type { PendingFieldConnection } from "../utils/release-connection-bindings.types";
 
@@ -1025,6 +1174,7 @@ const translate: ReleaseTranslate = (key, params) =>
 const api = useAPI();
 const confirm = useConfirm();
 const appStore = useAppStore();
+const fileStore = useFiles();
 const connectionsStore = useConnectionsStore();
 const agent = useAgentAvailability();
 const flowId = computed(() =>
@@ -1063,6 +1213,26 @@ const knownFieldIssues = computed(() =>
     : [],
 );
 // Connections are resolved at run time; surface an unbound or missing one before Ship instead of after it.
+/** Paths of the enabled destination fields (and their slots) that hold one of these aliases. */
+const destinationConnectionPaths = (aliases: ReadonlySet<string>) => {
+  const paths: string[] = [];
+  flow.value?.destinations.forEach((destination, index) => {
+    if (!destination.enabled) return;
+    const definition = destinationDefinition(destination.provider);
+    for (const field of definition?.fields ?? []) {
+      if (field.type === "connection" && aliases.has(String(destination.config[field.key] ?? "")))
+        paths.push(`destinations.${index}.config.${field.key}`);
+    }
+    destination.slots.forEach((slot, slotIndex) => {
+      if (!slot.enabled) return;
+      for (const field of definition?.slotFields ?? []) {
+        if (field.type === "connection" && aliases.has(String(slot.config[field.key] ?? "")))
+          paths.push(`destinations.${index}.slots.${slotIndex}.config.${field.key}`);
+      }
+    });
+  });
+  return paths;
+};
 const connectionBindingIssues = computed<ValidationIssue[]>(() => {
   if (
     !flow.value ||
@@ -1071,6 +1241,40 @@ const connectionBindingIssues = computed<ValidationIssue[]>(() => {
     !plan.value
   )
     return [];
+  // Every field using an alias nobody chose a Connection for, not only the first one found:
+  // two destinations can share an alias (two Steam apps on one account).
+  const unchosen = new Set(
+    unchosenWorkflowConnectionAliases(
+      flow.value,
+      catalog.value,
+      localConnectionsConfig.value,
+      plan.value,
+    ),
+  );
+  const notChosen = destinationConnectionPaths(unchosen).map((path): ValidationIssue => {
+    // Same sentence the provider's own "account required" check uses when the field is empty.
+    const provider = blockerFieldContext({
+      code: "connection.unresolved.not-chosen",
+      message: "",
+      severity: "error",
+      path,
+    }).connectionLabel;
+    return provider
+      ? {
+          code: "connection.unresolved.not-chosen",
+          message: `A ${provider} account connection is required.`,
+          params: { provider },
+          severity: "error",
+          path,
+        }
+      : {
+          code: "connection.unresolved",
+          message: "A connection is required.",
+          params: { message: "A connection is required." },
+          severity: "error",
+          path,
+        };
+  });
   try {
     resolveDesktopWorkflowConnectionValues(
       flow.value,
@@ -1079,39 +1283,79 @@ const connectionBindingIssues = computed<ValidationIssue[]>(() => {
       appStore.providerDefinitions,
       plan.value,
     );
-    return [];
+    return notChosen;
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : t("release-flow.a-connection-error");
+    // Already reported above, for every field that uses the alias.
+    if (/has no remembered Connection/.test(message)) return notChosen;
     const alias = /alias '([^']+)'|Connection '([^']+)'/.exec(message);
     const reference = alias?.[1] ?? alias?.[2];
-    const index = reference
-      ? flow.value.destinations.findIndex((destination) =>
-          Object.values(destination.config).includes(reference),
-        )
-      : -1;
-    const key =
-      index >= 0
-        ? Object.keys(flow.value.destinations[index].config).find(
-            (name) => flow.value?.destinations[index].config[name] === reference,
-          )
-        : undefined;
-    const notChosen = /has no remembered Connection/.test(message);
+    const [path] = reference ? destinationConnectionPaths(new Set([reference])) : [];
     return [
+      ...notChosen,
       {
-        code: notChosen ? "connection.unresolved.not-chosen" : "connection.unresolved",
-        message: notChosen ? "Choose a connection to continue." : message,
+        code: "connection.unresolved",
+        message,
         params: { message },
         severity: "error",
-        ...(key ? { path: `destinations.${index}.config.${key}` } : {}),
+        ...(path ? { path } : {}),
       },
     ];
   }
 });
+/**
+ * A Folder deployment clears its own subfolder before filling it, and the run refuses to when it
+ * holds files Pipelab did not create. Warn about it while editing rather than when the run stops.
+ */
+const folderClearIssues = ref<ValidationIssue[]>([]);
+let folderClearCheck = 0;
+const checkFolderClears = async () => {
+  const check = ++folderClearCheck;
+  const targets = (flow.value?.destinations ?? []).flatMap((destination, destinationIndex) =>
+    destination.slots.flatMap((slot, slotIndex) => {
+      const folder = folderDeployment(destination, slot, slotIndex);
+      const outputDir = String(slot.config.outputDir ?? "");
+      if (!slot.enabled || !folder || outputDir.includes("${{")) return [];
+      return [
+        {
+          name: folder.name,
+          path: `${folder.base}${folder.name}`,
+          issuePath: `destinations.${destinationIndex}.slots.${slotIndex}.config.outputDir`,
+        },
+      ];
+    }),
+  );
+  const found: ValidationIssue[] = [];
+  for (const target of targets) {
+    const result = await api.execute("fs:checkCleanup", { path: target.path });
+    if (result.type === "success" && result.result.status === "not-pipelab") {
+      found.push({
+        code: "folder.output-dir.will-not-clear",
+        message: `"${target.name}" already exists in this folder and holds files Pipelab did not create.`,
+        params: { name: target.name },
+        severity: "warning",
+        path: target.issuePath,
+      });
+    }
+  }
+  if (check === folderClearCheck) folderClearIssues.value = found;
+};
+watchDebounced(
+  () =>
+    JSON.stringify(
+      (flow.value?.destinations ?? []).map((destination) =>
+        destination.slots.map((slot) => [slot.enabled, slot.name, slot.config.outputDir]),
+      ),
+    ),
+  () => void checkFolderClears(),
+  { debounce: 400 },
+);
 const issues = computed(() => [
   ...plannerIssues.value,
   ...inspectionIssues.value,
   ...knownFieldIssues.value,
   ...connectionBindingIssues.value,
+  ...folderClearIssues.value,
 ]);
 const summaryIssues = computed(() => deduplicateValidationIssues(issues.value));
 const blockingIssues = computed(() =>
@@ -1145,6 +1389,50 @@ const inspectionOptions = ref<Record<string, ReleaseFieldOption[]>>({});
 const inspectionVersion = ref<string | undefined>();
 const addDestinationVisible = ref(false);
 const sourceSettingsVisible = ref(false);
+const triggerDialogVisible = ref(false);
+const triggers = computed<ReleaseTriggerConfig[]>(() => flow.value?.triggers ?? []);
+/** The trigger being edited, or nothing while a new one is being added. */
+const editingTrigger = ref<number | null>(null);
+const draft = ref<ReleaseTriggerConfig>(defaultTrigger("schedule"));
+const addableTriggerKinds = computed(() => addableKinds(triggers.value));
+const draftProblem = computed(() =>
+  draft.value.kind === "schedule" ? cronProblem(draft.value.cron) : undefined,
+);
+const schedulePresets = computed(() =>
+  SCHEDULE_PRESETS.map((preset) => ({ value: preset.cron, label: t(preset.label) })),
+);
+const presetFor = (cron: string) =>
+  SCHEDULE_PRESETS.find((preset) => preset.cron === cron.trim())?.cron ?? null;
+const nextRuns = computed(() =>
+  draft.value.kind === "schedule" ? upcomingRuns(draft.value.cron, 3).map(formatDateTime) : [],
+);
+const triggerKey = (trigger: ReleaseTriggerConfig) =>
+  trigger.kind === "schedule" ? `schedule:${trigger.cron}` : trigger.kind;
+const setTriggers = (next: ReleaseTriggerConfig[]) => {
+  if (flow.value) flow.value.triggers = next.length ? next : undefined;
+};
+const openAddTrigger = () => {
+  editingTrigger.value = null;
+  draft.value = defaultTrigger(addableTriggerKinds.value[0] ?? "schedule");
+  triggerDialogVisible.value = true;
+};
+const openEditTrigger = (index: number) => {
+  const current = triggers.value[index];
+  if (!current) return;
+  editingTrigger.value = index;
+  draft.value = structuredClone(toRaw(current));
+  triggerDialogVisible.value = true;
+};
+const saveTrigger = () => {
+  if (draftProblem.value) return;
+  const next = [...triggers.value];
+  if (editingTrigger.value === null) next.push(draft.value);
+  else next[editingTrigger.value] = draft.value;
+  setTriggers(next);
+  triggerDialogVisible.value = false;
+};
+const removeTrigger = (index: number) =>
+  setTriggers(triggers.value.filter((_, position) => position !== index));
 const destinationSettingsVisible = ref(false);
 const slotSettingsVisible = ref(false);
 const releaseDetailsVisible = ref(false);
@@ -1470,7 +1758,11 @@ const destinationDisplayLabel = (destination: ReleaseConfig["destinations"][numb
     flow.value?.destinations || [],
   );
 const connectionOptions = (field: ReleaseFieldDefinition) =>
-  connectionOptionsForIntegration(connections.value, field.integration);
+  connectionOptionsForIntegration(
+    connections.value,
+    field.integration,
+    appStore.providerDefinitions,
+  );
 const connectionFields = computed(() => {
   try {
     return connectionFieldsForIntegration(
@@ -1484,24 +1776,95 @@ const connectionFields = computed(() => {
 const connectionHasValue = computed(() =>
   connectionFields.value.some((field) => connectionDraft.value.values[field.key]?.trim()),
 );
-const fieldOptions = (field: ReleaseFieldDefinition) =>
-  field.type === "connection"
-    ? connectionOptions(field)
-    : inspectionOptions.value[field.key] || field.options || [];
 const connectionBindingFor = (alias: string) =>
   workflowConnectionBindingValue(
     localConnectionsConfig.value,
     flow.value?.id || flowId.value,
     alias,
   );
-const connectionBindingSuggestionFor = (alias: string, field: ReleaseFieldDefinition) =>
-  alias
-    ? suggestUniqueConnectionBinding(
-        connections.value,
-        field.integration,
-        connectionBindingFor(alias),
-      )
+// A destination's pickers (games, depots) come from the project's Integration for its provider, not
+// from the workflow's own connections: the key only helps edit and is never part of a run.
+const destinationIntegration = computed(() => {
+  const destination = settingsDestination.value;
+  const provider = destination
+    ? providerOwning(appStore.providerDefinitions, destination.provider)
     : undefined;
+  if (!destination || !provider) return undefined;
+  const fields = destinationDefinition(destination.provider)?.fields ?? [];
+  if (!fields.some((field) => field.discovered)) return undefined;
+  const editorOnly = provider.integrations?.find((candidate) => candidate.editorOnly);
+  if (editorOnly) {
+    const chosen = fileStore.files.projects.find((item) => item.id === flow.value?.project)
+      ?.integrations?.[provider.packageName];
+    return {
+      providerName: provider.name,
+      integration: editorOnly,
+      connection: connections.value.find(({ id }) => id === chosen),
+    };
+  }
+  // Otherwise the choices come from the account connection the destination itself uses.
+  const accountField = fields.find((field) => field.type === "connection");
+  if (!accountField) return undefined;
+  try {
+    const integration = integrationForReference(
+      accountField.integration,
+      appStore.providerDefinitions,
+    );
+    const alias = fieldValue(destination.config, accountField.key).trim();
+    const chosen = alias ? connectionBindingFor(alias) : "";
+    return {
+      providerName: provider.name,
+      integration,
+      connection: connections.value.find(({ id }) => id === chosen),
+      ownAccount: true,
+    };
+  } catch {
+    return undefined;
+  }
+});
+const destinationDiscoveryRequest = computed(() => {
+  const destination = settingsDestination.value;
+  const target = destinationIntegration.value;
+  if (!destination || !target?.connection) return undefined;
+  const appId = fieldValue(destination.config, "appId").trim();
+  const scope: Record<string, string> = /^\d+$/.test(appId) ? { appId } : {};
+  return {
+    pluginName: target.connection.pluginName,
+    values: valuesOfConnection(target.connection, target.integration),
+    scope,
+  };
+});
+const discovery = useConnectionDiscovery(() => destinationDiscoveryRequest.value);
+const fieldDiscovery = (field: ReleaseFieldDefinition): ReleaseFieldDiscovery | undefined => {
+  const target = destinationIntegration.value;
+  if (!field.discovered || !target) return undefined;
+  const provider = target.providerName;
+  if (!target.connection)
+    return target.ownAccount
+      ? { status: "unavailable", message: t("release-flow.discovery-choose-account-first") }
+      : {
+          status: "unavailable",
+          message: t("release-flow.discovery-not-configured", { provider }),
+          link: { to: "/project-settings", label: t("release-flow.discovery-open-integrations") },
+        };
+  if (discovery.loading.value) return { status: "loading" };
+  const notice = discovery.notice.value;
+  if (notice)
+    return {
+      status: "unavailable",
+      message: t("release-flow.discovery-failed", { provider, reason: notice.reason }),
+      retry: true,
+    };
+  if (!discovery.options.value[field.key])
+    return { status: "unavailable", message: t("release-flow.discovery-choose-app-first") };
+  return { status: "ready" };
+};
+const fieldOptions = (field: ReleaseFieldDefinition) =>
+  field.type === "connection"
+    ? connectionOptions(field)
+    : field.discovered
+      ? discovery.options.value[field.key] || field.options || []
+      : inspectionOptions.value[field.key] || field.options || [];
 const setConnectionBinding = async (alias: string, connectionId: string) => {
   if (!flow.value || connectionsStore.status !== "ready") return;
   try {
@@ -1731,13 +2094,22 @@ const destinationReadiness = (destination: ReleaseDestinationConfig, index: numb
   const childrenReady =
     enabledSlots.length > 0 &&
     enabledSlots.every((slot) => Boolean(slot.input) && !slotCardIssues(slot).length);
-  return readinessLabel(
+  return readinessStatus(
     destination.enabled,
     childrenReady,
     Boolean(cardIssues(`destinations.${index}`).length),
-    translate,
   );
 };
+const slotStatus = (slot: ReleaseDestinationSlot): ReleaseStatusKind =>
+  slotUnavailableReason(slot)
+    ? "unavailable"
+    : !slot.enabled
+      ? "disabled"
+      : slotCardIssues(slot).length
+        ? "attention"
+        : slot.input
+          ? "ready"
+          : "output-required";
 const sourcePath = computed(() => {
   const field = sourceDefinition.value?.fields?.find(
     (item) => item.type === "file" || item.type === "directory",
@@ -2021,6 +2393,46 @@ const setSourceField = (key: string, value: unknown) => {
     void inspectSource();
   }
 };
+// What each source field's Test button last reported. Any change to the source makes it stale.
+const sourceFieldTests = ref<Record<string, ReleaseFieldTest>>({});
+watch(
+  () => JSON.stringify(flow.value?.source.config),
+  () => {
+    sourceFieldTests.value = {};
+  },
+);
+const runSourceFieldCheck = async (
+  field: ReleaseFieldDefinition,
+  action: "release:source:test" | "release:source:reconnect",
+) => {
+  if (!flow.value) return;
+  const { provider } = flow.value.source;
+  const config = structuredClone(toRaw(flow.value.source.config));
+  sourceFieldTests.value = { [field.key]: { status: "running", lines: [] } };
+  const result = await api.execute(action, { provider, config });
+  if (JSON.stringify(flow.value?.source.config) !== JSON.stringify(config)) return;
+  const report: ReleaseFieldTest =
+    result.type === "error"
+      ? { status: "unverifiable", lines: [result.ipcError] }
+      : result.result.status === "verified"
+        ? { status: "verified", lines: result.result.details ?? [], facts: result.result.facts }
+        : result.result.status === "failed"
+          ? {
+              status: "failed",
+              lines: result.result.message.split("\n"),
+              facts: result.result.facts,
+            }
+          : {
+              status: "unverifiable",
+              lines: result.result.reason.split("\n"),
+              facts: result.result.facts,
+            };
+  sourceFieldTests.value = { [field.key]: report };
+};
+const testSourceField = (field: ReleaseFieldDefinition) =>
+  runSourceFieldCheck(field, "release:source:test");
+const reconnectSourceField = (field: ReleaseFieldDefinition) =>
+  runSourceFieldCheck(field, "release:source:reconnect");
 // The field an inline "Add" was opened from, so the new Connection can be selected for it.
 let pendingFieldConnection: PendingFieldConnection | undefined;
 const openConnection = (
@@ -2057,83 +2469,63 @@ const createConnection = async () => {
   connectionSaving.value = true;
   try {
     const integration = connectionDraft.value.integration;
-    const record = {
-      id: nanoid(),
-      pluginName: integration,
-      integrationName: connectionDraft.value.integrationName || undefined,
-      name: connectionDraft.value.name.trim(),
-      ...Object.fromEntries(
-        Object.entries(connectionDraft.value.values).map(([key, value]) => [key, value.trim()]),
-      ),
-      createdAt: new Date().toISOString(),
-      isDefault: false,
-    };
-    let workflowBindings = localConnectionsConfig.value.workflowBindings || [];
     let pendingAlias: string | undefined;
     let fieldAlias: string | undefined;
-    if (
-      fieldAtStart &&
-      flow.value &&
-      fieldAtStart.field.integration &&
-      connectionDraftMatchesIntegration(fieldAtStart.field.integration, connectionDraft.value)
-    ) {
-      fieldAlias = resolveFieldConnectionAlias(
-        fieldValue(fieldAtStart.config, fieldAtStart.field.key),
-        fieldAtStart.field.label || fieldAtStart.field.key,
-        connections.value.map((connection) => connection.id),
-        releaseWorkflowConnectionAliases(flow.value, catalog.value),
-      );
-      workflowBindings = setWorkflowConnectionBinding(
-        workflowBindings,
-        flow.value.id,
-        fieldAlias,
-        record.id,
-      );
-    }
-    if (pendingAtStart && pendingAtStart.flowId === flow.value?.id) {
-      const currentIssue = blockingIssues.value.find(
-        (issue) =>
-          issue.code === pendingAtStart.code &&
-          issue.message === pendingAtStart.message &&
-          issue.path === pendingAtStart.path,
-      );
-      const target = currentIssue ? blockerFieldContext(currentIssue) : undefined;
+    const record = await connectionsStore.addConnection(connectionDraft.value, (id, current) => {
+      let workflowBindings = current;
       if (
-        target &&
-        connectionDraftMatchesIntegration(target.integration, connectionDraft.value) &&
-        target.fieldConfig &&
-        target.fieldKey &&
-        flow.value
+        fieldAtStart &&
+        flow.value &&
+        fieldAtStart.field.integration &&
+        connectionDraftMatchesIntegration(fieldAtStart.field.integration, connectionDraft.value)
       ) {
-        const existingAlias = String(target.fieldConfig[target.fieldKey] || "");
-        pendingAlias =
-          /^[A-Za-z_][A-Za-z0-9_-]*$/.test(existingAlias) &&
-          !connections.value.some((connection) => connection.id === existingAlias)
-            ? existingAlias
-            : suggestWorkflowConnectionAlias(
-                record.name,
-                releaseWorkflowConnectionAliases(flow.value, catalog.value),
-              );
+        fieldAlias = resolveFieldConnectionAlias(
+          fieldValue(fieldAtStart.config, fieldAtStart.field.key),
+          fieldAtStart.field.label || fieldAtStart.field.key,
+          connections.value.map((connection) => connection.id),
+          releaseWorkflowConnectionAliases(flow.value, catalog.value),
+        );
         workflowBindings = setWorkflowConnectionBinding(
           workflowBindings,
           flow.value.id,
-          pendingAlias,
-          record.id,
+          fieldAlias,
+          id,
         );
       }
-    }
-    const result = await api.execute("connections:save", {
-      data: {
-        ...localConnectionsConfig.value,
-        connections: [...connections.value, record],
-        workflowBindings,
-      },
+      if (pendingAtStart && pendingAtStart.flowId === flow.value?.id) {
+        const currentIssue = blockingIssues.value.find(
+          (issue) =>
+            issue.code === pendingAtStart.code &&
+            issue.message === pendingAtStart.message &&
+            issue.path === pendingAtStart.path,
+        );
+        const target = currentIssue ? blockerFieldContext(currentIssue) : undefined;
+        if (
+          target &&
+          connectionDraftMatchesIntegration(target.integration, connectionDraft.value) &&
+          target.fieldConfig &&
+          target.fieldKey &&
+          flow.value
+        ) {
+          const existingAlias = String(target.fieldConfig[target.fieldKey] || "");
+          pendingAlias =
+            /^[A-Za-z_][A-Za-z0-9_-]*$/.test(existingAlias) &&
+            !connections.value.some((connection) => connection.id === existingAlias)
+              ? existingAlias
+              : suggestWorkflowConnectionAlias(
+                  connectionDraft.value.name.trim(),
+                  releaseWorkflowConnectionAliases(flow.value, catalog.value),
+                );
+          workflowBindings = setWorkflowConnectionBinding(
+            workflowBindings,
+            flow.value.id,
+            pendingAlias,
+            id,
+          );
+        }
+      }
+      return workflowBindings;
     });
-    if (result.type === "error") {
-      error.value = result.ipcError;
-      return;
-    }
-    await connectionsStore.load(true);
     if (fieldAtStart && fieldAlias && fieldAtStart === pendingFieldConnection)
       setField(fieldAtStart.config, fieldAtStart.field.key, fieldAlias);
     if (fieldAtStart === pendingFieldConnection) pendingFieldConnection = undefined;
@@ -2394,6 +2786,27 @@ const runShip = async () => {
     running.value = false;
   }
 };
+// "Run again" on a run page lands here with that run's version: open the release dialog with it.
+const pendingRerunVersion = ref<string>();
+watch(
+  () => route.query.rerun,
+  (value) => {
+    if (typeof value === "string") pendingRerunVersion.value = value;
+  },
+  { immediate: true },
+);
+watch(
+  [pendingRerunVersion, canShip],
+  async ([version, ready]) => {
+    if (version === undefined || !ready) return;
+    pendingRerunVersion.value = undefined;
+    // Consumed, so a reload does not open the dialog again.
+    await router.replace({ query: { ...route.query, rerun: undefined } });
+    await ship();
+    if (releaseDetailsVisible.value && version) releaseVersion.value = version;
+  },
+  { immediate: true },
+);
 onUnmounted(() => {
   if (beforeUnloadRegistered && typeof window !== "undefined") {
     window.removeEventListener("beforeunload", beforeUnloadHandler);
@@ -2665,6 +3078,75 @@ watch([flowId, projectId], () => {
   text-transform: uppercase;
 }
 
+/* ── Trigger ────────────────────────────────────────────────────── */
+.trigger-help {
+  margin: 0 0 12px;
+  color: var(--pl-muted);
+  font-size: 0.82rem;
+}
+.trigger-group {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.trigger-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--pl-border);
+  border-radius: var(--pl-radius);
+  background: var(--pl-card);
+  cursor: pointer;
+}
+.trigger-option:has(input:checked) {
+  border-color: var(--pl-accent);
+}
+.trigger-fields {
+  grid-template-columns: 1fr;
+  align-items: start;
+  margin-top: 4px;
+}
+.trigger-field {
+  display: grid;
+  gap: 6px;
+}
+.trigger-field small {
+  color: var(--pl-muted);
+  font-size: 0.75rem;
+}
+.trigger-field .trigger-error {
+  color: var(--p-red-500, #ef4444);
+}
+.trigger-field-wide {
+  grid-column: 1 / -1;
+}
+.trigger-runs {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 12px;
+  list-style: none;
+  border: 1px solid var(--pl-border);
+  border-radius: var(--pl-radius);
+  background: var(--pl-card);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+.trigger-cron {
+  font-family: var(--p-font-mono, ui-monospace, monospace);
+}
+.trigger-option-copy {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.trigger-option-copy small {
+  color: var(--pl-muted);
+  font-size: 0.75rem;
+}
+
 /* ── Cards ──────────────────────────────────────────────────────── */
 .source-card,
 .job-card,
@@ -2694,6 +3176,9 @@ watch([flowId, projectId], () => {
 }
 .source-card {
   padding: 12px 16px;
+}
+.source-card + .source-card {
+  margin-top: 8px;
 }
 .job-card {
   overflow: hidden;

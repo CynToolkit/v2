@@ -80,6 +80,21 @@ describe("notification providers", () => {
     expect(content.endsWith("…")).toBe(true);
   });
 
+  it("posts a Discord message as Pipelab, with its icon", async () => {
+    await sender(DISCORD_NOTIFICATION_ID)({
+      values: { url: baseUrl },
+      message: "Build finished",
+      render: () => "",
+      renderTemplate: (text: string) => text,
+    });
+
+    expect(JSON.parse(received[0]!.body)).toEqual({
+      content: "Build finished",
+      username: "Pipelab",
+      avatar_url: "https://pipelab.app/icon.png",
+    });
+  });
+
   it("posts the generic template as the body, JSON-escaping values for JSON content", async () => {
     await sender(WEBHOOK_NOTIFICATION_ID)({
       values: { url: baseUrl, contentType: "application/json" },

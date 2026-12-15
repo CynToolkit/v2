@@ -55,7 +55,76 @@ describe("testConnection", () => {
 
   it("gives up on a hanging test instead of waiting", async () => {
     const hanging = providerWith(() => new Promise(() => {}));
-    const result = await testConnection(hanging, context, request, 20);
+    const result = await testConnection(hanging, context, request, { timeoutMs: 20 });
     expect(result.status).toBe("unverifiable");
+  });
+
+  it("reports a test's preparation without timing it out", async () => {
+    const progress: string[] = [];
+    const providers: ProviderDefinition<ProviderServices>[] = [
+      {
+        ...providerWith(async () => ({ status: "verified" }))[0],
+        connectionTests: {
+          "@pipelab/plugin-x": {
+            prepare: async ({ report }) => {
+              report({ message: "Installing", percent: 10 });
+              await new Promise((resolve) => setTimeout(resolve, 60));
+              report({ message: "Installed", percent: 100 });
+            },
+            test: async () => ({ status: "verified" }),
+          },
+        },
+      },
+    ];
+    const result = await testConnection(providers, context, request, {
+      timeoutMs: 20,
+      report: ({ message }) => progress.push(message),
+    });
+    expect(result).toEqual({ status: "verified" });
+    expect(progress).toEqual(["Installing", "Installed"]);
+  });
+  it("tells the preparation whether a person is present and what the values are", async () => {
+    const seen: Array<{ interactive: boolean; apiKey?: string }> = [];
+    const providers: ProviderDefinition<ProviderServices>[] = [
+      {
+        ...providerWith(async () => ({ status: "verified" }))[0],
+        connectionTests: {
+          "@pipelab/plugin-x": {
+            prepare: async ({ interactive, values }) => {
+              seen.push({ interactive, apiKey: values.apiKey });
+            },
+            test: async () => ({ status: "verified" }),
+          },
+        },
+      },
+    ];
+    await testConnection(providers, context, request);
+    await testConnection(providers, context, request, { interactive: true });
+    expect(seen).toEqual([
+      { interactive: false, apiKey: "super-secret" },
+      { interactive: true, apiKey: "super-secret" },
+    ]);
+  });
+
+  it("gives the preparation a way to ask the person only when one is present", async () => {
+    const asked: boolean[] = [];
+    const providers: ProviderDefinition<ProviderServices>[] = [
+      {
+        ...providerWith(async () => ({ status: "verified" }))[0],
+        connectionTests: {
+          "@pipelab/plugin-x": {
+            prepare: async ({ prompt }) => {
+              asked.push(prompt !== undefined);
+            },
+            test: async () => ({ status: "verified" }),
+          },
+        },
+      },
+    ];
+    const prompt = async () => "pasted";
+    await testConnection(providers, context, request, { prompt });
+    await testConnection(providers, context, request, { interactive: true, prompt });
+    await testConnection(providers, context, request, { interactive: true });
+    expect(asked).toEqual([false, true, false]);
   });
 });
