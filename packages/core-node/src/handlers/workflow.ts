@@ -56,6 +56,7 @@ import { contextOnlyServices, testConnection } from "./connection-test";
 import { ConnectionTestPrompts } from "./connection-test-prompts";
 import { discoverConnection } from "./connection-discovery";
 import { selectReleaseHookArtifacts } from "../release/hook-artifacts";
+import { measureArtifacts } from "../release/measure-artifacts";
 import { applyRetention } from "../release/apply-retention";
 import { dispatchRunNotifications } from "../release/notifications";
 import {
@@ -725,7 +726,9 @@ const executeWorkflowInternal = async (
               artifacts:
                 config.settings?.keepFailedArtifacts === false
                   ? []
-                  : selectReleaseHookArtifacts(workflow, liveArtifacts, completedSteps),
+                  : await measureArtifacts(
+                      selectReleaseHookArtifacts(workflow, liveArtifacts, completedSteps),
+                    ),
             }),
           ),
           logs: [...liveLogs],
@@ -775,7 +778,9 @@ const executeWorkflowInternal = async (
     if (temporaryRunRoot) await rm(temporaryRunRoot, { recursive: true, force: true });
   }
   await flushLiveHistory();
-  result.artifacts = selectReleaseHookArtifacts(workflow, result.artifacts, completedSteps);
+  result.artifacts = await measureArtifacts(
+    selectReleaseHookArtifacts(workflow, result.artifacts, completedSteps),
+  );
   const historyUpdate = valueResolver.redactObject({
     status: result.status,
     endTime: Date.now(),

@@ -124,7 +124,15 @@ export const compileReleasePlan = (
         id,
         uses: RELEASE_HOOK_TASK_ID,
         needs: output ? [output.reference.stepId] : dependencies,
-        with: { ...scope, stage, command: hook.command, hookId: hook.id, copy },
+        with: {
+          ...scope,
+          stage,
+          command: hook.command,
+          hookId: hook.id,
+          copy,
+          // The first hook works on a copy, kept in the run's staging folder so it is removed with the run.
+          ...(copy ? { staging: "${{ variables.buildStaging }}/" + id } : {}),
+        },
         ...(output
           ? {
               artifactInputs: { input: output.reference },

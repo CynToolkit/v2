@@ -185,7 +185,7 @@ the slot uses its own `beforeDeploy` array when present and inherits otherwise.
 Each hook takes one shell command. Managed Node.js and pnpm are available on
 `PATH`. For a directory artifact, the command runs inside the directory. For
 a file or archive, it runs in the containing directory. Edit the artifact in
-place and keep its filename and container type. For example, an Electron
+place and keep its filename and container type. The first hook of a chain works on a copy of the artifact, kept in the run's own staging folder, so the original build is untouched and the copy is removed with the run. For example, an Electron
 before-build hook can run `node ./setSDKEnabled.js 0` from the staged input,
 where a script beside `data.json` can use `__dirname`.
 

@@ -156,6 +156,30 @@ describe("generic release compiler", () => {
     });
   });
 
+  it("stages the first afterBuild hook's copy in the run's staging folder", () => {
+    const hooked = config();
+    Object.assign(hooked.builds[0], {
+      afterBuild: [
+        { id: "one", enabled: true, command: "echo one" },
+        { id: "two", enabled: true, command: "echo two" },
+      ],
+    });
+    const workflow = compileWorkflow(hooked, registry, {
+      host: { platform: "linux", architecture: "x64" },
+      variables: { buildStaging: "/run/staging" },
+    });
+    const hooks = workflow.steps.filter((step) => step.uses === "@pipelab/core/release/hook");
+
+    expect(hooks).toHaveLength(2);
+    expect(hooks[0]?.with).toMatchObject({
+      copy: true,
+      staging: "${{ variables.buildStaging }}/" + hooks[0]?.id,
+    });
+    // The second hook works on the first one's copy.
+    expect(hooks[1]?.with).toMatchObject({ copy: false });
+    expect(hooks[1]?.with).not.toHaveProperty("staging");
+  });
+
   it("copies the profile input and chains each beforeBuild hook into its producer", () => {
     const hookedBuild = Object.assign(config().builds[0], {
       beforeBuild: [
