@@ -80,6 +80,26 @@ describe("dispatchRunNotifications", () => {
     });
   });
 
+  it("hands the sender the event with every text redacted", async () => {
+    const send = vi.fn<NotificationSender>().mockResolvedValue(undefined);
+    await setup(send, {
+      event: {
+        ...event,
+        error: "failed at https://secret.example/abc",
+        destinations: [
+          {
+            name: "Hook https://secret.example/abc",
+            status: "failed",
+            error: "https://secret.example/abc",
+          },
+        ],
+      },
+    }).run();
+    const { event: sent } = send.mock.calls[0]![0];
+    expect(JSON.stringify(sent)).not.toContain("secret.example");
+    expect(sent.error).toBe("failed at [REDACTED]");
+  });
+
   it("lets a sender render other text, such as an email subject, redacted like the message", async () => {
     const send = vi.fn<NotificationSender>().mockResolvedValue(undefined);
     await setup(send).run();

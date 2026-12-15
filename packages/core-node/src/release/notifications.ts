@@ -26,6 +26,23 @@ export interface DispatchRunNotificationsInput {
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/** The event with every free text redacted, so a sender that formats it never sees a secret. */
+const redactEvent = (
+  event: ReleaseNotificationEvent,
+  redact: (value: string) => string,
+): ReleaseNotificationEvent => ({
+  ...event,
+  workflow: redact(event.workflow),
+  version: redact(event.version),
+  ...(event.error === undefined ? {} : { error: redact(event.error) }),
+  destinations: event.destinations.map((destination) => ({
+    ...destination,
+    name: redact(destination.name),
+    ...(destination.url === undefined ? {} : { url: redact(destination.url) }),
+    ...(destination.error === undefined ? {} : { error: redact(destination.error) }),
+  })),
+});
+
 /**
  * Announces a finished run to every enabled notification target, whichever host started it.
  * Delivery is best effort: a failing target is retried, then reported as a warning, and nothing
@@ -80,12 +97,13 @@ export const dispatchRunNotifications = async (
         const renderTemplate = (text: string, escape?: (value: string) => string) =>
           input.redactString(renderNotificationTemplate(text, input.event, escape));
         const message = render();
+        const event = redactEvent(input.event, input.redactString);
 
         let lastError: unknown;
         for (let attempt = 0; attempt <= delays.length; attempt++) {
           if (attempt > 0) await sleep(delays[attempt - 1]!);
           try {
-            await send({ values, message, render, renderTemplate });
+            await send({ values, message, event, render, renderTemplate });
             return;
           } catch (error) {
             lastError = error;
