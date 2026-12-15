@@ -20,6 +20,7 @@ export * from "./build-history";
 export * from "./release/descriptor";
 export * from "./release/deployment-folder";
 export * from "./config.schema";
+export * from "./telemetry";
 export * from "./connection-test-fingerprint";
 export * from "./database.types";
 export * from "./fmt";

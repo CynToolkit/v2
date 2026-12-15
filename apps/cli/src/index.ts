@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { isDev } from "@pipelab/core-node";
+import { isDev, isTelemetryEnabledFor } from "@pipelab/core-node";
 import { resolveCliVersion, startServer } from "./serve";
 import { historyCommand } from "./commands/history";
 import { usageCommand, purgeCommand } from "./commands/maintenance";
@@ -174,8 +174,10 @@ workflows
   .addOption(workflowUserDataOption())
   .action((id, _options, command) => deleteWorkflowCommand(id, command.optsWithGlobals()));
 
+// Opt-in: only after the user granted it in Desktop's settings or set PIPELAB_TELEMETRY=1.
+// `DO_NOT_TRACK=1` always wins. Checked per command so a later opt-out applies at once.
 program.hook("postAction", (_thisCommand, actionCommand) => {
-  if (posthog) {
+  if (posthog && isTelemetryEnabledFor(getDefaultUserDataPath())) {
     posthog.capture({
       distinctId: "cli-user",
       event: "command_executed",
@@ -199,5 +201,9 @@ if (args.length === 1 && args[0] === workflowWorkerArgument && process.send) {
 } else if (!args.length) {
   program.outputHelp();
 } else {
-  void program.parseAsync(process.argv).catch((error: unknown) => reportError(error, machine));
+  // The client batches events: without a flush a short-lived command exits before they are sent.
+  void program
+    .parseAsync(process.argv)
+    .catch((error: unknown) => reportError(error, machine))
+    .finally(() => posthog?.shutdown(2000).catch(() => undefined));
 }

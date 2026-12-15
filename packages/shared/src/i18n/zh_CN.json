@@ -901,7 +901,9 @@
     "package-cache-confirm-message": "确定要清理包缓存吗？应用会自动重启以完成此操作。",
     "package-cache-cleared-restarting": "包缓存已清除。正在重新启动应用…",
     "package-cache-clear-failed": "清理包缓存失败。",
-    "unable-restart-dashboard-guide": "无法重新启动仪表盘指南。"
+    "unable-restart-dashboard-guide": "无法重新启动仪表盘指南。",
+    "telemetry": "使用情况和崩溃报告",
+    "telemetry-description": "发送匿名的使用情况和崩溃报告以帮助修复问题。在您允许之前保持关闭。"
   },
   "auth": {
     "welcome-back": "欢迎回来",
@@ -1568,5 +1570,13 @@
   "project-settings": {
     "description": "仅属于此项目的设置。应用本身的设置在“设置”中。",
     "sections": "项目设置分区"
+  },
+  "telemetry-consent": {
+    "title": "帮助改进 Pipelab？",
+    "body": "允许发送匿名的使用情况和崩溃报告。报告绝不包含您的工作流、连接或账户信息，您可随时在设置中更改。",
+    "allow": "允许",
+    "decline": "不用了",
+    "more": "会发送哪些内容",
+    "region-label": "帮助改进 Pipelab？"
   }
 }

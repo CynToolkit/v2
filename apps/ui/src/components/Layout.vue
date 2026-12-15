@@ -616,7 +616,7 @@ import { nanoid } from "nanoid";
 import { loadRouteLocation, useRouter, useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import type { UpdateStatus } from "@pipelab/shared";
-import posthog from "posthog-js";
+import { registerTelemetryProperties, trackEvent } from "../plugins/posthog";
 import { handle } from "@renderer/composables/handlers";
 import { websocketManager } from "@renderer/composables/websocket-manager";
 import { useAgentAvailability } from "@renderer/composables/useAgentAvailability";
@@ -745,7 +745,7 @@ watch(
   { immediate: true },
 );
 
-posthog.register({
+registerTelemetryProperties({
   "app-version": appVersion.value,
   "agent-version": agentVersion.value,
   "ui-version": uiVersion,
@@ -850,7 +850,7 @@ const helpMenuItems = computed(() => [
 
 const openLink = (url: string) => {
   shell.openExternal(url);
-  posthog.capture("social_link_clicked", { url });
+  trackEvent("social_link_clicked", { url });
 };
 
 const logout = async () => {

@@ -25,6 +25,7 @@ import {
   getDesktopReleaseFeedUrl,
   getDefaultUserDataPath,
   getReleaseWorkflowEnvironmentVariableNames,
+  isTelemetryEnabledFor,
   PipelabContext,
   ReleasePersistence,
 } from "@pipelab/core-node/desktop";
@@ -50,15 +51,18 @@ if (desktopTestDebugPort && /^\d+$/.test(desktopTestDebugPort)) {
   app.commandLine.appendSwitch("remote-debugging-port", desktopTestDebugPort);
 }
 
+// PostHog throws on an empty key, so a build without one simply has no crash reporting.
+// Reports are opt-in: they are sent only while the settings say "granted" (checked per report).
 let posthog: PostHog | undefined;
-if (isProduction) {
-  posthog = new PostHog(process.env.POSTHOG_API_KEY || "", {
+if (isProduction && process.env.POSTHOG_API_KEY) {
+  posthog = new PostHog(process.env.POSTHOG_API_KEY, {
     host: "https://eu.i.posthog.com",
   });
 }
 
 const crashReporter = createCrashReporter({
   client: posthog,
+  isEnabled: () => isTelemetryEnabledFor(customUserDataPath),
   distinctId: "desktop-main-process",
   version: app.getVersion(),
 });

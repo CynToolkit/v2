@@ -901,7 +901,9 @@
     "package-cache-confirm-message": "Tem certeza de que deseja limpar o cache de pacotes? O aplicativo será reiniciado automaticamente para concluir a operação.",
     "package-cache-cleared-restarting": "Cache de pacotes limpo. Reiniciando o aplicativo…",
     "package-cache-clear-failed": "Falha ao limpar o cache de pacotes.",
-    "unable-restart-dashboard-guide": "Não foi possível reiniciar o guia do painel."
+    "unable-restart-dashboard-guide": "Não foi possível reiniciar o guia do painel.",
+    "telemetry": "Relatórios de uso e de falhas",
+    "telemetry-description": "Envia relatórios anônimos de uso e de falhas para ajudar a corrigir problemas. Desativado até você permitir."
   },
   "auth": {
     "welcome-back": "Boas-vindas",
@@ -1568,5 +1570,13 @@
   "project-settings": {
     "description": "Configurações que pertencem apenas a este projeto. As do aplicativo ficam em Configurações.",
     "sections": "Seções das configurações do projeto"
+  },
+  "telemetry-consent": {
+    "title": "Ajudar a melhorar o Pipelab?",
+    "body": "Permitir relatórios anônimos de uso e de falhas. Eles nunca incluem seus workflows, conexões ou dados da conta, e você pode mudar isso a qualquer momento nas configurações.",
+    "allow": "Permitir",
+    "decline": "Não, obrigado",
+    "more": "O que é enviado",
+    "region-label": "Ajudar a melhorar o Pipelab?"
   }
 }

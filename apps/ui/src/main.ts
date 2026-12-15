@@ -17,7 +17,6 @@ import VueDOMPurifyHTML from "vue-dompurify-html";
 
 import ToastService from "primevue/toastservice";
 import ConfirmationService from "primevue/confirmationservice";
-import posthogPlugin from "./plugins/posthog"; //import the plugin.
 import { i18n } from "./i18n";
 
 import { websocketManager } from "./composables/websocket-manager";
@@ -122,9 +121,6 @@ app.use(PrimeVue, {
 });
 app.use(ToastService);
 app.use(ConfirmationService);
-if (window.isPackaged && process.env.TEST !== "true") {
-  app.use(posthogPlugin);
-}
 app.use(i18n);
 app.directive("tooltip", Tooltip);
 

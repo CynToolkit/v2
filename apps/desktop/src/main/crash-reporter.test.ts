@@ -96,4 +96,42 @@ describe("createCrashReporter", () => {
     await reporter.report("uncaught_exception", new Error("x"));
     await reporter.shutdown();
   });
+
+  it("sends nothing while reporting is not allowed, and re-checks on every report", async () => {
+    const { client, captured, calls } = createClient();
+    let allowed = false;
+    const reporter = createCrashReporter({
+      client,
+      isEnabled: () => allowed,
+      distinctId: "x",
+      version: "1",
+    });
+
+    await reporter.report("uncaught_exception", new Error("first"));
+    assert.equal(captured.length, 0);
+    assert.equal(calls.flush, 0);
+
+    allowed = true;
+    await reporter.report("uncaught_exception", new Error("second"));
+    assert.equal(captured.length, 1);
+
+    allowed = false;
+    await reporter.report("uncaught_exception", new Error("third"));
+    assert.equal(captured.length, 1);
+  });
+
+  it("treats a failing consent check as not allowed", async () => {
+    const { client, captured } = createClient();
+    const reporter = createCrashReporter({
+      client,
+      isEnabled: () => {
+        throw new Error("unreadable");
+      },
+      distinctId: "x",
+      version: "1",
+    });
+
+    await reporter.report("uncaught_exception", new Error("x"));
+    assert.equal(captured.length, 0);
+  });
 });
