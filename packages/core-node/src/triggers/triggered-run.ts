@@ -30,7 +30,7 @@ export const listSavedWorkflows = async (
 };
 
 /** The file or folder the source reads, or nothing when the source does not name one. */
-export const sourcePathOf = (config: ReleaseConfig): string | undefined => {
+const sourcePathOf = (config: ReleaseConfig): string | undefined => {
   const source = buildCoreReleaseRegistry().sources.find(
     (candidate) => candidate.id === config.source.provider,
   );

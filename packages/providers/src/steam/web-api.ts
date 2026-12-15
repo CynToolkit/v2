@@ -115,7 +115,7 @@ const depotVersionsSchema = v.object({
   }),
 });
 
-export const listSteamDepots = async (
+const listSteamDepots = async (
   key: string,
   appId: string,
   signal?: AbortSignal,

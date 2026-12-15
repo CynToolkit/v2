@@ -149,7 +149,7 @@ export const listPreflightDestinations = (scope: PreflightScope): string[] => [
  * The run's first step, in which every check below appears as a phase. Without any check there is
  * no step. The step and its phases are known before the run starts, so a host can list them.
  */
-export const preflightStep = (scope: PreflightScope): WorkflowStep | undefined => {
+const preflightStep = (scope: PreflightScope): WorkflowStep | undefined => {
   const phases = [
     ...connectionTargets(scope).map((target) => ({
       id: connectionPhaseId(target.alias),
@@ -164,7 +164,7 @@ export const preflightStep = (scope: PreflightScope): WorkflowStep | undefined =
 };
 
 /** The workflow with the preflight step first; every other step waits for it. */
-export const withPreflightStep = (workflow: Workflow, scope: PreflightScope): Workflow => {
+const withPreflightStep = (workflow: Workflow, scope: PreflightScope): Workflow => {
   const step = preflightStep(scope);
   if (!step) return workflow;
   return {

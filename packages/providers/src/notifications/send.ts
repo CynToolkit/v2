@@ -28,8 +28,8 @@ const truncate = (message: string, limit: number): string =>
 const REQUEST_TIMEOUT_MS = 8000;
 
 /** Who a Discord message is posted as. Discord fetches the avatar itself, so it must be public. */
-export const DISCORD_USERNAME = "Pipelab";
-export const DISCORD_AVATAR_URL = "https://pipelab.app/icon.png";
+const DISCORD_USERNAME = "Pipelab";
+const DISCORD_AVATAR_URL = "https://pipelab.app/icon.png";
 
 /** Never includes the URL or response body in the error: both can carry the secret. */
 const postWebhook = async (

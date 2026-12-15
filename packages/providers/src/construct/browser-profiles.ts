@@ -115,7 +115,7 @@ export const waitForConstructAuthStatus = (
   });
 
 /** Who an answer of the session exchange is for, and the licence it grants, such as `free`. */
-export interface ConstructSessionDetails {
+interface ConstructSessionDetails {
   /** The account's name, only when the session is signed in: a visitor has none. */
   username?: string;
   licenseType?: string;
@@ -379,7 +379,7 @@ const readChromiumProfile = async (
       headless: true,
       locale: "en-US",
     });
-    const close = () => void browserContext.close().catch(() => {});
+    const close = (): void => void browserContext.close().catch(() => {});
     signal?.addEventListener("abort", close, { once: true });
     try {
       const page = await browserContext.newPage();

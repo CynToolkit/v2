@@ -30,6 +30,3 @@ export const startTriggerScheduler = (context: PipelabContext) => {
   scheduler.start();
   return scheduler;
 };
-
-export { TriggerScheduler } from "./trigger-scheduler";
-export type { TriggerSchedulerDeps, TriggerReason } from "./trigger-scheduler";

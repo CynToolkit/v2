@@ -1,5 +1,5 @@
 /** What a release card is doing, independent of the interface language. */
-export const RELEASE_STATUSES = [
+const RELEASE_STATUSES = [
   "ready",
   "attention",
   "output-required",

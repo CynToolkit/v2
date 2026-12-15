@@ -27,7 +27,8 @@
   "scripts": {
     "format": "oxfmt .",
     "typecheck": "tsc -b",
-    "lint": "oxlint ."
+    "lint": "oxlint .",
+    "test": "vitest run"
   },
   "dependencies": {
     "@pipelab/shared": "workspace:*",
@@ -46,6 +47,7 @@
     "@types/pacote": "11.1.8",
     "@types/semver": "^7.8.0",
     "@types/yauzl": "3.4.0",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "vitest": "5.1.1"
   }
 }

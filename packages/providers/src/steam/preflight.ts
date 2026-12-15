@@ -78,7 +78,7 @@ const login = (
       return { unverifiable: error instanceof Error ? error.message : String(error) };
     }
     let output = "";
-    const append = (data: string) => void (output += data);
+    const append = (data: string): void => void (output += data);
     const timeout = AbortSignal.timeout(STEAM_LOGIN_TIMEOUT_MS);
     try {
       await runWithLiveLogs(
