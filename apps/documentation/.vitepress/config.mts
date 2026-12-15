@@ -86,6 +86,7 @@ export default defineConfig({
             { text: "Architecture and packages", link: "/contributing/architecture" },
             { text: "Release process", link: "/contributing/releases" },
             { text: "CI and deployment setup", link: "/contributing/ci-and-deployment" },
+            { text: "Usage reports checklist", link: "/contributing/telemetry-compliance" },
           ],
         },
       ],
