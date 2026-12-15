@@ -4,6 +4,15 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { watchSourcePath, type SourceWatcher } from "./source-watcher";
 
+/**
+ * macOS replays the events of files made just before a watch starts, so a test lets those pass and
+ * counts only what happens afterwards.
+ */
+const settle = async (onChange: { mockClear(): unknown }) => {
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  onChange.mockClear();
+};
+
 describe("watchSourcePath", () => {
   let root: string;
   let watcher: SourceWatcher | undefined;
@@ -23,6 +32,7 @@ describe("watchSourcePath", () => {
     await mkdir(join(root, "node_modules"), { recursive: true });
     const onChange = vi.fn();
     watcher = watchSourcePath(root, onChange);
+    await settle(onChange);
     await writeFile(join(root, "node_modules", "dep.js"), "x");
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(onChange).not.toHaveBeenCalled();
@@ -36,6 +46,7 @@ describe("watchSourcePath", () => {
     await writeFile(join(root, "other.txt"), "x");
     const onChange = vi.fn();
     watcher = watchSourcePath(file, onChange);
+    await settle(onChange);
     await writeFile(join(root, "other.txt"), "y");
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(onChange).not.toHaveBeenCalled();
