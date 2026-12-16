@@ -11,90 +11,94 @@
     <div class="pairing">
       <p class="pairing-lead">{{ t("hosted-pairing.lead") }}</p>
 
-      <form class="pairing-form" novalidate @submit.prevent="connect">
-        <ol class="pairing-steps">
-          <li class="pairing-step">
-            <span class="pairing-step-index" aria-hidden="true">1</span>
-            <div class="pairing-step-body">
-              <h2>{{ t("hosted-pairing.step-start") }}</h2>
-              <p>{{ t("hosted-pairing.step-start-hint") }}</p>
-              <div class="pairing-command">
-                <code>{{ pairingCommand }}</code>
-                <Button
-                  type="button"
-                  text
-                  size="small"
-                  severity="secondary"
-                  :icon="copied ? 'mdi mdi-check' : 'mdi mdi-content-copy'"
-                  :label="copied ? t('hosted-pairing.copied') : t('hosted-pairing.copy')"
-                  :aria-label="t('hosted-pairing.copy-command')"
-                  @click="copyCommand"
-                />
-              </div>
-            </div>
-          </li>
+      <section v-if="stage === 'awaiting-approval'" class="pairing-approval" aria-live="polite">
+        <h2>{{ t("hosted-pairing.awaiting-title") }}</h2>
+        <p>{{ t("hosted-pairing.awaiting-body", { minutes }) }}</p>
+        <div class="pairing-code" :aria-label="t('hosted-pairing.awaiting-code-label')">
+          <span class="pairing-code-label">{{ t("hosted-pairing.awaiting-code-label") }}</span>
+          <strong>{{ pairingRequest?.code }}</strong>
+        </div>
+        <p class="pairing-hint">{{ t("hosted-pairing.awaiting-how") }}</p>
+        <Button
+          type="button"
+          text
+          severity="secondary"
+          :label="t('hosted-pairing.cancel')"
+          @click="cancel"
+        />
+      </section>
 
-          <li class="pairing-step">
-            <span
-              class="pairing-step-index"
-              :class="{ 'is-done': tokenValid }"
-              :data-state="tokenValid ? 'done' : 'todo'"
-              aria-hidden="true"
-            >
-              <i v-if="tokenValid" class="mdi mdi-check" />
-              <template v-else>2</template>
-            </span>
-            <div class="pairing-step-body">
-              <h2>
-                <label for="pipelab-pairing-token">{{ t("hosted-pairing.step-token") }}</label>
-              </h2>
-              <p id="pipelab-pairing-token-hint">
-                {{ t("hosted-pairing.step-token-hint", { minutes }) }}
-              </p>
-              <div class="pairing-field">
-                <InputText
-                  id="pipelab-pairing-token"
-                  ref="tokenInput"
-                  :model-value="token"
-                  :type="revealed ? 'text' : 'password'"
-                  :placeholder="t('hosted-pairing.token-placeholder')"
-                  :disabled="busy"
-                  :invalid="stage === 'failed'"
-                  :aria-describedby="'pipelab-pairing-token-hint'"
-                  autofocus
-                  autocomplete="off"
-                  autocapitalize="off"
-                  spellcheck="false"
-                  fluid
-                  @update:model-value="onInput"
-                  @paste="onPaste"
-                />
-                <Button
-                  type="button"
-                  text
-                  rounded
-                  size="small"
-                  severity="secondary"
-                  class="pairing-reveal"
-                  :icon="revealed ? 'mdi mdi-eye-off-outline' : 'mdi mdi-eye-outline'"
-                  :aria-label="
-                    revealed ? t('hosted-pairing.hide-token') : t('hosted-pairing.show-token')
-                  "
-                  :aria-pressed="revealed"
-                  :disabled="busy"
-                  @click="revealed = !revealed"
-                />
-              </div>
-            </div>
-          </li>
-        </ol>
+      <form v-else class="pairing-form" novalidate @submit.prevent="connect">
+        <div class="pairing-field">
+          <label for="pipelab-agent-address">{{ t("hosted-pairing.url-label") }}</label>
+          <InputText
+            id="pipelab-agent-address"
+            ref="addressInput"
+            v-model="address"
+            type="url"
+            inputmode="url"
+            :placeholder="t('hosted-pairing.url-placeholder')"
+            :disabled="busy"
+            :invalid="Boolean(addressError)"
+            aria-describedby="pipelab-agent-address-hint"
+            autofocus
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            fluid
+          />
+          <small
+            id="pipelab-agent-address-hint"
+            :class="{ 'is-error': addressError }"
+            :role="addressError ? 'alert' : undefined"
+          >
+            {{ addressError ? t(addressError) : t("hosted-pairing.url-hint") }}
+          </small>
+        </div>
 
-        <Message v-if="stage === 'failed'" severity="error" role="alert" class="pairing-message">
+        <ul
+          v-if="knownAgents.length"
+          class="pairing-agents"
+          :aria-label="t('hosted-pairing.agents-title')"
+        >
+          <li v-for="agent in knownAgents" :key="agent">
+            <button type="button" class="pairing-agent" :disabled="busy" @click="address = agent">
+              <i class="mdi mdi-lan-connect" aria-hidden="true" />
+              <span>{{ agent }}</span>
+            </button>
+            <Button
+              type="button"
+              text
+              rounded
+              size="small"
+              severity="secondary"
+              icon="mdi mdi-close"
+              :aria-label="t('hosted-pairing.agents-forget', { agent })"
+              :disabled="busy"
+              @click="forgetAgent(agent)"
+            />
+          </li>
+        </ul>
+
+        <Message
+          v-if="stage === 'failed' && failure"
+          severity="error"
+          role="alert"
+          class="pairing-message"
+        >
+          {{ t(`hosted-pairing.denied-${failure}`) }}
+        </Message>
+        <Message
+          v-else-if="stage === 'failed'"
+          severity="error"
+          role="alert"
+          class="pairing-message"
+        >
           <strong>{{ t("hosted-pairing.failed-title") }}</strong>
           <ul>
-            <li>{{ t("hosted-pairing.failed-cli") }}</li>
-            <li>{{ t("hosted-pairing.failed-expired", { minutes }) }}</li>
-            <li>{{ t("hosted-pairing.failed-permission") }}</li>
+            <li>{{ t("hosted-pairing.failed-running") }}</li>
+            <li>{{ t("hosted-pairing.failed-address") }}</li>
+            <li>{{ t("hosted-pairing.failed-origin", { command: serveCommand }) }}</li>
           </ul>
         </Message>
         <Message v-else-if="stage === 'lost'" severity="warn" role="alert" class="pairing-message">
@@ -107,7 +111,7 @@
             type="submit"
             fluid
             :loading="busy"
-            :disabled="!tokenValid || busy"
+            :disabled="!address.trim() || busy"
             :label="submitLabel"
           />
           <Button
@@ -121,6 +125,24 @@
         </div>
 
         <p class="pairing-status" role="status" aria-live="polite">{{ statusText }}</p>
+
+        <div class="pairing-start">
+          <h2>{{ t("hosted-pairing.start-title") }}</h2>
+          <p>{{ t("hosted-pairing.start-hint") }}</p>
+          <div class="pairing-command">
+            <code>{{ serveCommand }}</code>
+            <Button
+              type="button"
+              text
+              size="small"
+              severity="secondary"
+              :icon="copied ? 'mdi mdi-check' : 'mdi mdi-content-copy'"
+              :label="copied ? t('hosted-pairing.copied') : t('hosted-pairing.copy')"
+              :aria-label="t('hosted-pairing.copy-command')"
+              @click="copyCommand"
+            />
+          </div>
+        </div>
       </form>
 
       <footer class="pairing-footer">
@@ -137,39 +159,64 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import Button from "primevue/button";
 import Dialog from "primevue/dialog";
 import InputText from "primevue/inputtext";
 import Message from "primevue/message";
 import { useToast } from "primevue/usetoast";
-import { docsUrl, pairingTokenPattern, pairingTokenTtlMinutes } from "@pipelab/constants";
-import { pairingCommand } from "../composables/hosted-config";
-import { useAgentAvailability } from "../composables/useAgentAvailability";
 import {
-  extractPairingToken,
-  getPairingStage,
-  pairingDialogVisible,
-  wasPaired,
-} from "../composables/hosted-pairing";
+  agentPairingTtlMinutes,
+  docsUrl,
+  getLocalAgentUrl,
+  getServeCommand,
+} from "@pipelab/constants";
+import { useAgentAvailability } from "../composables/useAgentAvailability";
+import { parseAgentUrl } from "../composables/agent-url";
+import { getPairingStage, pairingDialogVisible, wasPaired } from "../composables/hosted-pairing";
 
-const pairingDocsUrl = `${docsUrl}/cli/reference#pair-the-hosted-editor`;
-const minutes = pairingTokenTtlMinutes;
+const pairingDocsUrl = `${docsUrl}/cli/reference#pair-an-editor-with-an-agent`;
+const minutes = agentPairingTtlMinutes;
+const serveCommand = getServeCommand({
+  origin: typeof window === "undefined" ? undefined : window.location.origin,
+});
 
 const { t } = useI18n();
 const toast = useToast();
-const { pairLocal, disconnect, isReady, status } = useAgentAvailability();
+const {
+  connectAgent,
+  disconnect,
+  isReady,
+  status,
+  pairingRequest,
+  failure,
+  knownAgents,
+  refreshAgents,
+  forgetAgent,
+  getLastAgentUrl,
+} = useAgentAvailability();
 
-const token = ref("");
-const revealed = ref(false);
+const address = ref(getLastAgentUrl() ?? getLocalAgentUrl());
 const copied = ref(false);
 const attempted = ref(false);
-const tokenInput = ref<{ $el: HTMLInputElement } | null>(null);
+const submitted = ref(false);
 let copiedTimer: ReturnType<typeof setTimeout> | undefined;
 
-const tokenValid = computed(() => pairingTokenPattern.test(token.value));
-const stage = computed(() => getPairingStage(status.value, attempted.value, wasPaired.value));
+const parsed = computed(() => parseAgentUrl(address.value));
+// Only once the user has tried to connect: a half-typed address is not an error yet.
+const addressError = computed(() =>
+  submitted.value && !parsed.value.ok ? `hosted-pairing.url-${parsed.value.reason}` : undefined,
+);
+const stage = computed(() =>
+  getPairingStage({
+    status: status.value,
+    // A refusal can arrive without an attempt in this dialog, for example on resuming the last agent.
+    attempted: attempted.value || Boolean(failure.value),
+    wasReady: wasPaired.value,
+    awaitingApproval: Boolean(pairingRequest.value),
+  }),
+);
 const busy = computed(() => stage.value === "connecting" || stage.value === "starting");
 
 const submitLabel = computed(() =>
@@ -181,47 +228,28 @@ const submitLabel = computed(() =>
 );
 
 // Announced to assistive technology; the visible feedback is the button and messages.
-const statusText = computed(() =>
-  stage.value === "connecting" || stage.value === "starting" ? submitLabel.value : "",
-);
-
-const focusToken = () => void nextTick(() => tokenInput.value?.$el?.focus());
-
-const onInput = (value: string | undefined) => {
-  token.value = (value ?? "").trim();
-};
-
-// A paste can carry the whole terminal line; keep only the token from it.
-const onPaste = (event: ClipboardEvent) => {
-  const found = extractPairingToken(event.clipboardData?.getData("text") ?? "");
-  if (!found) return;
-  event.preventDefault();
-  token.value = found;
-};
+const statusText = computed(() => (busy.value ? submitLabel.value : ""));
 
 async function connect() {
-  if (!tokenValid.value || busy.value) return;
+  submitted.value = true;
+  if (!parsed.value.ok || busy.value) return;
   attempted.value = true;
-  const submitted = token.value;
-  // The credential is not kept once it has been handed to the connection.
-  token.value = "";
   try {
-    await pairLocal(submitted);
+    await connectAgent(address.value);
   } catch {
-    // The agent status reports the failure without ever including the credential.
+    // The agent status and failure report what went wrong.
   }
 }
 
 function cancel() {
   disconnect();
   attempted.value = false;
-  token.value = "";
-  focusToken();
+  submitted.value = false;
 }
 
 async function copyCommand() {
   try {
-    await navigator.clipboard.writeText(pairingCommand);
+    await navigator.clipboard.writeText(serveCommand);
   } catch {
     return;
   }
@@ -232,7 +260,10 @@ async function copyCommand() {
 
 watch(status, (next) => {
   if (next === "ready") wasPaired.value = true;
-  if (next === "offline" && pairingDialogVisible.value) focusToken();
+});
+
+watch(pairingDialogVisible, (visible) => {
+  if (visible) void refreshAgents();
 });
 
 // The agent is connected: nothing left to do here.
@@ -242,12 +273,11 @@ watch(isReady, (ready) => {
   toast.add({ severity: "success", summary: t("hosted-pairing.connected"), life: 3000 });
 });
 
-// Closing mid-attempt abandons it; the token never outlives the dialog.
+// Closing mid-attempt abandons it, and withdraws the request the agent was holding.
 function onHide() {
   if (status.value === "connecting" || status.value === "starting") disconnect();
   attempted.value = false;
-  token.value = "";
-  revealed.value = false;
+  submitted.value = false;
 }
 </script>
 
@@ -271,64 +301,6 @@ function onHide() {
   gap: 1.25rem;
 }
 
-.pairing-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.pairing-step {
-  display: flex;
-  gap: 0.875rem;
-  min-width: 0;
-}
-
-.pairing-step-index {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 1.625rem;
-  height: 1.625rem;
-  margin-top: 0.0625rem;
-  border-radius: 50%;
-  border: 1px solid var(--pl-border-strong);
-  color: var(--pl-muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-  transition:
-    background-color 0.2s var(--pl-ease),
-    border-color 0.2s var(--pl-ease),
-    color 0.2s var(--pl-ease);
-
-  &.is-done {
-    border-color: var(--pl-ok);
-    background: color-mix(in srgb, var(--pl-ok) 14%, transparent);
-    color: var(--pl-ok);
-  }
-}
-
-.pairing-step-body {
-  flex: 1;
-  min-width: 0;
-
-  h2 {
-    margin: 0;
-    font-size: var(--pl-control-font-size);
-    font-weight: 600;
-    line-height: 1.6;
-  }
-
-  p {
-    margin: 0.125rem 0 0.625rem;
-    color: var(--pl-muted);
-    font-size: var(--pl-control-font-size-sm);
-    line-height: 1.5;
-  }
-}
-
 .pairing-command {
   display: flex;
   align-items: center;
@@ -345,28 +317,6 @@ function onHide() {
     font-family: var(--pl-font-mono);
     font-size: var(--pl-control-font-size-sm);
   }
-}
-
-.pairing-field {
-  position: relative;
-
-  :deep(.p-inputtext) {
-    padding-right: 2.75rem;
-    font-family: var(--pl-font-mono);
-    font-size: var(--pl-control-font-size-sm);
-  }
-
-  :deep(.p-inputtext::placeholder) {
-    color: var(--pl-muted);
-    font-family: inherit;
-  }
-}
-
-.pairing-reveal {
-  position: absolute;
-  top: 50%;
-  right: 0.25rem;
-  transform: translateY(-50%);
 }
 
 .pairing-message {
@@ -426,6 +376,140 @@ function onHide() {
       outline: 2px solid var(--pl-focus);
       outline-offset: 2px;
     }
+  }
+}
+
+.pairing-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+
+  label {
+    font-size: var(--pl-control-font-size);
+    font-weight: 600;
+  }
+
+  small {
+    color: var(--pl-muted);
+    font-size: var(--pl-control-font-size-sm);
+    line-height: 1.5;
+
+    &.is-error {
+      color: var(--pl-danger, var(--p-red-500));
+    }
+  }
+
+  :deep(.p-inputtext) {
+    font-family: var(--pl-font-mono);
+    font-size: var(--pl-control-font-size-sm);
+  }
+}
+
+.pairing-agents {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+}
+
+.pairing-agent {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.375rem 0.625rem;
+  background: var(--pl-sunken);
+  border: 1px solid var(--pl-border);
+  border-radius: var(--pl-radius-sm);
+  color: inherit;
+  font: inherit;
+  font-family: var(--pl-font-mono);
+  font-size: var(--pl-control-font-size-sm);
+  text-align: left;
+  cursor: pointer;
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &:hover:not(:disabled) {
+    border-color: var(--pl-border-strong);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--pl-focus);
+    outline-offset: 2px;
+  }
+}
+
+.pairing-approval {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  text-align: center;
+
+  h2 {
+    margin: 0;
+    font-size: var(--pl-control-font-size);
+    font-weight: 600;
+  }
+
+  p {
+    margin: 0;
+    color: var(--pl-muted);
+    font-size: var(--pl-control-font-size-sm);
+    line-height: 1.5;
+  }
+}
+
+.pairing-code {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  width: 100%;
+  padding: 1rem;
+  background: var(--pl-sunken);
+  border: 1px solid var(--pl-border);
+  border-radius: var(--pl-radius-sm);
+
+  strong {
+    font-family: var(--pl-font-mono);
+    font-size: 2rem;
+    letter-spacing: 0.15em;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.pairing-code-label {
+  color: var(--pl-muted);
+  font-size: var(--pl-control-font-size-sm);
+}
+
+.pairing-start {
+  h2 {
+    margin: 0;
+    font-size: var(--pl-control-font-size);
+    font-weight: 600;
+  }
+
+  p {
+    margin: 0.125rem 0 0.625rem;
+    color: var(--pl-muted);
+    font-size: var(--pl-control-font-size-sm);
+    line-height: 1.5;
   }
 }
 </style>

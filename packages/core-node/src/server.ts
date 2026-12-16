@@ -2,21 +2,17 @@ import { PipelabContext, isDev, registerAllHandlers, webSocketServer } from "./i
 import { resolveBundledUiFolder } from "./bundled-cli";
 import { startTriggerScheduler } from "./triggers";
 import { rendererSecurityHeaders } from "./renderer-csp";
-import {
-  getUiDevServerMissingWarning,
-  pairingTokenTtlMinutes,
-  uiDevPort,
-  type ServeMode,
-} from "@pipelab/constants";
-import { resolvePairingOrigin } from "./serve-mode";
-import { randomBytes } from "node:crypto";
+import { getUiDevServerMissingWarning, uiDevPort } from "@pipelab/constants";
+import { PairedEditorStore } from "./paired-editors";
+import { PairingGate, resolvePairingOrigins } from "./pairing-gate";
+import { askYesNo, describePairingRequest } from "./pairing-owner";
 import { existsSync } from "node:fs";
 import http from "http";
 import handler from "serve-handler";
 import {
   DEFAULT_ALLOWED_ORIGINS,
   DEFAULT_SERVER_HOST,
-  type HostedPairing,
+  isLoopbackHost,
   type ServerSecurityOptions,
 } from "./server-security";
 import { markDesktopHosted } from "./desktop-host";
@@ -29,9 +25,8 @@ export interface ServeOptions {
   pnpmPath?: string;
   host?: string;
   authToken?: string;
-  allowedOrigin?: string;
-  /** `pairing` accepts only a token-authenticated hosted editor (`allowedOrigin`) over loopback. */
-  mode?: ServeMode;
+  /** Browser origins of editors that may pair with this agent, besides the hosted editor. */
+  allowedOrigin?: string | string[];
   /** Set when the Desktop app runs the server inside its own process. */
   desktopHosted?: boolean;
 }
@@ -58,25 +53,70 @@ export const sendStartupReady = () => {
 
 export async function serveCommand(options: ServeOptions, version: string, cliDirname: string) {
   if (!options.userData) throw new Error("userDataPath is required for serveCommand");
-  const pairingOrigin = resolvePairingOrigin(options);
-  const pairing: HostedPairing | undefined = pairingOrigin
-    ? { token: randomBytes(32).toString("hex"), expiresAt: 0, origin: pairingOrigin, host: "" }
-    : undefined;
   if (options.desktopHosted) markDesktopHosted();
   const releaseTag = version.includes("beta") ? "beta" : "latest";
   const context = new PipelabContext({
     userDataPath: options.userData,
     releaseTag,
   });
+  // The Desktop app's own server is reached by its own window; every other agent can be paired.
+  const pairingStore = options.desktopHosted ? undefined : new PairedEditorStore(options.userData);
+  const pairingAbort = new Map<string, AbortController>();
+  // One terminal question at a time, in the order requests arrive.
+  let prompting: Promise<void> = Promise.resolve();
+  const pairing = pairingStore
+    ? new PairingGate({
+        store: pairingStore,
+        origins: resolvePairingOrigins(options.allowedOrigin),
+        onRequest: (request) => {
+          console.log(
+            [
+              "",
+              "An editor asks to pair with this agent:",
+              describePairingRequest(request),
+              "",
+              `Approve it with \`pipelab pair approve ${request.id}\`.`,
+              "",
+            ].join("\n"),
+          );
+          // On a terminal the owner can also answer right here.
+          if (!process.stdin.isTTY) return;
+          const abort = new AbortController();
+          pairingAbort.set(request.id, abort);
+          prompting = prompting.then(async () => {
+            if (abort.signal.aborted) return;
+            const approved = await askYesNo(
+              "The editor shows this exact code. Approve it?",
+              abort.signal,
+            );
+            pairingAbort.delete(request.id);
+            if (abort.signal.aborted) return;
+            try {
+              if (approved) pairingStore.approve(request.id);
+              else pairingStore.deny(request.id);
+            } catch {
+              // Already answered with \`pipelab pair\`.
+            }
+          });
+        },
+        onSettled: (request, outcome) => {
+          pairingAbort.get(request.id)?.abort();
+          pairingAbort.delete(request.id);
+          console.log(
+            outcome === "approved"
+              ? `Paired with ${request.name} (${request.origin}).`
+              : `Pairing request ${request.id} ${outcome === "withdrawn" ? "was withdrawn" : `was ${outcome}`}.`,
+          );
+        },
+      })
+    : undefined;
+  const host = options.host || DEFAULT_SERVER_HOST;
   const security: ServerSecurityOptions & ServerSecurityHost = {
-    host: options.host || DEFAULT_SERVER_HOST,
-    authToken: pairing ? undefined : options.authToken || process.env.PIPELAB_AUTH_TOKEN,
-    hostedPairing: pairing,
+    host,
+    authToken: options.authToken || process.env.PIPELAB_AUTH_TOKEN,
+    pairing,
     allowUnauthenticated: isDev,
-    allowedOrigins: [
-      ...DEFAULT_ALLOWED_ORIGINS,
-      ...(options.allowedOrigin ? [options.allowedOrigin] : []),
-    ],
+    allowedOrigins: [...DEFAULT_ALLOWED_ORIGINS, ...[options.allowedOrigin ?? []].flat()],
   };
   let rawAssetFolder: string | undefined;
   let securityHeaders: ReturnType<typeof rendererSecurityHeaders> | undefined;
@@ -121,40 +161,25 @@ export async function serveCommand(options: ServeOptions, version: string, cliDi
   const boundPort = address.port;
   console.log(`Pipelab server listening on port ${boundPort}`);
 
-  if (pairing) {
-    // Until these are set no pairing request is accepted.
-    pairing.host = `${DEFAULT_SERVER_HOST}:${boundPort}`;
-    pairing.expiresAt = Date.now() + pairingTokenTtlMinutes * 60_000;
-    console.log(
-      [
-        "",
-        `Ready to pair with ${pairing.origin} (agent on ${pairing.host}).`,
-        `Open ${pairing.origin}/dashboard, select "Connect an agent" and paste this token`,
-        `(valid for ${pairingTokenTtlMinutes} minutes, never share it):`,
-        "",
-        `  ${pairing.token}`,
-        "",
-      ].join("\n"),
-    );
-    webSocketServer.onClientChange((event) =>
-      console.log(
-        event === "connected"
-          ? "Editor paired. The connection stays open until it is closed or this command stops."
-          : "Editor disconnected. Restart this command to pair again.",
-      ),
-    );
-    setTimeout(
-      () =>
-        console.log(
-          "The pairing token expired: no new editor can pair. Restart this command for a new token.",
-        ),
-      pairingTokenTtlMinutes * 60_000,
-    ).unref();
-  } else if (isDev) {
+  if (isDev) {
     console.info(getUiDevServerMissingWarning());
     console.log(`UI available at http://localhost:${uiDevPort}`);
   } else {
     console.log(`UI available at http://127.0.0.1:${boundPort}`);
+  }
+  if (pairing) {
+    console.log(
+      `Editors served from ${pairing.origins.join(", ")} can pair with this agent. Requests are approved here or with \`pipelab pair\`.`,
+    );
+    if (!isLoopbackHost(host))
+      console.log(
+        "This agent listens beyond this machine: put it behind HTTPS (a reverse proxy or tunnel), since a hosted editor only reaches secure agents.",
+      );
+    webSocketServer.onClientChange((event, name) =>
+      console.log(
+        event === "connected" ? `Editor connected: ${name}.` : `Editor disconnected: ${name}.`,
+      ),
+    );
   }
 
   await registerAllHandlers({

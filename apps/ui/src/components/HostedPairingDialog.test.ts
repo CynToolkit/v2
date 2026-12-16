@@ -2,28 +2,50 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import PrimeVue from "primevue/config";
 import { computed, ref } from "vue";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pairingDialogVisible, wasPaired } from "../composables/hosted-pairing";
 import HostedPairingDialog from "./HostedPairingDialog.vue";
 
-const agent = vi.hoisted(() => ({ pairLocal: vi.fn(), disconnect: vi.fn() }));
+const agent = vi.hoisted(() => ({
+  connectAgent: vi.fn(),
+  disconnect: vi.fn(),
+  refreshAgents: vi.fn(),
+  forgetAgent: vi.fn(),
+  getLastAgentUrl: vi.fn(),
+}));
 const toastAdd = vi.hoisted(() => vi.fn());
-const status = vi.hoisted(() => ({ value: undefined as unknown }));
+const state = vi.hoisted(() => ({
+  status: undefined as unknown,
+  pairingRequest: undefined as unknown,
+  failure: undefined as unknown,
+  knownAgents: undefined as unknown,
+}));
 
 vi.mock("primevue/usetoast", () => ({ useToast: () => ({ add: toastAdd }) }));
-vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+vi.mock("vue-i18n", () => ({
+  useI18n: () => ({
+    t: (key: string, values?: Record<string, string>) =>
+      values?.agent ? `${key}:${values.agent}` : key,
+  }),
+}));
 vi.mock("../composables/useAgentAvailability", () => ({
   useAgentAvailability: () => ({
     ...agent,
-    status: status.value,
-    isReady: computed(() => (status.value as { value: string }).value === "ready"),
+    status: state.status,
+    pairingRequest: state.pairingRequest,
+    failure: state.failure,
+    knownAgents: state.knownAgents,
+    isReady: computed(() => (state.status as { value: string }).value === "ready"),
   }),
 }));
 
-const token = "0123456789abcdef".repeat(4);
+const mounted: Array<{ unmount: () => void }> = [];
 
 const setup = (initial: "offline" | "connecting" | "starting" = "offline") => {
-  status.value = ref(initial);
+  state.status = ref(initial);
+  state.pairingRequest = ref(undefined);
+  state.failure = ref(undefined);
+  state.knownAgents = ref<string[]>([]);
   pairingDialogVisible.value = true;
   const wrapper = mount(HostedPairingDialog, {
     global: {
@@ -43,48 +65,99 @@ const setup = (initial: "offline" | "connecting" | "starting" = "offline") => {
       },
     },
   });
-  return { wrapper, status: status.value as ReturnType<typeof ref<string>> };
+  mounted.push(wrapper);
+  return {
+    wrapper,
+    status: state.status as ReturnType<typeof ref<string>>,
+    pairingRequest: state.pairingRequest as ReturnType<typeof ref<{ code: string } | undefined>>,
+    failure: state.failure as ReturnType<typeof ref<string | undefined>>,
+    knownAgents: state.knownAgents as ReturnType<typeof ref<string[]>>,
+  };
 };
 
 describe("HostedPairingDialog", () => {
+  afterEach(() => {
+    // A dialog left mounted would answer the next test's changes to the shared open state.
+    for (const wrapper of mounted.splice(0)) wrapper.unmount();
+  });
+
   beforeEach(() => {
-    agent.pairLocal.mockReset().mockResolvedValue(undefined);
+    agent.connectAgent.mockReset().mockResolvedValue(undefined);
     agent.disconnect.mockReset();
+    agent.refreshAgents.mockReset().mockResolvedValue(undefined);
+    agent.forgetAgent.mockReset().mockResolvedValue(undefined);
+    agent.getLastAgentUrl.mockReset().mockReturnValue(undefined);
     wasPaired.value = false;
   });
 
-  it("shows the command to run and keeps Connect disabled until the token is complete", async () => {
+  it("offers the local agent address and the command to start one", () => {
     const { wrapper } = setup();
-    expect(wrapper.text()).toContain("pipelab serve --mode pairing");
-    const submit = wrapper.get("button[type=submit]");
-    expect(submit.attributes("disabled")).toBeDefined();
-    await wrapper.get("input").setValue(token.slice(1));
-    expect(submit.attributes("disabled")).toBeDefined();
-    await wrapper.get("input").setValue(token);
-    expect(submit.attributes("disabled")).toBeUndefined();
+    expect((wrapper.get("input").element as HTMLInputElement).value).toBe("http://127.0.0.1:33753");
+    expect(wrapper.text()).toContain("pipelab serve");
   });
 
-  it("pairs on submit and does not keep the token", async () => {
+  it("starts from the agent used last", () => {
+    agent.getLastAgentUrl.mockReturnValue("https://agent.example.com");
     const { wrapper } = setup();
-    await wrapper.get("input").setValue(token);
+    expect((wrapper.get("input").element as HTMLInputElement).value).toBe(
+      "https://agent.example.com",
+    );
+  });
+
+  it("connects to the typed address", async () => {
+    const { wrapper } = setup();
+    await wrapper.get("input").setValue("http://127.0.0.1:4000");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
-    expect(agent.pairLocal).toHaveBeenCalledWith(token);
-    expect((wrapper.get("input").element as HTMLInputElement).value).toBe("");
+    expect(agent.connectAgent).toHaveBeenCalledWith("http://127.0.0.1:4000");
   });
 
-  it("explains a failed attempt", async () => {
+  it("explains an address that is not usable instead of connecting", async () => {
     const { wrapper } = setup();
-    expect(wrapper.find("[role=alert]").exists()).toBe(false);
-    await wrapper.get("input").setValue(token);
+    await wrapper.get("input").setValue("agent.example.com");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(agent.connectAgent).not.toHaveBeenCalled();
+    expect(wrapper.get("[role=alert]").text()).toContain("hosted-pairing.url-invalid");
+  });
+
+  it("shows the verification code while the agent waits for approval", () => {
+    const { wrapper, pairingRequest } = setup("connecting");
+    pairingRequest.value = { code: "123 456" };
+    return wrapper.vm.$nextTick().then(() => {
+      expect(wrapper.text()).toContain("123 456");
+      expect(wrapper.text()).toContain("hosted-pairing.awaiting-title");
+    });
+  });
+
+  it("explains an unreachable agent, and a refusal by the agent", async () => {
+    const { wrapper, failure } = setup();
     await wrapper.get("form").trigger("submit");
     await flushPromises();
     expect(wrapper.get("[role=alert]").text()).toContain("hosted-pairing.failed-title");
+
+    failure.value = "rejected";
+    await flushPromises();
+    expect(wrapper.get("[role=alert]").text()).toContain("hosted-pairing.denied-rejected");
   });
 
-  it("says the agent disconnected when the page comes back after a successful pairing", async () => {
+  it("lists paired agents, reuses one and forgets another", async () => {
+    const { wrapper, knownAgents } = setup();
+    knownAgents.value = ["https://agent.example.com"];
+    await flushPromises();
+    await wrapper.get(".pairing-agent").trigger("click");
+    expect((wrapper.get("input").element as HTMLInputElement).value).toBe(
+      "https://agent.example.com",
+    );
+    await wrapper
+      .get("[aria-label='hosted-pairing.agents-forget:https://agent.example.com']")
+      .trigger("click");
+    expect(agent.forgetAgent).toHaveBeenCalledWith("https://agent.example.com");
+  });
+
+  it("says the agent disconnected when the page comes back after a successful connection", async () => {
     const first = setup("starting");
-    (first.status as { value: string }).value = "ready";
+    first.status.value = "ready";
     await flushPromises();
     first.wrapper.unmount();
 
@@ -93,19 +166,18 @@ describe("HostedPairingDialog", () => {
   });
 
   it("closes itself once the agent is ready", async () => {
-    const { status: current } = setup("starting");
+    const { status } = setup("starting");
     expect(pairingDialogVisible.value).toBe(true);
-    current.value = "ready";
+    status.value = "ready";
     await flushPromises();
     expect(pairingDialogVisible.value).toBe(false);
     expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({ severity: "success" }));
   });
 
-  it("keeps the agent connected when it closes after a successful pairing", async () => {
-    const { status: current } = setup("starting");
-    current.value = "ready";
+  it("keeps the agent connected when it closes after a successful connection", async () => {
+    const { status } = setup("starting");
+    status.value = "ready";
     await flushPromises();
-    expect(pairingDialogVisible.value).toBe(false);
     expect(agent.disconnect).not.toHaveBeenCalled();
   });
 
@@ -114,11 +186,5 @@ describe("HostedPairingDialog", () => {
     pairingDialogVisible.value = false;
     await flushPromises();
     expect(agent.disconnect).toHaveBeenCalledOnce();
-  });
-
-  it("offers cancel while connecting and locks the form", () => {
-    const { wrapper } = setup("connecting");
-    expect(wrapper.get("input").attributes("disabled")).toBeDefined();
-    expect(wrapper.text()).toContain("hosted-pairing.cancel");
   });
 });

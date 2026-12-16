@@ -20,7 +20,8 @@ import {
   isWebSocketResponseMessage,
   isWebSocketErrorMessage,
 } from "@pipelab/shared";
-import { isLocalPairingUrl, localPairingProtocol, websocketPort } from "@pipelab/constants";
+import { websocketPort } from "@pipelab/constants";
+import { AgentHandshakeError, type AgentHandshake } from "./agent-handshake";
 import { nanoid } from "nanoid";
 import type { DisconnectOptions } from "./websocket-client.types";
 
@@ -95,6 +96,13 @@ export class WebSocketClient {
   private reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
   public currentUrl: string;
   private isRenderer = false;
+  /** How a connection to an agent on another origin is admitted; none for the page's own agent. */
+  private handshake: AgentHandshake | undefined;
+  /**
+   * Off for an agent the user just chose until it answers once, and after it has said no: a wrong
+   * address or a refusal would only be retried forever. The page's own agent always retries.
+   */
+  private reconnectEnabled = true;
 
   constructor(private config: WebSocketClientConfig = {}) {
     const isDev = process.env.NODE_ENV === "development";
@@ -118,10 +126,14 @@ export class WebSocketClient {
     this.isRenderer = typeof window !== "undefined";
   }
 
-  public connect(url?: string, pairingToken?: string) {
+  public connect(url?: string, handshake?: AgentHandshake) {
     const targetUrl = url || this.currentUrl;
-    if (isLocalPairingUrl(targetUrl) && !pairingToken) return;
     this.currentUrl = targetUrl;
+    // An explicit target replaces how the previous one was admitted; a retry keeps it.
+    if (url) {
+      this.handshake = handshake;
+      this.reconnectEnabled = !handshake;
+    }
 
     // Clear any pending reconnection attempt
     if (this.reconnectTimeout) {
@@ -138,19 +150,17 @@ export class WebSocketClient {
     this.notifyStateChange();
 
     try {
-      const socket =
-        isLocalPairingUrl(targetUrl) && pairingToken
-          ? new WebSocket(targetUrl, [localPairingProtocol, pairingToken])
-          : new WebSocket(targetUrl);
+      const socket = new WebSocket(targetUrl);
       this.ws = socket;
 
-      socket.onopen = () => {
+      const markConnected = () => {
         if (this.ws !== socket) return;
         const safeTargetUrl = new URL(targetUrl);
         safeTargetUrl.searchParams.delete("token");
         console.log("WebSocket connected to", safeTargetUrl.toString());
         this.isConnecting = false;
         this.reconnectAttempts = 0;
+        this.reconnectEnabled = true;
         this.connectionState = "connected";
 
         if (this.reconnectTimeout) {
@@ -165,6 +175,17 @@ export class WebSocketClient {
 
         // Flush any queued messages now that connection is ready
         this.flushQueue();
+      };
+
+      socket.onopen = () => {
+        if (this.ws !== socket) return;
+        if (!this.handshake) return markConnected();
+        // Nothing is sent or received as the API until the agent has admitted this browser.
+        this.handshake(socket).then(markConnected, (error: unknown) => {
+          if (this.ws !== socket) return;
+          if (error instanceof AgentHandshakeError) this.reconnectEnabled = false;
+          socket.close();
+        });
       };
 
       socket.onmessage = (event) => {
@@ -223,7 +244,7 @@ export class WebSocketClient {
   }
 
   private scheduleReconnect() {
-    if (isLocalPairingUrl(this.currentUrl)) return;
+    if (!this.reconnectEnabled) return;
     if (this.reconnectAttempts >= this.maxReconnectAttempts) {
       console.error("Max reconnection attempts reached");
       this.clearQueue();
@@ -451,10 +472,9 @@ export class WebSocketClient {
     };
   }
 
-  public reconnect(url?: string, pairingToken?: string) {
+  public reconnect(url?: string, handshake?: AgentHandshake) {
     this.disconnect({ clearQueue: true });
-    if (pairingToken) this.connect(url, pairingToken);
-    else this.connect(url);
+    this.connect(url, handshake);
   }
   public on<KEY extends Channels>(channel: KEY, listener: (data: Events<KEY>) => void): () => void {
     const subscription: EventSubscription<KEY> = { channel, notify: listener };

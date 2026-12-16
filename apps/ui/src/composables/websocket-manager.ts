@@ -9,6 +9,7 @@ import type {
   WebSocketClientConfig,
 } from "@pipelab/shared";
 import { WebSocketConnectionError } from "@pipelab/shared";
+import type { AgentHandshake } from "./agent-handshake";
 
 class WebSocketManagerImpl implements WebSocketManager {
   private client: WebSocketClient | null = null;
@@ -49,7 +50,7 @@ class WebSocketManagerImpl implements WebSocketManager {
     }
   }
 
-  async connect(url?: string, pairingToken?: string): Promise<void> {
+  async connect(url?: string, handshake?: AgentHandshake): Promise<void> {
     if (!this.client) {
       await this.initialize();
     }
@@ -62,8 +63,7 @@ class WebSocketManagerImpl implements WebSocketManager {
 
     try {
       if (url) {
-        if (pairingToken) this.client.reconnect(url, pairingToken);
-        else this.client.reconnect(url);
+        this.client.reconnect(url, handshake);
       } else {
         this.client.connect();
       }

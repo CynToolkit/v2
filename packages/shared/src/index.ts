@@ -18,6 +18,7 @@ export type { WorkflowRetentionApplyEvent } from "./apis.types";
 
 // 3. Core Library exports (Systematic restoration)
 export * from "./apis";
+export * from "./agent-pairing";
 export * from "./build-history";
 export * from "./release/descriptor";
 export * from "./release/deployment-folder";

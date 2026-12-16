@@ -1,4 +1,3 @@
-import { localPairingPath, localPairingProtocol } from "@pipelab/constants";
 import { describe, expect, test } from "vitest";
 import type { IncomingMessage } from "node:http";
 import {
@@ -7,9 +6,11 @@ import {
   isAuthorizedRequest,
   isLoopbackHost,
   isTokenEnforced,
+  needsPairingHandshake,
   requiresAuthentication,
 } from "./server-security";
 import { partialDouble } from "@pipelab/shared/test-doubles";
+import type { PairingGate } from "./pairing-gate";
 
 const request = (headers: Record<string, string>, url = "/") =>
   partialDouble<IncomingMessage>({ headers, url });
@@ -146,51 +147,38 @@ describe("server security policy", () => {
   });
 });
 
-describe("opt-in hosted editor pairing", () => {
-  const token = "a".repeat(64);
-  const origin = "https://editor.example";
-  const host = "127.0.0.1:34000";
-  const pairing = { token, expiresAt: Infinity, origin, host };
-  const options = { host: "127.0.0.1", hostedPairing: pairing };
-  const headers = {
-    host,
-    origin,
-    "sec-websocket-protocol": `${localPairingProtocol}, ${token}`,
-  };
-  const path = localPairingPath;
+describe("routing editors from other origins to the pairing handshake", () => {
+  const pairing = partialDouble<PairingGate>({
+    isPairingOrigin: (origin: string | undefined) => origin === "https://editor.example",
+  });
+  const options = { pairing, authToken: "secret" };
 
-  test("allows only the fixed endpoint and authenticated exact browser origin", () => {
-    expect(isAuthorizedRequest(request(headers, path), options)).toBe(true);
-    for (const invalid of [
-      { ...headers, origin: `${origin}.evil.test` },
-      { ...headers, origin: "https://other.example" },
-      { host, "sec-websocket-protocol": headers["sec-websocket-protocol"] },
-      { ...headers, host: "localhost:34000" },
-      { ...headers, host: "127.0.0.1:33753" },
-      { ...headers, "sec-websocket-protocol": `${token}, ${localPairingProtocol}` },
-      { ...headers, "sec-websocket-protocol": `${localPairingProtocol}, ${"b".repeat(64)}` },
-    ])
-      expect(isAuthorizedRequest(request(invalid, path), options)).toBe(false);
-    expect(isAuthorizedRequest(request(headers, `${path}?token=${token}`), options)).toBe(false);
-    expect(isAuthorizedRequest(request(headers, path), { host: "127.0.0.1" })).toBe(false);
-    expect(
-      isAuthorizedRequest(request(headers, path), {
-        ...options,
-        hostedPairing: { ...pairing, expiresAt: 0 },
-      }),
-    ).toBe(false);
+  test("sends a pairing origin through the handshake", () => {
+    expect(needsPairingHandshake(request({ origin: "https://editor.example" }), { pairing })).toBe(
+      true,
+    );
   });
 
-  test("refuses everything until the listening address is known", () => {
-    expect(
-      isAuthorizedRequest(request(headers, path), {
-        ...options,
-        hostedPairing: { ...pairing, host: "" },
-      }),
-    ).toBe(false);
+  test("leaves other origins, and requests without an origin, to the regular checks", () => {
+    expect(needsPairingHandshake(request({ origin: "https://other.example" }), { pairing })).toBe(
+      false,
+    );
+    expect(needsPairingHandshake(request({}), { pairing })).toBe(false);
+    expect(needsPairingHandshake(request({ origin: "https://editor.example" }), {})).toBe(false);
   });
 
-  test("a regular server never negotiates the pairing path", () => {
-    expect(isAuthorizedRequest(request(headers, path), { host: "127.0.0.1" })).toBe(false);
+  test("keeps an editor that already carries the server token on the token path", () => {
+    expect(
+      needsPairingHandshake(
+        request({ origin: "https://editor.example" }, "/?token=secret"),
+        options,
+      ),
+    ).toBe(false);
+    expect(
+      needsPairingHandshake(
+        request({ origin: "https://editor.example" }, "/?token=wrong"),
+        options,
+      ),
+    ).toBe(true);
   });
 });

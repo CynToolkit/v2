@@ -9,7 +9,7 @@ import VueDevTools from "vite-plugin-vue-devtools";
 // Keep the config self-contained when pnpm injects workspace packages into
 // node_modules. Node 24 deliberately refuses to type-strip injected .ts
 // package entrypoints, while Vite can load this workspace source directly.
-import { getLocalPairingUrl, uiDevPort } from "../../packages/constants/src/index.ts";
+import { uiDevPort } from "../../packages/constants/src/index.ts";
 
 const iconFontStylesheets = [
   "/@mdi/font/css/materialdesignicons.css",
@@ -24,8 +24,11 @@ function cspConnectOrigins(
   const origins = new Set([
     "'self'",
     "https://eu.i.posthog.com",
-    // Desktop and local builds still use their runtime-selected port.
-    ...(hosted ? [new URL(getLocalPairingUrl()).origin] : ["ws://localhost:*", "ws://127.0.0.1:*"]),
+    // An agent on this machine uses a runtime-selected port.
+    "ws://localhost:*",
+    "ws://127.0.0.1:*",
+    // A hosted editor reaches the agents its user pairs with, whose addresses are not known here.
+    ...(hosted ? ["wss:"] : []),
   ]);
 
   if (supabaseUrl) {

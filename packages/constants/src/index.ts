@@ -59,50 +59,21 @@ export const getBinName = (name: string, platform?: string) => {
 export const websocketPort = 33753;
 export const defaultHostedEditorOrigin = "https://editor.pipelab.app";
 export const docsUrl = "https://docs.pipelab.app";
-export const localPairingProtocol = "pipelab-local-v1";
-export const localPairingHost = "127.0.0.1";
-export const localPairingPath = "/hosted-pairing";
-/** How long a pairing token accepts new connections. */
-export const pairingTokenTtlMinutes = 5;
-/** The pairing token is 32 random bytes in lowercase hex. */
-export const pairingTokenPattern = /^[a-f0-9]{64}$/;
+/** How long an agent keeps a pairing request waiting for the owner. */
+export const agentPairingTtlMinutes = 5;
 
-/** The only address the hosted editor may pair with: the loopback agent on `port`. */
-export const getLocalPairingUrl = (port: number | string = websocketPort) =>
-  `ws://${localPairingHost}:${port}${localPairingPath}`;
-
-export const isLocalPairingUrl = (url: string): boolean => {
-  try {
-    const parsed = new URL(url);
-    return (
-      parsed.protocol === "ws:" &&
-      parsed.hostname === localPairingHost &&
-      parsed.pathname === localPairingPath
-    );
-  } catch {
-    return false;
-  }
-};
-
-/** How `pipelab serve` runs. Modes are mutually exclusive. */
-export const serveModes = ["standalone", "pairing"] as const;
-export type ServeMode = (typeof serveModes)[number];
+/** The address of an agent on this machine, as a user types it. */
+export const getLocalAgentUrl = (port: number | string = websocketPort) =>
+  `http://127.0.0.1:${port}`;
 
 /**
- * The command that starts an agent a hosted editor served from `origin` can pair with on `port`.
- * `origin` is only spelled out when it is not the default hosted editor.
+ * The command that starts an agent this editor can pair with. `origin` is only spelled out when
+ * it is not the default hosted editor.
  */
-export const getLocalPairingCommand = ({
-  port = websocketPort,
-  origin = defaultHostedEditorOrigin,
-}: { port?: number | string; origin?: string } = {}) =>
-  [
-    "pipelab serve --mode pairing",
-    Number(port) !== websocketPort && `--port ${port}`,
-    origin !== defaultHostedEditorOrigin && `--allowed-origin ${origin}`,
-  ]
-    .filter(Boolean)
-    .join(" ");
+export const getServeCommand = ({ origin = defaultHostedEditorOrigin }: { origin?: string } = {}) =>
+  origin === defaultHostedEditorOrigin
+    ? "pipelab serve"
+    : `pipelab serve --allowed-origin ${origin}`;
 
 /** `value` as a browser origin (scheme, host and port only), or undefined when it is not one. */
 export const toOrigin = (value: string): string | undefined => {

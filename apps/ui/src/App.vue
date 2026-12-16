@@ -65,7 +65,7 @@ const DevBenefitsOverride = defineAsyncComponent(
 const WebFilePicker = defineAsyncComponent(() => import("./components/WebFilePicker.vue"));
 
 const { logger } = useLogger();
-const { start, isReady, status: agentStatus } = useAgentAvailability();
+const { start, resumeLastAgent, isReady, status: agentStatus } = useAgentAvailability();
 const { locale, availableLocales } = useI18n<I18nSchema, Locales>();
 const settingsStore = useAppSettings();
 const appStore = useAppStore();
@@ -264,6 +264,9 @@ onMounted(() => {
       showStartupScreen.value = false;
       logger().warn("Unable to connect to Pipelab agent:", error);
     });
+  } else if (isHostedEditor) {
+    // A browser that is already paired with an agent goes back to it without asking again.
+    void resumeLastAgent();
   }
 });
 </script>

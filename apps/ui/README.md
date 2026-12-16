@@ -62,10 +62,12 @@ after secure pairing is available, the browser can attach an agent in the same
 session, and agent-backed capabilities follow the live connection state.
 
 On a hosted build the "Pipelab agent not connected" notice offers **Connect an
-agent**, which opens a pairing dialog for a local agent started with
-`pipelab serve --mode pairing`. No build setting is involved: the dialog derives
-the command from the origin the page is served from and always targets the
-agent on loopback port `33753`. Desktop and a CLI-served UI never show it.
+agent**, which opens a dialog for the agent's address (`http://127.0.0.1:33753`
+or the `https://` address of a remote agent). The first time, the agent's owner
+approves the browser after comparing a verification code; afterwards the browser
+reconnects by itself with a key it cannot export. No build setting is involved:
+the dialog derives the `pipelab serve` command from the origin the page is served
+from. Desktop and a CLI-served UI never show it.
 | Local workflows, machine settings, and execution require a connected agent. A |
 | browser build without this flag attempts agent discovery on startup; Electron |
 | always attempts startup connection even if the flag is present. |

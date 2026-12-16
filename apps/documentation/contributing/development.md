@@ -52,28 +52,33 @@ To run the UI as a hosted browser shell without starting an agent connection,
 set `VITE_PIPELAB_MODE=hosted` for the UI build. This only skips agent
 discovery at startup; later pairing can attach an agent in the same session.
 
-### Try hosted pairing locally
+### Try editor pairing locally
 
-The hosted editor pairs with a local CLI over loopback. To exercise the whole
-flow on one machine, serve the UI with the hosted startup policy on its own
-origin and start the agent in pairing mode for that origin. Port `33753` must be
-free, so stop any other `pipelab serve` first:
+A hosted editor pairs with an agent that its owner approves once. To exercise
+the whole flow on one machine, serve the UI with the hosted startup policy on its
+own origin and start an agent that allows that origin. Use a port that is free
+(`--port`), and stop any other `pipelab serve` on the default one if you keep it:
 
 ```bash
+# Build the CLI once, then run the agent with node (no terminal needed)
+NODE_ENV=production pnpm --filter @pipelab/cli exec tsdown
+
 # Terminal 1: the UI as a hosted editor on http://localhost:5174
 VITE_PIPELAB_MODE=hosted pnpm --filter @pipelab/ui exec vite --port 5174 --strictPort
 
-# Terminal 2: the agent (needs a real terminal; it prints the token)
-pnpm --filter @pipelab/cli exec tsx src/index.ts serve --mode pairing \
+# Terminal 2: the agent, with a throwaway profile
+node apps/cli/dist/index.mjs serve --port 33760 \
   --allowed-origin http://localhost:5174 --user-data "$(mktemp -d)"
 ```
 
 Open `http://localhost:5174` (not `127.0.0.1`: the origin must match exactly),
-select **Connect an agent**, paste the token and select **Connect**. The dialog
-shows the exact command for the origin it is served from. Desktop and a
-CLI-served UI never show it: the agent serves the page itself and connects on
-startup. Use `--bypass-lock` on `vite` if another dev server for this project is
-already running, and remove the temporary user-data directory afterwards.
+select **Connect an agent**, enter `http://127.0.0.1:33760` and select **Connect**.
+Compare the code with the one Terminal 2 prints, then press `y` there (or run
+`node apps/cli/dist/index.mjs pair approve --user-data <same directory>` from
+another terminal). Desktop and a CLI-served UI never show the dialog: the agent
+serves the page itself and connects on startup. Use `--bypass-lock` on `vite` if
+another dev server for this project is already running, and remove the temporary
+user-data directory afterwards.
 
 Browser account identity always comes from the browser's Supabase session and
 does not change when an agent connects or disconnects. Browser account features

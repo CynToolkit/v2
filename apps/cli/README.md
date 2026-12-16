@@ -31,17 +31,16 @@ pipelab settings integrations poki login
 
 Steam asks for the account username, then runs SteamCMD in the current terminal so you can enter the password and Steam Guard code. Poki prints a sign-in link and saves the returned token for Pipelab. If the server has no browser, open the link elsewhere, then paste the final browser URL into the waiting command. Neither command uploads a build. Both accept `--user-data <path>` to use a custom Pipelab data directory.
 
-### Pair with the hosted editor
+### Pair an editor with an agent
 
-On the computer running your browser, run `pipelab serve --mode pairing`
-in an interactive terminal. Open the hosted editor (an editor build with the hosted startup policy; use
-`--allowed-origin` when it is not served from `https://editor.pipelab.app`), select
-**Connect an agent** in the notice at the top, paste the token printed by the
-CLI and select **Connect**. If the browser
-asks, grant local-network access. This mode binds to `127.0.0.1:33753`, accepts
-only the exact hosted origin (`--allowed-origin` for another editor build), and rejects new connections after five minutes.
-Existing connections remain open until disconnected or the CLI is stopped; if
-the agent disconnects, run the command again for a new token.
-Do not share the token, record it, or forward the port. This does not connect
-a browser to an agent on another computer. For CLI-served local UI, continue
-to use plain `pipelab serve`.
+Run `pipelab serve` on the machine that will run your workflows. In an editor
+served from another origin (the hosted editor at `https://editor.pipelab.app`,
+or one named with `--allowed-origin`), select **Connect an agent**, enter the
+agent's address (`http://127.0.0.1:33753`, or the `https://` address of a remote
+agent behind a reverse proxy) and select **Connect**. Compare the code the
+editor shows with the one the agent prints, then press `y` in the terminal or
+run `pipelab pair approve`. You approve a browser once; it reconnects by itself
+afterwards. `pipelab pair` lists the requests and paired editors, `pipelab pair
+deny <request>` declines one and `pipelab pair revoke <editor>` removes an
+editor and ends its open connection. See the CLI reference for how it stays
+safe. For a CLI-served local UI, plain `pipelab serve` needs no pairing.

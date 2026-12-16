@@ -16,11 +16,12 @@ import {
   type WebSocketErrorMessage,
   isWebSocketRequestMessage,
 } from "@pipelab/shared";
-import { localPairingProtocol, websocketPort } from "@pipelab/constants";
+import { websocketPort } from "@pipelab/constants";
 import {
   DEFAULT_ALLOWED_ORIGINS,
   DEFAULT_SERVER_HOST,
   isAuthorizedRequest,
+  needsPairingHandshake,
   requiresAuthentication,
   type ServerSecurityOptions,
 } from "./server-security";
@@ -41,10 +42,10 @@ export class WebSocketServer {
   private connectionState: WebSocketConnectionState = "disconnected";
   private clients: Map<WSWebSocket, ConnectedClient> = new Map();
   private lastBroadcasts: Map<Channels, string> = new Map();
-  private clientListeners: Array<(event: "connected" | "disconnected") => void> = [];
+  private clientListeners: Array<(event: "connected" | "disconnected", name: string) => void> = [];
 
   /** Called when an authenticated client connects or disconnects. */
-  onClientChange(listener: (event: "connected" | "disconnected") => void): void {
+  onClientChange(listener: (event: "connected" | "disconnected", name: string) => void): void {
     this.clientListeners.push(listener);
   }
 
@@ -58,14 +59,15 @@ export class WebSocketServer {
       host: security.host || DEFAULT_SERVER_HOST,
       authToken: security.authToken,
       allowedOrigins: security.allowedOrigins || DEFAULT_ALLOWED_ORIGINS,
-      hostedPairing: security.hostedPairing,
+      pairing: security.pairing,
       allowUnauthenticated: security.allowUnauthenticated,
     };
 
     if (
       requiresAuthentication(securityOptions.host) &&
       !securityOptions.allowUnauthenticated &&
-      !securityOptions.authToken
+      !securityOptions.authToken &&
+      !securityOptions.pairing
     ) {
       throw new WebSocketError(
         "Remote server access requires PIPELAB_AUTH_TOKEN or --auth-token.",
@@ -82,26 +84,26 @@ export class WebSocketServer {
         this.server = server;
 
         // Create WebSocket server
-        this.wss = new WSWebSocketServer({
-          server,
-          // Authenticate before negotiating a protocol so the credential is never echoed.
-          ...(securityOptions.hostedPairing
-            ? {
-                verifyClient: ({ req }: { req: IncomingMessage }) =>
-                  isAuthorizedRequest(req, securityOptions),
-                handleProtocols: () => localPairingProtocol,
-              }
-            : {}),
-        });
+        this.wss = new WSWebSocketServer({ server });
 
         this.wss.on("connection", (ws: WSWebSocket, request: IncomingMessage) => {
-          if (!securityOptions.hostedPairing && !isAuthorizedRequest(request, securityOptions)) {
+          // Editors from other origins prove a paired key (or ask to pair) before anything else.
+          if (securityOptions.pairing && needsPairingHandshake(request, securityOptions)) {
+            void securityOptions.pairing.handshake(ws, request).then((editor) => {
+              if (editor) acceptClient(ws, editor.name);
+            });
+            return;
+          }
+          if (!isAuthorizedRequest(request, securityOptions)) {
             ws.close(1008, "Unauthorized");
             return;
           }
+          acceptClient(ws);
+        });
 
+        const acceptClient = (ws: WSWebSocket, label?: string) => {
           const clientId = nanoid();
-          const clientName = `Agent ${clientId.substring(0, 4)}`;
+          const clientName = label ?? `Agent ${clientId.substring(0, 4)}`;
           const connectedAt = Date.now();
 
           const client: ConnectedClient = {
@@ -112,7 +114,7 @@ export class WebSocketServer {
           };
 
           this.clients.set(ws, client);
-          for (const listener of this.clientListeners) listener("connected");
+          for (const listener of this.clientListeners) listener("connected", clientName);
           console.log("WebSocket client connected", {
             id: clientId,
             name: clientName,
@@ -148,14 +150,14 @@ export class WebSocketServer {
                 reason: reason.toString(),
               });
               this.clients.delete(ws);
-              for (const listener of this.clientListeners) listener("disconnected");
+              for (const listener of this.clientListeners) listener("disconnected", client.name);
             }
           });
 
           ws.on("error", (error: Error) => {
             logger().error("WebSocket client error:", error);
           });
-        });
+        };
 
         this.wss.on("error", (error: Error) => {
           logger().error("WebSocket server error:", error);
