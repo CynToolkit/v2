@@ -57,12 +57,56 @@ export const getBinName = (name: string, platform?: string) => {
 };
 
 export const websocketPort = 33753;
-export const hostedEditorOrigin = "https://editor.pipelab.app";
+export const defaultHostedEditorOrigin = "https://editor.pipelab.app";
+export const docsUrl = "https://docs.pipelab.app";
 export const localPairingProtocol = "pipelab-local-v1";
-export const localPairingUrl = `ws://127.0.0.1:${websocketPort}/hosted-pairing`;
-export const localPairingCommand = "pipelab serve --pair-hosted-editor";
+export const localPairingHost = "127.0.0.1";
+export const localPairingPath = "/hosted-pairing";
+/** How long a pairing token accepts new connections. */
+export const pairingTokenTtlMinutes = 5;
 /** The pairing token is 32 random bytes in lowercase hex. */
 export const pairingTokenPattern = /^[a-f0-9]{64}$/;
+
+/** The only address the hosted editor may pair with: the loopback agent on `port`. */
+export const getLocalPairingUrl = (port: number | string = websocketPort) =>
+  `ws://${localPairingHost}:${port}${localPairingPath}`;
+
+export const isLocalPairingUrl = (url: string): boolean => {
+  try {
+    const parsed = new URL(url);
+    return (
+      parsed.protocol === "ws:" &&
+      parsed.hostname === localPairingHost &&
+      parsed.pathname === localPairingPath
+    );
+  } catch {
+    return false;
+  }
+};
+
+/** The command that starts an agent a hosted editor at `origin` can pair with on `port`. */
+export const getLocalPairingCommand = ({
+  port = websocketPort,
+  origin = defaultHostedEditorOrigin,
+}: { port?: number | string; origin?: string } = {}) =>
+  [
+    "pipelab serve --pair-hosted-editor",
+    Number(port) !== websocketPort && `--port ${port}`,
+    origin !== defaultHostedEditorOrigin && `--hosted-editor-origin ${origin}`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+/** `value` as a browser origin (scheme, host and port only), or undefined when it is not one. */
+export const toOrigin = (value: string): string | undefined => {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
+    return value === url.origin || value === `${url.origin}/` ? url.origin : undefined;
+  } catch {
+    return undefined;
+  }
+};
 export const uiDevPort = 5173;
 
 export const uiDevServerInstruction = "pnpm dev --filter=@pipelab/ui";

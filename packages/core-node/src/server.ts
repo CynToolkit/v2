@@ -3,10 +3,11 @@ import { resolveBundledUiFolder } from "./bundled-cli";
 import { startTriggerScheduler } from "./triggers";
 import { rendererSecurityHeaders } from "./renderer-csp";
 import {
+  defaultHostedEditorOrigin,
   getUiDevServerMissingWarning,
-  hostedEditorOrigin,
+  pairingTokenTtlMinutes,
+  toOrigin,
   uiDevPort,
-  websocketPort,
 } from "@pipelab/constants";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -15,6 +16,7 @@ import handler from "serve-handler";
 import {
   DEFAULT_ALLOWED_ORIGINS,
   DEFAULT_SERVER_HOST,
+  type HostedPairing,
   type ServerSecurityOptions,
 } from "./server-security";
 import { markDesktopHosted } from "./desktop-host";
@@ -29,6 +31,8 @@ export interface ServeOptions {
   authToken?: string;
   allowedOrigin?: string;
   pairHostedEditor?: boolean;
+  /** The browser origin allowed to pair. Defaults to the hosted editor. */
+  hostedEditorOrigin?: string;
   /** Set when the Desktop app runs the server inside its own process. */
   desktopHosted?: boolean;
 }
@@ -55,20 +59,26 @@ export const sendStartupReady = () => {
 
 export async function serveCommand(options: ServeOptions, version: string, cliDirname: string) {
   if (!options.userData) throw new Error("userDataPath is required for serveCommand");
-  if (
-    options.pairHostedEditor &&
-    ((options.host ?? DEFAULT_SERVER_HOST) !== DEFAULT_SERVER_HOST ||
-      Number(options.port) !== websocketPort ||
+  if (options.hostedEditorOrigin && !options.pairHostedEditor)
+    throw new Error("--hosted-editor-origin only applies with --pair-hosted-editor.");
+  const pairingOrigin = toOrigin(options.hostedEditorOrigin ?? defaultHostedEditorOrigin);
+  if (options.pairHostedEditor) {
+    if (!pairingOrigin)
+      throw new Error("--hosted-editor-origin must be an origin such as https://editor.example.");
+    if (
+      (options.host ?? DEFAULT_SERVER_HOST) !== DEFAULT_SERVER_HOST ||
       options.authToken ||
       options.allowedOrigin ||
-      options.desktopHosted)
-  )
-    throw new Error(
-      "Hosted pairing requires 127.0.0.1:33753 and cannot be combined with auth or origin overrides.",
-    );
-  const pairing = options.pairHostedEditor
-    ? { token: randomBytes(32).toString("hex"), expiresAt: 0 }
-    : undefined;
+      options.desktopHosted
+    )
+      throw new Error(
+        `Hosted pairing listens on ${DEFAULT_SERVER_HOST} only and cannot be combined with auth or origin overrides.`,
+      );
+  }
+  const pairing: HostedPairing | undefined =
+    options.pairHostedEditor && pairingOrigin
+      ? { token: randomBytes(32).toString("hex"), expiresAt: 0, origin: pairingOrigin, host: "" }
+      : undefined;
   if (options.desktopHosted) markDesktopHosted();
   const releaseTag = version.includes("beta") ? "beta" : "latest";
   const context = new PipelabContext({
@@ -129,9 +139,11 @@ export async function serveCommand(options: ServeOptions, version: string, cliDi
   console.log(`Pipelab server listening on port ${boundPort}`);
 
   if (pairing) {
-    pairing.expiresAt = Date.now() + 5 * 60_000;
+    // Until these are set no pairing request is accepted.
+    pairing.host = `${DEFAULT_SERVER_HOST}:${boundPort}`;
+    pairing.expiresAt = Date.now() + pairingTokenTtlMinutes * 60_000;
     console.log(
-      `Open ${hostedEditorOrigin}/dashboard and paste this pairing token (expires in 5 minutes):`,
+      `Open ${pairing.origin}/dashboard and paste this pairing token (expires in ${pairingTokenTtlMinutes} minutes):`,
     );
     console.log(pairing.token);
   }

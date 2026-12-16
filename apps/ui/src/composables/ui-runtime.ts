@@ -1,4 +1,4 @@
-import { hostedEditorOrigin } from "@pipelab/constants";
+import { hostedEditorOrigin } from "./hosted-config";
 
 export type UiEnvironment = "desktop" | "browser";
 

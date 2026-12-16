@@ -17,7 +17,7 @@
               <h2>{{ t("hosted-pairing.step-start") }}</h2>
               <p>{{ t("hosted-pairing.step-start-hint") }}</p>
               <div class="pairing-command">
-                <code>{{ localPairingCommand }}</code>
+                <code>{{ pairingCommand }}</code>
                 <Button
                   type="button"
                   text
@@ -46,7 +46,9 @@
               <h2>
                 <label for="pipelab-pairing-token">{{ t("hosted-pairing.step-token") }}</label>
               </h2>
-              <p id="pipelab-pairing-token-hint">{{ t("hosted-pairing.step-token-hint") }}</p>
+              <p id="pipelab-pairing-token-hint">
+                {{ t("hosted-pairing.step-token-hint", { minutes }) }}
+              </p>
               <div class="pairing-field">
                 <InputText
                   id="pipelab-pairing-token"
@@ -88,7 +90,7 @@
           <strong>{{ t("hosted-pairing.failed-title") }}</strong>
           <ul>
             <li>{{ t("hosted-pairing.failed-cli") }}</li>
-            <li>{{ t("hosted-pairing.failed-expired") }}</li>
+            <li>{{ t("hosted-pairing.failed-expired", { minutes }) }}</li>
             <li>{{ t("hosted-pairing.failed-permission") }}</li>
           </ul>
         </Message>
@@ -137,11 +139,13 @@ import { useI18n } from "vue-i18n";
 import Button from "primevue/button";
 import InputText from "primevue/inputtext";
 import Message from "primevue/message";
-import { localPairingCommand, pairingTokenPattern } from "@pipelab/constants";
+import { docsUrl, pairingTokenPattern, pairingTokenTtlMinutes } from "@pipelab/constants";
+import { pairingCommand } from "../composables/hosted-config";
 import { useAgentAvailability } from "../composables/useAgentAvailability";
 import { extractPairingToken, getPairingStage, wasPaired } from "../composables/hosted-pairing";
 
-const pairingDocsUrl = "https://docs.pipelab.app/cli/reference#pair-the-hosted-editor";
+const pairingDocsUrl = `${docsUrl}/cli/reference#pair-the-hosted-editor`;
+const minutes = pairingTokenTtlMinutes;
 
 const { t } = useI18n();
 const { pairLocal, disconnect, status } = useAgentAvailability();
@@ -206,7 +210,7 @@ function cancel() {
 
 async function copyCommand() {
   try {
-    await navigator.clipboard.writeText(localPairingCommand);
+    await navigator.clipboard.writeText(pairingCommand);
   } catch {
     return;
   }

@@ -51,6 +51,32 @@ exercise a live provider or customer portal.
 To run the UI as a hosted browser shell without starting an agent connection,
 set `VITE_PIPELAB_MODE=hosted` for the UI build. This only skips agent
 discovery at startup; later pairing can attach an agent in the same session.
+
+### Try hosted pairing locally
+
+The hosted editor pairs with a local CLI over loopback. To exercise the whole
+flow on one machine, serve the UI on its own origin and port and give the CLI
+the same two values (pick any free ones):
+
+```bash
+ORIGIN=http://localhost:5174
+PORT=33754
+
+# Terminal 1: the UI, built to treat $ORIGIN as the hosted editor
+VITE_PIPELAB_HOSTED_ORIGIN=$ORIGIN VITE_PIPELAB_SERVER_PORT=$PORT \
+  pnpm --filter @pipelab/ui exec vite --port 5174 --strictPort
+
+# Terminal 2: the agent (needs a real terminal; it prints the token)
+pnpm --filter @pipelab/cli exec tsx src/index.ts serve \
+  --pair-hosted-editor --port $PORT --hosted-editor-origin $ORIGIN \
+  --user-data "$(mktemp -d)"
+```
+
+Open `$ORIGIN`, paste the token and select **Connect**. The pairing page shows
+the exact command for the build, so nothing needs to match by hand. Use
+`--bypass-lock` on the second `vite` if another dev server for this project is
+already running, and remove the temporary user-data directory afterwards.
+
 Browser account identity always comes from the browser's Supabase session and
 does not change when an agent connects or disconnects. Browser account features
 need `SUPABASE_URL` and the public `SUPABASE_PUBLISHABLE_KEY`. For email verification

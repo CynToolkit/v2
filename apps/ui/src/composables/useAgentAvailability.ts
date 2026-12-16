@@ -1,6 +1,6 @@
-import { localPairingUrl } from "@pipelab/constants";
 import { computed, readonly, ref } from "vue";
 import { useWebSocketAPI } from "./websocket-client";
+import { pairingUrl } from "./hosted-config";
 import { websocketManager } from "./websocket-manager";
 
 export type AgentStatus = "offline" | "connecting" | "starting" | "ready";
@@ -62,7 +62,7 @@ export const useAgentAvailability = () => ({
   isReady,
   start,
   attach: (url: string) => connect(url),
-  pairLocal: (token: string) => connect(localPairingUrl, token),
+  pairLocal: (token: string) => connect(pairingUrl, token),
   disconnect,
   reconnect: () => connect(),
 });

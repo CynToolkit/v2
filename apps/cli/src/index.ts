@@ -20,6 +20,7 @@ import {
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { websocketPort } from "@pipelab/constants";
 import { isSupabaseAvailable } from "@pipelab/shared";
 import { config } from "dotenv";
 import { PostHog } from "posthog-node";
@@ -91,13 +92,17 @@ program.hook("preAction", (_root, command) => {
 program
   .command("serve")
   .description("Start the standalone WebSocket server")
-  .option("-p, --port <port>", "Port to listen on", "33753")
+  .option("-p, --port <port>", "Port to listen on", String(websocketPort))
   .option("--host <host>", "Interface to bind to", "127.0.0.1")
   .option("--auth-token <token>", "Bearer token required for non-loopback access")
   .option("--allowed-origin <origin>", "Additional allowed browser origin")
   .option(
     "--pair-hosted-editor",
-    "Allow only authenticated connections from editor.pipelab.app over loopback",
+    "Allow only token-authenticated connections from the hosted editor over loopback",
+  )
+  .option(
+    "--hosted-editor-origin <origin>",
+    "Browser origin of the hosted editor to pair with (env: PIPELAB_HOSTED_EDITOR_ORIGIN)",
   )
   .option("--user-data <path>", "Custom user data path")
   .action(async (options) => {
@@ -106,6 +111,8 @@ program
         "INTERACTION_REQUIRED",
         "Hosted pairing requires a terminal so the token is not written to a log.",
       );
+    if (options.pairHostedEditor)
+      options.hostedEditorOrigin ??= process.env.PIPELAB_HOSTED_EDITOR_ORIGIN;
     options.userData = options.userData || getDefaultUserDataPath();
     await startServer({ ...options, version, cliDirname });
   });

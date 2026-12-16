@@ -1,20 +1,25 @@
 import { timingSafeEqual } from "node:crypto";
-import {
-  hostedEditorOrigin,
-  localPairingProtocol,
-  localPairingUrl,
-  pairingTokenPattern,
-} from "@pipelab/constants";
+import { localPairingPath, localPairingProtocol, pairingTokenPattern } from "@pipelab/constants";
 import type { IncomingMessage } from "node:http";
 import type { IsTokenEnforcedOptions } from "./server-security.types";
 
 export const DEFAULT_SERVER_HOST = "127.0.0.1";
 export const DEFAULT_ALLOWED_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"];
 
+/** A single-purpose grant for one hosted editor origin to reach this loopback agent. */
+export interface HostedPairing {
+  token: string;
+  expiresAt: number;
+  /** The exact browser origin allowed to pair. */
+  origin: string;
+  /** The exact Host header of the loopback address the agent listens on; empty until known. */
+  host: string;
+}
+
 export interface ServerSecurityOptions {
   host?: string;
   authToken?: string;
-  hostedPairing?: { token: string; expiresAt: number };
+  hostedPairing?: HostedPairing;
   allowedOrigins?: string[];
   allowUnauthenticated?: boolean;
 }
@@ -59,16 +64,16 @@ export const isAllowedOrigin = (
 
 const isHostedPairingRequest = (
   request: IncomingMessage,
-  pairing: NonNullable<ServerSecurityOptions["hostedPairing"]>,
+  pairing: HostedPairing,
   now = Date.now(),
 ): boolean => {
-  const target = new URL(localPairingUrl);
   const offered = request.headers["sec-websocket-protocol"];
   if (
     now >= pairing.expiresAt ||
-    request.headers.origin !== hostedEditorOrigin ||
-    request.headers.host !== target.host ||
-    request.url !== target.pathname ||
+    request.headers.origin !== pairing.origin ||
+    !pairing.host ||
+    request.headers.host !== pairing.host ||
+    request.url !== localPairingPath ||
     typeof offered !== "string"
   )
     return false;
@@ -88,7 +93,7 @@ export const isAuthorizedRequest = (
 ): boolean => {
   if (options.hostedPairing) return isHostedPairingRequest(request, options.hostedPairing);
   // Never negotiate the reserved protocol/path on a normal CLI or Desktop server.
-  if (request.url?.split("?")[0] === new URL(localPairingUrl).pathname) return false;
+  if (request.url?.split("?")[0] === localPairingPath) return false;
   if (options.allowUnauthenticated && !options.authToken) {
     const origin = request.headers.origin;
     if (!origin) return true;

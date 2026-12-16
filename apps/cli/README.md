@@ -37,8 +37,8 @@ On the computer running your browser, run `pipelab serve --pair-hosted-editor`
 in an interactive terminal. Open <https://editor.pipelab.app/dashboard>; the
 editor shows a pairing page. Paste the token printed by the CLI and select
 **Connect**. If the browser
-asks, grant local-network access. This mode binds to `127.0.0.1:33753`, accepts
-only the exact hosted origin, and rejects new connections after five minutes.
+asks, grant local-network access. This mode binds to `127.0.0.1` (port `33753`, or `--port`), accepts
+only the exact hosted origin (`--hosted-editor-origin` for another editor build), and rejects new connections after five minutes.
 Existing connections remain open until disconnected or the CLI is stopped; if
 the agent disconnects, run the command again for a new token.
 Do not share the token, record it, or forward the port. This does not connect
