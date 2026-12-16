@@ -227,10 +227,13 @@
             <p v-if="invalidEnvironmentBindingCount" class="review-error" role="alert">
               {{ t("release-wizard.invalid-environment") }}
             </p>
-            <p v-if="isOfflineBrowserDraft" class="wizard-offline-hint" role="status">
+            <p
+              v-if="isOfflineBrowserDraft && isHostedEditor"
+              class="wizard-offline-hint"
+              role="status"
+            >
               {{ t("release-wizard.connect-to-save") }}
               <Button
-                v-if="isHostedEditor"
                 :label="t('hosted-pairing.connect-agent')"
                 text
                 size="small"

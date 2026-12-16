@@ -44,7 +44,7 @@ An installed Desktop app also bundles the whole CLI, so no separate CLI install 
 pipelab serve --mode pairing
 ```
 
-Lets the hosted editor (`editor.pipelab.app` by default) run your workflows with Pipelab on your own computer. No account, port forwarding or tunnel is needed when the browser and the CLI run on the same computer.
+Lets a hosted editor run your workflows with Pipelab on your own computer. Only editor builds that use the hosted startup policy (`VITE_PIPELAB_MODE=hosted`) offer pairing. The default allowed origin is `https://editor.pipelab.app`; `--allowed-origin` names another, such as a preview deployment. No account, port forwarding or tunnel is needed when the browser and the CLI run on the same computer.
 
 1. Run the command in an interactive terminal. It prints a pairing token that is valid for five minutes.
 2. Open the hosted editor and select **Connect an agent** in the "Pipelab agent not connected" notice. The dialog shows the same command.

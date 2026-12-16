@@ -34,7 +34,8 @@ Steam asks for the account username, then runs SteamCMD in the current terminal 
 ### Pair with the hosted editor
 
 On the computer running your browser, run `pipelab serve --mode pairing`
-in an interactive terminal. Open <https://editor.pipelab.app/dashboard>, select
+in an interactive terminal. Open the hosted editor (an editor build with the hosted startup policy; use
+`--allowed-origin` when it is not served from `https://editor.pipelab.app`), select
 **Connect an agent** in the notice at the top, paste the token printed by the
 CLI and select **Connect**. If the browser
 asks, grant local-network access. This mode binds to `127.0.0.1:33753`, accepts
