@@ -42,7 +42,7 @@ graph TD
 
 ### 1. Prerequisites
 
-Tool versions are managed via **mise**. Check [`mise.toml`](mise.toml) for the current requirements (Node 24 and pnpm 10.33.0).
+Tool versions are managed via **mise**. Check [`mise.toml`](mise.toml) for the current requirements (Node 26 and pnpm 10.33.0).
 
 ### 2. Environment Configuration
 

@@ -40,7 +40,7 @@ before merging the version PR (see below). No npm token, personal GitHub token, 
 separate tag dispatch is needed: desktop jobs follow the action's output
 within the same workflow. Pushing a tag alone does not start a release.
 
-All builds use Node 24.15.0 and frozen pnpm installs. Review the release target,
+All builds use Node 26.15.0 and frozen pnpm installs. Review the release target,
 signing credentials, and old-client update bridge before merging a version PR.
 See the [CI and deployment setup](/contributing/ci-and-deployment) for
 required secrets and repository setup.
@@ -121,7 +121,7 @@ publisher with these values:
 | Allowed actions      | Allow direct publishing with `npm publish` |
 
 The release job grants `id-token: write` on a GitHub-hosted runner. Node
-24.15.0 includes an npm version supporting OIDC (npm 11.5.1 or newer is
+26.15.0 includes an npm version supporting OIDC (npm 11.5.1 or newer is
 required). pnpm delegates publishing to npm, which authenticates automatically;
 do not add `NPM_TOKEN` or `NODE_AUTH_TOKEN`. The staged manifest preserves the
 repository metadata required by npm. A new trust configuration must complete

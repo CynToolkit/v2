@@ -22,7 +22,7 @@ Respect package `exports`; do not import unsupported workspace subpaths.
 
 ## Tooling and commands
 
-The repository uses Node 24, pnpm 10.33.0, and Turborepo. The root scripts
+The repository uses Node 26, pnpm 10.33.0, and Turborepo. The root scripts
 delegate to workspace scripts:
 
 ```text

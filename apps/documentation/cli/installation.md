@@ -9,7 +9,7 @@ pipelab --help
 
 Use the default install above to get the current beta. After the first stable CLI release, the same command installs the latest stable version.
 
-The release workflow uses Node.js 24.15.0 to build the package. The published manifest does not declare a minimum Node.js version, so this repository does not establish a separate end-user version requirement. The CLI is a Node package, rather than a platform-specific executable.
+The release workflow uses Node.js 26.15.0 to build the package. The published manifest does not declare a minimum Node.js version, so this repository does not establish a separate end-user version requirement. The CLI is a Node package, rather than a platform-specific executable.
 
 ## User data
 
@@ -43,4 +43,4 @@ Use `pipelab --help` for the command list and `pipelab <command> --help` for a c
 
 ## Development install
 
-To work on the CLI from a source checkout, use the repository's pinned Node.js 24 and pnpm 10.33.0 versions, then install workspace dependencies with `pnpm install`. Start the server with `pnpm --filter @pipelab/cli dev`; it runs the CLI in development mode and loads the root `.env` when present. See [Develop Pipelab](/contributing/development) for environment values and workspace commands.
+To work on the CLI from a source checkout, use the repository's pinned Node.js 26 and pnpm 10.33.0 versions, then install workspace dependencies with `pnpm install`. Start the server with `pnpm --filter @pipelab/cli dev`; it runs the CLI in development mode and loads the root `.env` when present. See [Develop Pipelab](/contributing/development) for environment values and workspace commands.

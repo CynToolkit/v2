@@ -59,10 +59,16 @@ export async function extractZip(
     let writeStream: ReturnType<typeof createWriteStream> | undefined;
     let settled = false;
 
+    const ignoreLateError = (): void => {};
     const cleanup = () => {
       abortSignal?.removeEventListener("abort", onAbort);
       zipfile?.removeListener("error", fail);
       zipfile?.removeListener("end", onEnd);
+      // Closing the archive can race an in-flight read, which then fails with
+      // EBADF after the extraction has already settled. Swallow it instead of
+      // letting it surface as an uncaught exception.
+      zipfile?.on("error", ignoreLateError);
+      readStream?.on("error", ignoreLateError);
     };
     const closeZip = () => {
       try {
