@@ -1,0 +1,94 @@
+name: QA captures for PR 140
+on:
+  push:
+    branches: [dot/qa-captures-pr140]
+    paths: [.github/workflows/qa-captures-pr140.yml]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Build the hosted UI and local CLI from the PR
+        env:
+          VITE_PIPELAB_MODE: hosted
+        run: pnpm exec turbo build --filter=@pipelab/cli... --concurrency=2
+      - name: Capture the real loopback pairing flow with sample data
+        run: |
+          cat >"$RUNNER_TEMP/capture.cjs" <<'QA_CAPTURE_JS'
+          const {chromium}=require(process.env.QA_PLAYWRIGHT || '/opt/codex/cua_node/lib/node_modules/playwright');
+          const binary=process.env.QA_USE_PLAYWRIGHT_CHROMIUM ? undefined : require('/workspace/scratch/a760d59cdc84/graph-refactor/node_modules/@sparticuz/chromium/build/index.js').default;
+          const {spawn}=require('node:child_process');
+          const fs=require('node:fs/promises');
+          const path=require('node:path');
+          const assert=require('node:assert/strict');
+          const out=process.env.QA_OUTPUT || '/workspace/scratch/a760d59cdc84/pipelab-pr140-captures';
+          const repo=process.env.QA_REPOSITORY || '/tmp/pipqa';
+          const dist=path.resolve(repo,'apps/ui/dist');
+          const cli=path.resolve(repo,'apps/cli/dist/index.mjs');
+          const home=process.env.QA_HOME || '/tmp/pipqa-home';
+          (async()=>{
+           await fs.mkdir(out,{recursive:true});
+           await fs.mkdir(home,{recursive:true});
+           const server=spawn('script',['-qefc',`"${process.execPath}" "${cli}" serve --pair-hosted-editor --user-data "${path.join(home, 'capture-agent')}"`,'/dev/null'],{env:{...process.env,HOME:home,XDG_CONFIG_HOME:path.join(home,'config')}});
+           const token=await new Promise((resolve,reject)=>{
+            let seen='';
+            const timer=setTimeout(()=>reject(new Error('CLI did not start or print pairing credential')),30000);
+            server.stdout.on('data',d=>{seen+=d; const m=seen.match(/(?:^|\r?\n)([a-f0-9]{64})\r?\n/);if(m){clearTimeout(timer);resolve(m[1]);}});
+            server.once('exit',code=>{clearTimeout(timer);reject(new Error('CLI exited '+code+' before pairing; '+seen.replace(/[a-f0-9]{64}/g,'[redacted]').slice(-2500)));});
+           });
+           const exe=process.env.QA_CHROMIUM || await binary?.executablePath();
+           const browser=await chromium.launch({executablePath:exe,headless:true,args:binary?.args});
+           try{
+            const context=await browser.newContext({viewport:{width:1440,height:950},serviceWorkers:'block'});
+            const p=await context.newPage();
+            const cdp=await context.newCDPSession(p);
+            for(const name of ['loopback-network','local-network-access','local-network']) {
+             try{await cdp.send('Browser.setPermission',{permission:{name},setting:'granted',origin:'https://editor.pipelab.app'});}catch{}
+            }
+            await context.route('https://editor.pipelab.app/**',async route=>{
+             const pathname=new URL(route.request().url()).pathname;
+             if(pathname==='/dashboard'||pathname==='/') return route.fulfill({path:path.join(dist,'index.html'),contentType:'text/html'});
+             const file=path.resolve(dist,'.'+pathname);
+             if(!file.startsWith(dist+'/'))return route.abort();
+             try{await fs.access(file);return route.fulfill({path:file});}catch{return route.abort();}
+            });
+            let ws=[];
+            p.on('websocket',s=>ws.push(new URL(s.url()).origin));
+            p.on('pageerror',e=>console.log('Page error:',e.message.replace(/[a-f0-9]{64}/g,'[redacted]')));
+            await p.goto('https://editor.pipelab.app/dashboard',{waitUntil:'domcontentloaded'});
+            await p.getByRole('button',{name:'Connect local agent',exact:true}).click();
+            const field=p.getByLabel('Pairing token',{exact:true});
+            await field.waitFor({timeout:15000});
+            assert.equal(ws.length,0);
+            await p.screenshot({path:out+'/01-before-pairing.png',animations:'disabled'});
+            await field.fill(token);
+            await p.getByRole('button',{name:'Connect',exact:true}).click();
+            await p.getByText('Connected',{exact:true}).waitFor({timeout:15000});
+            await p.getByRole('heading',{name:'Default project',exact:true}).waitFor({timeout:15000});
+            assert.deepEqual(ws,['ws://127.0.0.1:33753']);
+            await p.screenshot({path:out+'/02-paired-dashboard.png',animations:'disabled'});
+            console.log('Captured actual pairing on '+browser.version()+'; websocket only on explicit click and project visible.');
+           }finally{await browser.close();server.kill();}
+          })().catch(err=>{console.error(err.message.replace(/[a-f0-9]{64}/g,'[redacted]'));process.exit(1);});
+          QA_CAPTURE_JS
+          QA_REPOSITORY="$PWD" QA_OUTPUT="$RUNNER_TEMP/pipelab-captures" QA_HOME="$RUNNER_TEMP/pipelab-qa-home" QA_PLAYWRIGHT="$PWD/node_modules/playwright" QA_USE_PLAYWRIGHT_CHROMIUM=1 node "$RUNNER_TEMP/capture.cjs"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pipelab-pr140-captures
+          path: ${{ runner.temp }}/pipelab-captures/*.png
+          if-no-files-found: error
+          retention-days: 30
