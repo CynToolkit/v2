@@ -56,8 +56,15 @@ jobs:
             const context=await browser.newContext({viewport:{width:1440,height:950},serviceWorkers:'block'});
             const p=await context.newPage();
             const cdp=await context.newCDPSession(p);
+            const bc=await browser.newBrowserCDPSession();
+            const {browserContextIds}=await bc.send('Target.getBrowserContexts');
+            assert.equal(browserContextIds.length,1);
+            await cdp.send('Network.enable');
+            cdp.on('Network.webSocketHandshakeResponseReceived',({response})=>console.log('WebSocket handshake HTTP',response.status));
+            cdp.on('Network.webSocketFrameError',({errorMessage})=>console.log('WebSocket error',errorMessage.replace(/[a-f0-9]{64}/g,'[redacted]')));
+            p.on('console',m=>{if(m.type()==='error')console.log(m.text().replace(/[a-f0-9]{64}/g,'[redacted]').slice(0,250));});
             for(const name of ['loopback-network','local-network-access','local-network']) {
-             try{await cdp.send('Browser.setPermission',{permission:{name},setting:'granted',origin:'https://editor.pipelab.app'});}catch{}
+             try{await bc.send('Browser.setPermission',{permission:{name},setting:'granted',origin:'https://editor.pipelab.app',browserContextId:browserContextIds[0]});}catch{}
             }
             await context.route('https://editor.pipelab.app/**',async route=>{
              const pathname=new URL(route.request().url()).pathname;
@@ -87,8 +94,9 @@ jobs:
           QA_CAPTURE_JS
           QA_REPOSITORY="$PWD" QA_OUTPUT="$RUNNER_TEMP/pipelab-captures" QA_HOME="$RUNNER_TEMP/pipelab-qa-home" QA_PLAYWRIGHT="$PWD/node_modules/playwright" QA_USE_PLAYWRIGHT_CHROMIUM=1 node "$RUNNER_TEMP/capture.cjs"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: pipelab-pr140-captures
           path: ${{ runner.temp }}/pipelab-captures/*.png
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
