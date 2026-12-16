@@ -151,10 +151,24 @@
           </ul>
         </section>
 
+        <div class="stats-period">
+          <Select
+            v-model="statsPeriod"
+            :options="statsPeriodOptions"
+            option-label="label"
+            option-value="value"
+            size="small"
+            :aria-label="$t('home.period-label')"
+          />
+        </div>
         <section
           v-tour="'dashboard-stats'"
           class="stat-grid"
-          :aria-label="$t('home.stats-label', { days: stats.periodDays })"
+          :aria-label="
+            stats.allTime
+              ? $t('home.stats-label-all')
+              : $t('home.stats-label', { days: stats.periodDays })
+          "
         >
           <article class="stat-tile">
             <h3>{{ $t("home.stat-success-rate") }}</h3>
@@ -169,7 +183,7 @@
               {{ deltaArrow(stats.successRate.delta) }}
               {{ $t("home.stat-points", { value: Math.abs(Math.round(stats.successRate.delta)) }) }}
             </p>
-            <p v-else class="stat-delta">{{ $t("home.stat-days", { days: stats.periodDays }) }}</p>
+            <p v-else class="stat-delta">{{ periodCaption }}</p>
           </article>
           <article class="stat-tile">
             <h3>{{ $t("home.stat-median-build") }}</h3>
@@ -184,23 +198,18 @@
               {{ deltaArrow(stats.medianDuration.delta) }}
               {{ formatDuration(Math.abs(stats.medianDuration.delta)) }}
             </p>
-            <p v-else class="stat-delta">{{ $t("home.stat-days", { days: stats.periodDays }) }}</p>
+            <p v-else class="stat-delta">{{ periodCaption }}</p>
           </article>
           <article class="stat-tile">
             <h3>{{ $t("home.stat-runs") }}</h3>
             <p class="stat-value">{{ stats.totalRuns }}</p>
-            <svg
-              class="sparkline"
-              viewBox="0 0 140 28"
-              role="img"
-              :aria-label="$t('home.stat-runs-per-day', { days: stats.periodDays })"
-            >
+            <svg class="sparkline" viewBox="0 0 140 28" role="img" :aria-label="runsChartLabel">
               <rect
                 v-for="(count, index) in stats.runsPerDay"
                 :key="index"
-                :x="index * 10"
+                :x="index * barStep"
                 :y="28 - barHeight(count)"
-                width="7"
+                :width="barStep * 0.7"
                 :height="barHeight(count)"
                 rx="1.5"
               />
@@ -345,7 +354,7 @@ import { useRouter, RouterLink } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { useToast } from "primevue/usetoast";
 import type Menu from "primevue/menu";
-import type { BuildHistoryEntry } from "@pipelab/shared";
+import type { BuildHistoryEntry, DashboardRun } from "@pipelab/shared";
 import { useAgentAvailability } from "@renderer/composables/useAgentAvailability";
 import { useAPI } from "@renderer/composables/api";
 import { uiEnvironment } from "@renderer/composables/ui-runtime";
@@ -357,12 +366,14 @@ import { partitionWorkflowLoads } from "./workflow-load-state";
 import type { DashboardWorkflow } from "./index.types";
 import Button from "primevue/button";
 import Message from "primevue/message";
+import Select from "primevue/select";
 import ReleaseFlow from "./release-flow.vue";
 import PageShell from "@renderer/components/PageShell.vue";
 import {
   getAttentionItems,
   getDeployments,
   getOverviewStats,
+  type OverviewPeriod,
   getWorkflowHealth,
 } from "./dashboard-overview";
 import type { AttentionItem, OverviewBrokenWorkflow } from "./dashboard-overview.types";
@@ -392,7 +403,8 @@ const dashboardShipWorkflow = ref<DashboardWorkflow>();
 const workflowShortcutsLoading = ref(false);
 let workflowShortcutRequest = 0;
 
-const projectRuns = ref<BuildHistoryEntry[]>([]);
+// The dashboard reads its own record of runs, which deleting history does not shrink.
+const projectRuns = ref<DashboardRun[]>([]);
 const brokenWorkflows = ref<OverviewBrokenWorkflow[]>([]);
 const statsNow = ref(Date.now());
 const historyLoading = ref(false);
@@ -427,14 +439,12 @@ const loadRecentExecutions = async () => {
 
   historyLoading.value = true;
   try {
-    const result = await api.execute("build-history:get-all", {
-      query: { projectId },
-    });
+    const result = await api.execute("dashboard:get-runs", { projectId });
     if (request !== historyRequest) return;
     if (result.type === "error") throw new Error(result.ipcError);
     statsNow.value = Date.now();
-    projectRuns.value = result.result.entries
-      .filter((entry) => entry.projectId === projectId)
+    projectRuns.value = result.result.runs
+      .filter((run) => run.projectId === projectId)
       .toSorted((a, b) => b.startTime - a.startTime);
   } catch (error) {
     if (request === historyRequest) historyError.value = String(error);
@@ -468,7 +478,32 @@ const destinationIconFor = useDestinationIcon();
 const attentionItems = computed(() =>
   getAttentionItems(projectRuns.value, workflowShortcuts.value, brokenWorkflows.value),
 );
-const stats = computed(() => getOverviewStats(projectRuns.value, statsNow.value));
+const statsPeriod = ref<OverviewPeriod>(14);
+const statsPeriodOptions = computed(() => [
+  ...[14, 30, 90, 365].map((days) => ({
+    value: days,
+    label: t("home.period-days", { days }),
+  })),
+  { value: "all" as const, label: t("home.period-all") },
+]);
+const stats = computed(() =>
+  getOverviewStats(projectRuns.value, statsNow.value, statsPeriod.value),
+);
+const periodCaption = computed(() =>
+  stats.value.allTime
+    ? t("home.stat-all-time")
+    : t("home.stat-days", { days: stats.value.periodDays }),
+);
+const runsChartLabel = computed(() =>
+  stats.value.bucketDays > 1
+    ? t("home.stat-runs-over-time", {
+        days: stats.value.periodDays,
+        bucket: stats.value.bucketDays,
+      })
+    : t("home.stat-runs-per-day", { days: stats.value.periodDays }),
+);
+/** Horizontal room for each bar in the 140-wide chart; 10 for the usual 14 bars. */
+const barStep = computed(() => 140 / Math.max(14, stats.value.runsPerDay.length));
 const health = computed(() => getWorkflowHealth(projectRuns.value, workflowShortcuts.value));
 const attentionIcon = (kind: AttentionItem["kind"]) =>
   kind === "failed"
@@ -518,8 +553,8 @@ const shipWorkflow = (workflow: DashboardWorkflow) => {
   dashboardShipWorkflow.value = workflow;
 };
 watch(selectedProjectId, () => (dashboardShipWorkflow.value = undefined));
-const executionPath = (entry: BuildHistoryEntry) =>
-  `/workflows/${entry.workflowId}/${entry.projectId}/runs/${entry.id}`;
+const executionPath = (run: DashboardRun) =>
+  `/workflows/${run.workflowId}/${run.projectId}/runs/${run.id}`;
 const statusLabel = (status: BuildHistoryEntry["status"]) => t(`home.run-status-${status}`);
 const formatRelative = (timestamp: number) => {
   const seconds = Math.round((timestamp - Date.now()) / 1000);
@@ -756,6 +791,11 @@ watch(
 }
 
 /* ─── Stat tiles ────────────────────────────────────────── */
+.stats-period {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

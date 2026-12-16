@@ -204,6 +204,12 @@
     "stat-points": "较上一周期 {value} 个百分点",
     "stat-days": "最近 {days} 天",
     "stat-runs-per-day": "最近 {days} 天每日运行次数",
+    "period-label": "统计周期",
+    "period-days": "最近 {days} 天",
+    "period-all": "全部",
+    "stats-label-all": "全部运行的统计",
+    "stat-all-time": "全部时间",
+    "stat-runs-over-time": "{days} 天内的运行次数，每根柱 {bucket} 天",
     "stat-deliveries-failed": "{count} 次失败",
     "live-title": "当前线上版本",
     "live-never": "从未交付",
@@ -1060,6 +1066,7 @@
     "unable-update-password": "无法更新你的密码。请请求新的恢复链接后重试。"
   },
   "workflow-runs": {
+    "data-deleted": "数据已删除",
     "run": "运行",
     "runs": "运行",
     "load-workflow-error": "无法加载工作流",
@@ -1113,6 +1120,7 @@
     "plan": "计划"
   },
   "run-detail": {
+    "data-deleted": "此次运行的步骤、日志和文件已被删除，仅保留其摘要。",
     "live": "实时",
     "copied": "已复制",
     "copy-run-id": "复制运行 ID {id}",

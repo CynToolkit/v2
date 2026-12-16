@@ -4,6 +4,9 @@
       <Message v-if="error" severity="error" :closable="false" role="alert" class="run-error">{{
         error
       }}</Message>
+      <Message v-if="entry.dataDeleted" severity="secondary" :closable="false" class="run-error">{{
+        $t("run-detail.data-deleted")
+      }}</Message>
       <Message v-if="cancelFeedback" severity="info" :closable="false" class="run-error">{{
         cancelFeedback
       }}</Message>
@@ -88,23 +91,24 @@
       </header>
       <nav class="detail-tabs" :aria-label="$t('run-detail.sections')">
         <button
-          :class="{ active: activePanel === 'logs' }"
-          :aria-current="activePanel === 'logs' ? 'page' : undefined"
+          v-if="!entry.dataDeleted"
+          :class="{ active: shownPanel === 'logs' }"
+          :aria-current="shownPanel === 'logs' ? 'page' : undefined"
           @click="activePanel = 'logs'"
         >
           <i class="mdi mdi-console-line" />{{ $t("base.logs") }}
         </button>
         <button
-          :class="{ active: activePanel === 'artifacts' }"
-          :aria-current="activePanel === 'artifacts' ? 'page' : undefined"
+          :class="{ active: shownPanel === 'artifacts' }"
+          :aria-current="shownPanel === 'artifacts' ? 'page' : undefined"
           @click="activePanel = 'artifacts'"
         >
           <i class="mdi mdi-package-variant-closed" />{{ $t("cloud.artifacts") }}
           <span>{{ entry.artifacts?.length || 0 }}</span>
         </button>
         <button
-          :class="{ active: activePanel === 'deliveries' }"
-          :aria-current="activePanel === 'deliveries' ? 'page' : undefined"
+          :class="{ active: shownPanel === 'deliveries' }"
+          :aria-current="shownPanel === 'deliveries' ? 'page' : undefined"
           @click="activePanel = 'deliveries'"
         >
           <i class="mdi mdi-cloud-upload-outline" />{{ $t("run-detail.deliveries") }}
@@ -112,7 +116,7 @@
         </button>
       </nav>
       <section
-        v-if="failureDiagnostics.length"
+        v-if="failureDiagnostics.length && !entry.dataDeleted"
         class="failure-panel"
         :aria-label="$t('run-detail.failure-diagnosis')"
       >
@@ -190,7 +194,7 @@
       </section>
 
       <section
-        v-if="activePanel === 'logs'"
+        v-if="shownPanel === 'logs'"
         class="execution-layout"
         :aria-label="$t('run-detail.execution-logs')"
       >
@@ -388,7 +392,7 @@
       </section>
 
       <section
-        v-else-if="activePanel === 'artifacts'"
+        v-else-if="shownPanel === 'artifacts'"
         class="output-panel"
         :aria-label="$t('run-detail.run-artifacts')"
       >
@@ -611,6 +615,10 @@ const selectedStep = computed({
   set: (stepId: string | null) => selectRunStep(stepSelection, stepId),
 });
 const activePanel = ref<Panel>("logs");
+// A run whose data was deleted has no logs or steps to show: it opens on its deliveries.
+const shownPanel = computed<Panel>(() =>
+  entry.value?.dataDeleted && activePanel.value === "logs" ? "deliveries" : activePanel.value,
+);
 const failureDiagnostics = computed(() =>
   entry.value ? buildRunFailureDiagnostics(entry.value, t) : [],
 );

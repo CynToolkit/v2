@@ -204,6 +204,12 @@
     "stat-points": "{value} pts vs. previous period",
     "stat-days": "Last {days} days",
     "stat-runs-per-day": "Runs per day over the last {days} days",
+    "period-label": "Statistics period",
+    "period-days": "Last {days} days",
+    "period-all": "All time",
+    "stats-label-all": "Statistics for all runs",
+    "stat-all-time": "All time",
+    "stat-runs-over-time": "Runs over {days} days, {bucket} days per bar",
     "stat-deliveries-failed": "{count} failed",
     "live-title": "Live now",
     "live-never": "Never delivered",
@@ -1060,6 +1066,7 @@
     "unable-update-password": "Unable to update your password. Request a new recovery link and try again."
   },
   "workflow-runs": {
+    "data-deleted": "Data deleted",
     "run": "run",
     "runs": "runs",
     "load-workflow-error": "Couldn’t load workflow",
@@ -1113,6 +1120,7 @@
     "plan": "Plan"
   },
   "run-detail": {
+    "data-deleted": "This run's steps, logs and files were deleted. Its summary is kept.",
     "live": "Live",
     "copied": "Copied",
     "copy-run-id": "Copy run ID {id}",

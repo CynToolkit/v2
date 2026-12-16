@@ -5,7 +5,7 @@ import type { ReleaseRetentionLimits } from "./types";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface RetentionPlan {
-  /** Runs removed from history together with their artifacts. */
+  /** Runs whose data is deleted together with their artifacts; their summary stays in history. */
   deleteRuns: BuildHistoryEntry[];
   /** Runs that stay in history but lose their artifacts. */
   deleteArtifacts: BuildHistoryEntry[];
@@ -23,8 +23,8 @@ const isFailure = (entry: BuildHistoryEntry) =>
   entry.status === "failed" || entry.status === "completed-with-errors";
 
 /**
- * Applies a workflow's retention policy to its finished runs. The run that just finished and
- * running runs are never selected, and neither is the newest successful run unless
+ * Applies a workflow's retention policy to its finished runs whose data is still stored. The run
+ * that just finished and running runs are never selected, and neither is the newest successful run unless
  * `keepLatestSuccessful` is turned off. Run counts include the run that just finished.
  */
 export const planRetention = (
@@ -34,7 +34,10 @@ export const planRetention = (
   const plan: RetentionPlan = { deleteRuns: [], deleteArtifacts: [] };
   if (!policy) return plan;
   const runs = entries
-    .filter((entry) => entry.workflowId === workflowId && entry.status !== "running")
+    .filter(
+      (entry) =>
+        entry.workflowId === workflowId && entry.status !== "running" && !entry.dataDeleted,
+    )
     .toSorted((a, b) => b.createdAt - a.createdAt);
   const latestSuccessful =
     policy.keepLatestSuccessful === false

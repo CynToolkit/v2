@@ -204,6 +204,12 @@
     "stat-points": "{value} pts respecto al periodo anterior",
     "stat-days": "Últimos {days} días",
     "stat-runs-per-day": "Ejecuciones por día en los últimos {days} días",
+    "period-label": "Período de las estadísticas",
+    "period-days": "Últimos {days} días",
+    "period-all": "Todo",
+    "stats-label-all": "Estadísticas de todas las ejecuciones",
+    "stat-all-time": "Desde el principio",
+    "stat-runs-over-time": "Ejecuciones en {days} días, {bucket} días por barra",
     "stat-deliveries-failed": "{count} fallida(s)",
     "live-title": "En vivo ahora",
     "live-never": "Nunca entregado",
@@ -1060,6 +1066,7 @@
     "unable-update-password": "No se puede actualizar tu contraseña. Solicita un enlace de recuperación nuevo e inténtalo de nuevo."
   },
   "workflow-runs": {
+    "data-deleted": "Datos eliminados",
     "run": "ejecución",
     "runs": "ejecuciones",
     "load-workflow-error": "No se pudo cargar el workflow",
@@ -1113,6 +1120,7 @@
     "plan": "Plan"
   },
   "run-detail": {
+    "data-deleted": "Se eliminaron los pasos, los registros y los archivos de esta ejecución. Se conserva su resumen.",
     "live": "En vivo",
     "copied": "Copiado",
     "copy-run-id": "Copiar el ID de ejecución {id}",

@@ -204,6 +204,12 @@
     "stat-points": "{value} Pkt. ggü. Vorperiode",
     "stat-days": "Letzte {days} Tage",
     "stat-runs-per-day": "Läufe pro Tag in den letzten {days} Tagen",
+    "period-label": "Zeitraum der Statistik",
+    "period-days": "Letzte {days} Tage",
+    "period-all": "Gesamt",
+    "stats-label-all": "Statistik aller Läufe",
+    "stat-all-time": "Gesamter Zeitraum",
+    "stat-runs-over-time": "Läufe über {days} Tage, {bucket} Tage pro Balken",
     "stat-deliveries-failed": "{count} fehlgeschlagen",
     "live-title": "Aktuell live",
     "live-never": "Nie ausgeliefert",
@@ -1060,6 +1066,7 @@
     "unable-update-password": "Dein Passwort konnte nicht aktualisiert werden. Fordere einen neuen Wiederherstellungslink an und versuche es erneut."
   },
   "workflow-runs": {
+    "data-deleted": "Daten gelöscht",
     "run": "Lauf",
     "runs": "Läufe",
     "load-workflow-error": "Workflow konnte nicht geladen werden",
@@ -1113,6 +1120,7 @@
     "plan": "Plan"
   },
   "run-detail": {
+    "data-deleted": "Die Schritte, Logs und Dateien dieses Laufs wurden gelöscht. Die Zusammenfassung bleibt erhalten.",
     "live": "Live",
     "copied": "Kopiert",
     "copy-run-id": "Lauf-ID {id} kopieren",
