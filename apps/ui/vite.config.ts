@@ -9,20 +9,23 @@ import VueDevTools from "vite-plugin-vue-devtools";
 // Keep the config self-contained when pnpm injects workspace packages into
 // node_modules. Node 24 deliberately refuses to type-strip injected .ts
 // package entrypoints, while Vite can load this workspace source directly.
-import { uiDevPort } from "../../packages/constants/src/index.ts";
+import { localPairingUrl, uiDevPort } from "../../packages/constants/src/index.ts";
 
 const iconFontStylesheets = [
   "/@mdi/font/css/materialdesignicons.css",
   "/primeicons/primeicons.css",
 ] as const;
 
-function cspConnectOrigins(supabaseUrl: string | undefined, cloudWorkerUrl: string | undefined) {
+function cspConnectOrigins(
+  supabaseUrl: string | undefined,
+  cloudWorkerUrl: string | undefined,
+  hosted: boolean,
+) {
   const origins = new Set([
     "'self'",
     "https://eu.i.posthog.com",
-    // The CLI's local agent port is selected at runtime.
-    "ws://localhost:*",
-    "ws://127.0.0.1:*",
+    // Desktop and local builds still use their runtime-selected port.
+    ...(hosted ? [new URL(localPairingUrl).origin] : ["ws://localhost:*", "ws://127.0.0.1:*"]),
   ]);
 
   if (supabaseUrl) {
@@ -52,6 +55,7 @@ function cspConnectOrigins(supabaseUrl: string | undefined, cloudWorkerUrl: stri
 function reportOnlyCsp(
   supabaseUrl: string | undefined,
   cloudWorkerUrl: string | undefined,
+  hosted: boolean,
 ): Plugin {
   const policy = [
     "default-src 'self'",
@@ -66,7 +70,7 @@ function reportOnlyCsp(
     "style-src-attr 'none'",
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob:",
-    `connect-src ${cspConnectOrigins(supabaseUrl, cloudWorkerUrl)}`,
+    `connect-src ${cspConnectOrigins(supabaseUrl, cloudWorkerUrl, hosted)}`,
     "frame-src 'self'",
     "worker-src 'self'",
   ].join("; ");
@@ -159,7 +163,7 @@ export default defineConfig(({ mode }) => {
         // with project types like Steps, Message, etc.
         // resolvers: [PrimeVueResolver()]
       }),
-      reportOnlyCsp(env.SUPABASE_URL, cloudWorkerUrl),
+      reportOnlyCsp(env.SUPABASE_URL, cloudWorkerUrl, env.VITE_PIPELAB_MODE === "hosted"),
     ],
     define: {
       "process.env.SUPABASE_URL": JSON.stringify(env.SUPABASE_URL),

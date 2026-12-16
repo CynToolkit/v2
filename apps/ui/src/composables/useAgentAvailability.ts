@@ -1,3 +1,4 @@
+import { localPairingUrl } from "@pipelab/constants";
 import { computed, readonly, ref } from "vue";
 import { useWebSocketAPI } from "./websocket-client";
 import { websocketManager } from "./websocket-manager";
@@ -33,11 +34,12 @@ const ensureStartupListener = () => {
   });
 };
 
-const connect = async (url?: string) => {
+const connect = async (url?: string, pairingToken?: string) => {
   ensureStartupListener();
   status.value = "connecting";
   try {
-    await websocketManager.connect(url);
+    if (pairingToken) await websocketManager.connect(url, pairingToken);
+    else await websocketManager.connect(url);
     syncConnectionState(websocketManager.connectionState.value);
   } catch (error) {
     status.value = "offline";
@@ -60,6 +62,7 @@ export const useAgentAvailability = () => ({
   isReady,
   start,
   attach: (url: string) => connect(url),
+  pairLocal: (token: string) => connect(localPairingUrl, token),
   disconnect,
   reconnect: () => connect(),
 });

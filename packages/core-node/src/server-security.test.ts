@@ -1,3 +1,4 @@
+import { hostedEditorOrigin, localPairingProtocol } from "@pipelab/constants";
 import { describe, expect, test } from "vitest";
 import type { IncomingMessage } from "node:http";
 import {
@@ -142,5 +143,37 @@ describe("server security policy", () => {
         ),
       ).toBe(true);
     });
+  });
+});
+
+describe("opt-in hosted editor pairing", () => {
+  const token = "a".repeat(64);
+  const options = { host: "127.0.0.1", hostedPairing: { token, expiresAt: Infinity } };
+  const host = "127.0.0.1:33753";
+  const headers = {
+    host,
+    origin: hostedEditorOrigin,
+    "sec-websocket-protocol": `${localPairingProtocol}, ${token}`,
+  };
+  const path = "/hosted-pairing";
+
+  it("allows only the fixed endpoint and authenticated exact browser origin", () => {
+    expect(isAuthorizedRequest(request(headers, path), options)).toBe(true);
+    for (const invalid of [
+      { ...headers, origin: "https://editor.pipelab.app.evil.test" },
+      { host, "sec-websocket-protocol": headers["sec-websocket-protocol"] },
+      { ...headers, host: "localhost:33753" },
+      { ...headers, "sec-websocket-protocol": `${token}, ${localPairingProtocol}` },
+      { ...headers, "sec-websocket-protocol": `${localPairingProtocol}, ${"b".repeat(64)}` },
+    ])
+      expect(isAuthorizedRequest(request(invalid, path), options)).toBe(false);
+    expect(isAuthorizedRequest(request(headers, `${path}?token=${token}`), options)).toBe(false);
+    expect(isAuthorizedRequest(request(headers, path), { host })).toBe(false);
+    expect(
+      isAuthorizedRequest(request(headers, path), {
+        ...options,
+        hostedPairing: { token, expiresAt: 0 },
+      }),
+    ).toBe(false);
   });
 });

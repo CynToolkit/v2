@@ -49,7 +49,7 @@ class WebSocketManagerImpl implements WebSocketManager {
     }
   }
 
-  async connect(url?: string): Promise<void> {
+  async connect(url?: string, pairingToken?: string): Promise<void> {
     if (!this.client) {
       await this.initialize();
     }
@@ -62,7 +62,8 @@ class WebSocketManagerImpl implements WebSocketManager {
 
     try {
       if (url) {
-        this.client.reconnect(url);
+        if (pairingToken) this.client.reconnect(url, pairingToken);
+        else this.client.reconnect(url);
       } else {
         this.client.connect();
       }

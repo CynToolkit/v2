@@ -1,3 +1,5 @@
+import { hostedEditorOrigin } from "@pipelab/constants";
+
 export type UiEnvironment = "desktop" | "browser";
 
 export const getUiEnvironment = (hasElectronBridge: boolean): UiEnvironment =>
@@ -14,7 +16,11 @@ export const uiEnvironment = getUiEnvironment(
   typeof window !== "undefined" && Boolean(window.electron),
 );
 
-export const shouldAutoConnectAgent = shouldAutoConnectAgentOnStartup(
-  uiEnvironment,
-  import.meta.env.VITE_PIPELAB_MODE,
-);
+export const isHostedEditor =
+  uiEnvironment === "browser" &&
+  typeof window !== "undefined" &&
+  window.location.origin === hostedEditorOrigin;
+
+export const shouldAutoConnectAgent =
+  !isHostedEditor &&
+  shouldAutoConnectAgentOnStartup(uiEnvironment, import.meta.env.VITE_PIPELAB_MODE);

@@ -20,7 +20,7 @@ import {
   isWebSocketResponseMessage,
   isWebSocketErrorMessage,
 } from "@pipelab/shared";
-import { websocketPort } from "@pipelab/constants";
+import { localPairingProtocol, localPairingUrl, websocketPort } from "@pipelab/constants";
 import { nanoid } from "nanoid";
 import type { DisconnectOptions } from "./websocket-client.types";
 
@@ -118,8 +118,9 @@ export class WebSocketClient {
     this.isRenderer = typeof window !== "undefined";
   }
 
-  public connect(url?: string) {
+  public connect(url?: string, pairingToken?: string) {
     const targetUrl = url || this.currentUrl;
+    if (targetUrl === localPairingUrl && !pairingToken) return;
     this.currentUrl = targetUrl;
 
     // Clear any pending reconnection attempt
@@ -137,7 +138,10 @@ export class WebSocketClient {
     this.notifyStateChange();
 
     try {
-      const socket = new WebSocket(targetUrl);
+      const socket =
+        targetUrl === localPairingUrl && pairingToken
+          ? new WebSocket(targetUrl, [localPairingProtocol, pairingToken])
+          : new WebSocket(targetUrl);
       this.ws = socket;
 
       socket.onopen = () => {
@@ -219,6 +223,7 @@ export class WebSocketClient {
   }
 
   private scheduleReconnect() {
+    if (this.currentUrl === localPairingUrl) return;
     if (this.reconnectAttempts >= this.maxReconnectAttempts) {
       console.error("Max reconnection attempts reached");
       this.clearQueue();
@@ -446,9 +451,10 @@ export class WebSocketClient {
     };
   }
 
-  public reconnect(url?: string) {
+  public reconnect(url?: string, pairingToken?: string) {
     this.disconnect({ clearQueue: true });
-    this.connect(url);
+    if (pairingToken) this.connect(url, pairingToken);
+    else this.connect(url);
   }
   public on<KEY extends Channels>(channel: KEY, listener: (data: Events<KEY>) => void): () => void {
     const subscription: EventSubscription<KEY> = { channel, notify: listener };

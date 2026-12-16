@@ -16,7 +16,7 @@ import {
   type WebSocketErrorMessage,
   isWebSocketRequestMessage,
 } from "@pipelab/shared";
-import { websocketPort } from "@pipelab/constants";
+import { localPairingProtocol, websocketPort } from "@pipelab/constants";
 import {
   DEFAULT_ALLOWED_ORIGINS,
   DEFAULT_SERVER_HOST,
@@ -52,6 +52,7 @@ export class WebSocketServer {
       host: security.host || DEFAULT_SERVER_HOST,
       authToken: security.authToken,
       allowedOrigins: security.allowedOrigins || DEFAULT_ALLOWED_ORIGINS,
+      hostedPairing: security.hostedPairing,
       allowUnauthenticated: security.allowUnauthenticated,
     };
 
@@ -75,10 +76,20 @@ export class WebSocketServer {
         this.server = server;
 
         // Create WebSocket server
-        this.wss = new WSWebSocketServer({ server });
+        this.wss = new WSWebSocketServer({
+          server,
+          // Authenticate before negotiating a protocol so the credential is never echoed.
+          ...(securityOptions.hostedPairing
+            ? {
+                verifyClient: ({ req }: { req: IncomingMessage }) =>
+                  isAuthorizedRequest(req, securityOptions),
+                handleProtocols: () => localPairingProtocol,
+              }
+            : {}),
+        });
 
         this.wss.on("connection", (ws: WSWebSocket, request: IncomingMessage) => {
-          if (!isAuthorizedRequest(request, securityOptions)) {
+          if (!securityOptions.hostedPairing && !isAuthorizedRequest(request, securityOptions)) {
             ws.close(1008, "Unauthorized");
             return;
           }

@@ -2,6 +2,7 @@
   <div class="app">
     <ConnectingPage v-if="showStartupScreen" />
     <Layout v-show="!showStartupScreen" :inert="showStartupScreen" :aria-hidden="showStartupScreen">
+      <HostedLocalPairing v-if="isHostedEditor" />
       <RouterView v-slot="{ Component }">
         <component :is="Component" v-if="Component" />
         <div v-else class="route-loading" role="status" :aria-label="$t('app.loading')">
@@ -37,6 +38,7 @@ import { useLogger, MessageSchema } from "@pipelab/shared";
 import { useI18n } from "vue-i18n";
 import Layout from "./components/Layout.vue";
 import ConnectingPage from "./components/ConnectingPage.vue";
+import HostedLocalPairing from "./components/HostedLocalPairing.vue";
 import Dialog from "primevue/dialog";
 import ConnectionTestPromptDialog from "./components/ConnectionTestPromptDialog.vue";
 import Toast from "primevue/toast";
@@ -53,7 +55,7 @@ import { useFiles } from "./store/files";
 import { useUIStore } from "./store/ui";
 import { browserPreferences } from "./composables/browser-preferences";
 import { setDateLocale, setTimeFormat } from "./utils/format-date";
-import { shouldAutoConnectAgent, uiEnvironment } from "./composables/ui-runtime";
+import { isHostedEditor, shouldAutoConnectAgent, uiEnvironment } from "./composables/ui-runtime";
 import type { I18nSchema } from "./i18n.types";
 
 const UpgradeDialog = defineAsyncComponent(() => import("./components/UpgradeDialog.vue"));

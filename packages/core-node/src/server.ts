@@ -2,7 +2,13 @@ import { PipelabContext, isDev, registerAllHandlers, webSocketServer } from "./i
 import { resolveBundledUiFolder } from "./bundled-cli";
 import { startTriggerScheduler } from "./triggers";
 import { rendererSecurityHeaders } from "./renderer-csp";
-import { getUiDevServerMissingWarning, uiDevPort } from "@pipelab/constants";
+import {
+  getUiDevServerMissingWarning,
+  hostedEditorOrigin,
+  uiDevPort,
+  websocketPort,
+} from "@pipelab/constants";
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import http from "http";
 import handler from "serve-handler";
@@ -22,6 +28,7 @@ export interface ServeOptions {
   host?: string;
   authToken?: string;
   allowedOrigin?: string;
+  pairHostedEditor?: boolean;
   /** Set when the Desktop app runs the server inside its own process. */
   desktopHosted?: boolean;
 }
@@ -48,6 +55,20 @@ export const sendStartupReady = () => {
 
 export async function serveCommand(options: ServeOptions, version: string, cliDirname: string) {
   if (!options.userData) throw new Error("userDataPath is required for serveCommand");
+  if (
+    options.pairHostedEditor &&
+    ((options.host ?? DEFAULT_SERVER_HOST) !== DEFAULT_SERVER_HOST ||
+      Number(options.port) !== websocketPort ||
+      options.authToken ||
+      options.allowedOrigin ||
+      options.desktopHosted)
+  )
+    throw new Error(
+      "Hosted pairing requires 127.0.0.1:33753 and cannot be combined with auth or origin overrides.",
+    );
+  const pairing = options.pairHostedEditor
+    ? { token: randomBytes(32).toString("hex"), expiresAt: 0 }
+    : undefined;
   if (options.desktopHosted) markDesktopHosted();
   const releaseTag = version.includes("beta") ? "beta" : "latest";
   const context = new PipelabContext({
@@ -56,7 +77,8 @@ export async function serveCommand(options: ServeOptions, version: string, cliDi
   });
   const security: ServerSecurityOptions & ServerSecurityHost = {
     host: options.host || DEFAULT_SERVER_HOST,
-    authToken: options.authToken || process.env.PIPELAB_AUTH_TOKEN,
+    authToken: pairing ? undefined : options.authToken || process.env.PIPELAB_AUTH_TOKEN,
+    hostedPairing: pairing,
     allowUnauthenticated: isDev,
     allowedOrigins: [
       ...DEFAULT_ALLOWED_ORIGINS,
@@ -105,6 +127,14 @@ export async function serveCommand(options: ServeOptions, version: string, cliDi
   }
   const boundPort = address.port;
   console.log(`Pipelab server listening on port ${boundPort}`);
+
+  if (pairing) {
+    pairing.expiresAt = Date.now() + 5 * 60_000;
+    console.log(
+      `Open ${hostedEditorOrigin}/dashboard and paste this pairing token (expires in 5 minutes):`,
+    );
+    console.log(pairing.token);
+  }
 
   if (isDev) {
     console.info(getUiDevServerMissingWarning());

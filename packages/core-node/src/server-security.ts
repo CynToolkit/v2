@@ -1,3 +1,5 @@
+import { timingSafeEqual } from "node:crypto";
+import { hostedEditorOrigin, localPairingProtocol, localPairingUrl } from "@pipelab/constants";
 import type { IncomingMessage } from "node:http";
 import type { IsTokenEnforcedOptions } from "./server-security.types";
 
@@ -7,6 +9,7 @@ export const DEFAULT_ALLOWED_ORIGINS = ["http://localhost:5173", "http://127.0.0
 export interface ServerSecurityOptions {
   host?: string;
   authToken?: string;
+  hostedPairing?: { token: string; expiresAt: number };
   allowedOrigins?: string[];
   allowUnauthenticated?: boolean;
 }
@@ -49,10 +52,38 @@ export const isAllowedOrigin = (
   return origin === `http://${host}` || origin === `https://${host}`;
 };
 
+export const isHostedPairingRequest = (
+  request: IncomingMessage,
+  pairing: NonNullable<ServerSecurityOptions["hostedPairing"]>,
+  now = Date.now(),
+): boolean => {
+  const target = new URL(localPairingUrl);
+  const offered = request.headers["sec-websocket-protocol"];
+  if (
+    now >= pairing.expiresAt ||
+    request.headers.origin !== hostedEditorOrigin ||
+    request.headers.host !== target.host ||
+    request.url !== target.pathname ||
+    typeof offered !== "string"
+  )
+    return false;
+  const [protocol, token, ...extra] = offered.split(",").map((value) => value.trim());
+  return (
+    protocol === localPairingProtocol &&
+    extra.length === 0 &&
+    typeof token === "string" &&
+    /^[a-f0-9]{64}$/.test(token) &&
+    timingSafeEqual(Buffer.from(token), Buffer.from(pairing.token))
+  );
+};
+
 export const isAuthorizedRequest = (
   request: IncomingMessage,
   options: ServerSecurityOptions & IsTokenEnforcedOptions,
 ): boolean => {
+  if (options.hostedPairing) return isHostedPairingRequest(request, options.hostedPairing);
+  // Never negotiate the reserved protocol/path on a normal CLI or Desktop server.
+  if (request.url?.split("?")[0] === new URL(localPairingUrl).pathname) return false;
   if (options.allowUnauthenticated && !options.authToken) {
     const origin = request.headers.origin;
     if (!origin) return true;

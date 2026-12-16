@@ -57,6 +57,9 @@ export const getBinName = (name: string, platform?: string) => {
 };
 
 export const websocketPort = 33753;
+export const hostedEditorOrigin = "https://editor.pipelab.app";
+export const localPairingProtocol = "pipelab-local-v1";
+export const localPairingUrl = `ws://127.0.0.1:${websocketPort}/hosted-pairing`;
 export const uiDevPort = 5173;
 
 export const uiDevServerInstruction = "pnpm dev --filter=@pipelab/ui";

@@ -30,3 +30,16 @@ pipelab settings integrations poki login
 ```
 
 Steam asks for the account username, then runs SteamCMD in the current terminal so you can enter the password and Steam Guard code. Poki prints a sign-in link and saves the returned token for Pipelab. If the server has no browser, open the link elsewhere, then paste the final browser URL into the waiting command. Neither command uploads a build. Both accept `--user-data <path>` to use a custom Pipelab data directory.
+
+
+### Pair with the hosted editor
+
+On the computer running your browser, run `pipelab serve --pair-hosted-editor`
+in an interactive terminal. Open <https://editor.pipelab.app/dashboard>, click
+**Connect local agent**, and paste the token printed by the CLI. If the browser
+asks, grant local-network access. This mode binds to `127.0.0.1:33753`, accepts
+only the exact hosted origin, and rejects new connections after five minutes.
+Existing connections remain open until disconnected or the CLI is stopped.
+Do not share the token, record it, or forward the port. This does not connect
+a browser to an agent on another computer. For CLI-served local UI, continue
+to use plain `pipelab serve`.

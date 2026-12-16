@@ -95,8 +95,17 @@ program
   .option("--host <host>", "Interface to bind to", "127.0.0.1")
   .option("--auth-token <token>", "Bearer token required for non-loopback access")
   .option("--allowed-origin <origin>", "Additional allowed browser origin")
+  .option(
+    "--pair-hosted-editor",
+    "Allow only authenticated connections from editor.pipelab.app over loopback",
+  )
   .option("--user-data <path>", "Custom user data path")
   .action(async (options) => {
+    if (options.pairHostedEditor && !process.stdout.isTTY)
+      throw new CliError(
+        "INTERACTION_REQUIRED",
+        "Hosted pairing requires a terminal so the token is not written to a log.",
+      );
     options.userData = options.userData || getDefaultUserDataPath();
     await startServer({ ...options, version, cliDirname });
   });
