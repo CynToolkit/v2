@@ -368,7 +368,9 @@ jobs:
     if: >-
       needs.changes.outputs.editor == 'true' &&
       (github.event_name == 'push' ||
-       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+       (github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.user.login != 'dependabot[bot]'))
     permissions:
       contents: read
       deployments: write
@@ -381,7 +383,9 @@ jobs:
     if: >-
       needs.changes.outputs.website == 'true' &&
       (github.event_name == 'push' ||
-       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+       (github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.user.login != 'dependabot[bot]'))
     permissions:
       contents: read
       deployments: write
@@ -394,7 +398,9 @@ jobs:
     if: >-
       needs.changes.outputs.documentation == 'true' &&
       (github.event_name == 'push' ||
-       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+       (github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.user.login != 'dependabot[bot]'))
     permissions:
       contents: read
       deployments: write
