@@ -411,7 +411,8 @@
     "availability-unknown": "Availability: Unknown (agent required)",
     "available-device": "Available on this device",
     "availability-check-not-required": "No host availability check required",
-    "unavailable-reason": "Unavailable: {reason}"
+    "unavailable-reason": "Unavailable: {reason}",
+    "connect-to-save": "Connect an agent to validate and save this workflow."
   },
   "release-fields": {
     "required": " (required)",
@@ -1612,6 +1613,7 @@
     "lost-title": "The local agent disconnected",
     "lost-body": "Run the command again and paste the new token to keep working.",
     "privacy": "The token stays between this browser and your computer. Never share it or forward the port.",
-    "learn-more": "How pairing works"
+    "learn-more": "How pairing works",
+    "connected": "Local agent connected"
   }
 }

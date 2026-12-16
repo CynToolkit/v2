@@ -1,5 +1,3 @@
-import { hostedEditorOrigin } from "./hosted-config";
-
 export type UiEnvironment = "desktop" | "browser";
 
 export const getUiEnvironment = (hasElectronBridge: boolean): UiEnvironment =>
@@ -17,14 +15,12 @@ export const uiEnvironment = getUiEnvironment(
 );
 
 /**
- * The hosted editor, served from its own origin. Desktop and a CLI-served UI are served by the
- * agent itself, never match, and keep connecting to that agent on startup.
+ * The hosted editor: a browser build with the hosted startup policy. Desktop and a CLI-served UI
+ * are served by their own agent, are never hosted, and keep connecting to it on startup.
  */
-export const isHostedEditor =
-  uiEnvironment === "browser" &&
-  typeof window !== "undefined" &&
-  window.location.origin === hostedEditorOrigin;
+export const isHostedEditor = !shouldAutoConnectAgentOnStartup(
+  uiEnvironment,
+  import.meta.env.VITE_PIPELAB_MODE,
+);
 
-export const shouldAutoConnectAgent =
-  !isHostedEditor &&
-  shouldAutoConnectAgentOnStartup(uiEnvironment, import.meta.env.VITE_PIPELAB_MODE);
+export const shouldAutoConnectAgent = !isHostedEditor;

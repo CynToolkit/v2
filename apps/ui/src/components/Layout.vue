@@ -207,8 +207,12 @@
         <div
           v-if="!isElectron || !isReady"
           class="sidebar-status-item"
-          :class="connectionState"
+          :class="[connectionState, { 'is-actionable': canPairFromStatus }]"
+          :role="canPairFromStatus ? 'button' : undefined"
+          :tabindex="canPairFromStatus ? 0 : undefined"
           v-tooltip.right="isSidebarCollapsed ? connectionText : undefined"
+          @click="canPairFromStatus && (pairingDialogVisible = true)"
+          @keydown.enter="canPairFromStatus && (pairingDialogVisible = true)"
         >
           <span class="status-dot" :class="connectionState" />
           <LoadingIndicator v-if="connectionState === 'connecting'" :aria-label="connectionText" />
@@ -637,6 +641,8 @@ const { logger } = useLogger();
 const shell = useShell();
 const { isReady, status: agentStatus, reconnect } = useAgentAvailability();
 const isBrowser = uiEnvironment === "browser";
+// On the hosted editor, the disconnected indicator opens the pairing dialog.
+const canPairFromStatus = computed(() => isHostedEditor && !isReady.value);
 const appStore = useAppStore();
 const fileStore = useFiles();
 const integrationNeeds = useProjectIntegrationNeeds();
@@ -1553,6 +1559,19 @@ handle("update:set-status", async (_event, { value }) => {
   flex-direction: column;
   gap: 2px;
   padding: 0 8px;
+}
+
+.sidebar-status-item.is-actionable {
+  cursor: pointer;
+
+  &:hover {
+    background: var(--pl-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--pl-focus);
+    outline-offset: 2px;
+  }
 }
 
 .sidebar-status-item {

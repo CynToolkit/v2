@@ -25,15 +25,15 @@ describe("local pairing address", () => {
 
 describe("getLocalPairingCommand", () => {
   it("is the bare command for the default deployment", () => {
-    expect(getLocalPairingCommand()).toBe("pipelab serve --pair-hosted-editor");
+    expect(getLocalPairingCommand()).toBe("pipelab serve --mode pairing");
     expect(getLocalPairingCommand({ origin: defaultHostedEditorOrigin })).toBe(
-      "pipelab serve --pair-hosted-editor",
+      "pipelab serve --mode pairing",
     );
   });
 
   it("adds whatever differs from the defaults", () => {
     expect(getLocalPairingCommand({ port: 40123, origin: "http://localhost:5174" })).toBe(
-      "pipelab serve --pair-hosted-editor --port 40123 --hosted-editor-origin http://localhost:5174",
+      "pipelab serve --mode pairing --port 40123 --allowed-origin http://localhost:5174",
     );
   });
 });

@@ -25,15 +25,14 @@ pipelab serve
 
 Starts the standalone HTTP/WebSocket server used by the UI and provider handlers.
 
-| Option                            | Default                                                         | Behavior                                                                                                            |
-| --------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `-p, --port <port>`               | `33753`                                                         | Port to listen on.                                                                                                  |
-| `--host <host>`                   | `127.0.0.1`                                                     | Interface to bind.                                                                                                  |
-| `--auth-token <token>`            | `PIPELAB_AUTH_TOKEN`, if set                                    | Bearer or `?token=` secret. Required beyond loopback; when set, also enforced on loopback.                          |
-| `--allowed-origin <origin>`       | —                                                               | Adds one browser origin to the built-in localhost development origins. This option is not registered as repeatable. |
-| `--pair-hosted-editor`            | off                                                             | Accept one authenticated pairing from the hosted editor. See [Pair the hosted editor](#pair-the-hosted-editor).     |
-| `--hosted-editor-origin <origin>` | `https://editor.pipelab.app`, or `PIPELAB_HOSTED_EDITOR_ORIGIN` | With `--pair-hosted-editor`, the browser origin allowed to pair, for a self-hosted or local editor build.           |
-| `--user-data <path>`              | `PIPELAB_USER_DATA`, if set, else the platform default          | Use a custom user-data directory.                                                                                   |
+| Option                      | Default                                                | Behavior                                                                                                                                                                                                                   |
+| --------------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-p, --port <port>`         | `33753`                                                | Port to listen on.                                                                                                                                                                                                         |
+| `--host <host>`             | `127.0.0.1`                                            | Interface to bind.                                                                                                                                                                                                         |
+| `--auth-token <token>`      | `PIPELAB_AUTH_TOKEN`, if set                           | Bearer or `?token=` secret. Required beyond loopback; when set, also enforced on loopback.                                                                                                                                 |
+| `--allowed-origin <origin>` | —                                                      | Adds one browser origin to the built-in localhost development origins. With `--mode pairing`, the editor origin that may pair instead (default `https://editor.pipelab.app`). This option is not registered as repeatable. |
+| `--mode <mode>`             | `standalone`                                           | `standalone`, or `pairing` to accept one token-authenticated hosted editor. See [Pair the hosted editor](#pair-the-hosted-editor). The modes are mutually exclusive.                                                       |
+| `--user-data <path>`        | `PIPELAB_USER_DATA`, if set, else the platform default | Use a custom user-data directory.                                                                                                                                                                                          |
 
 The standalone CLI default is loopback-only on `127.0.0.1:33753`. Desktop bundles the CLI server and runs it as a supervised child process on port `0` (letting the OS choose a port); it loads the UI once the server reports ready, and kills anything the crashed server left running and restarts it (reloading the window).
 
@@ -42,7 +41,7 @@ An installed Desktop app also bundles the whole CLI, so no separate CLI install 
 ### Pair the hosted editor
 
 ```text
-pipelab serve --pair-hosted-editor
+pipelab serve --mode pairing
 ```
 
 Lets the hosted editor (`editor.pipelab.app` by default) run your workflows with Pipelab on your own computer. No account, port forwarding or tunnel is needed when the browser and the CLI run on the same computer.
@@ -51,9 +50,9 @@ Lets the hosted editor (`editor.pipelab.app` by default) run your workflows with
 2. Open the hosted editor and select **Connect an agent** in the "Pipelab agent not connected" notice. The dialog shows the same command.
 3. Paste the token and select **Connect**. If your browser asks for access to devices on your local network, allow it.
 
-The editor never connects on its own. The only target is `ws://127.0.0.1:<port>/hosted-pairing`, where the port is the one the CLI listens on (`--port`, `33753` by default), and the CLI checks the exact browser origin, host, path and token before accepting the connection. The origin and port must match the editor build: the pairing dialog shows the exact command for its build, including `--port` and `--hosted-editor-origin` when they differ from the defaults. See [Develop Pipelab](/contributing/development#try-hosted-pairing-locally) to run both sides locally. The token is sent as a WebSocket subprotocol, never in a URL, and is not stored by the editor. New connections are refused after five minutes; an open connection stays until it is closed or the CLI stops. When the agent disconnects, the editor asks for a new token, so run the command again.
+The editor never connects on its own. The only target is `ws://127.0.0.1:33753/hosted-pairing`, and the CLI checks the exact browser origin, host, path and token before accepting the connection. The editor looks for the agent on port `33753`, so keep the default port. For an editor served from another origin, add `--allowed-origin <origin>`; the pairing dialog shows the exact command for the origin it is served from. See [Develop Pipelab](/contributing/development#try-hosted-pairing-locally) to run both sides locally. The token is sent as a WebSocket subprotocol, never in a URL, and is not stored by the editor. New connections are refused after five minutes; an open connection stays until it is closed or the CLI stops. When the agent disconnects, the editor asks for a new token, so run the command again.
 
-This mode listens on `127.0.0.1` only, cannot be combined with `--auth-token` or `--allowed-origin`, and refuses to start without a terminal so the token is never written to a log. Do not share the token or forward the port. It does not connect a browser to an agent on another computer.
+This mode listens on `127.0.0.1` only, cannot be combined with `--host`, `--auth-token` or the desktop server, and refuses to start without a terminal so the token is never written to a log. Do not share the token or forward the port. It does not connect a browser to an agent on another computer.
 
 ### Run a Release workflow
 

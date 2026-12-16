@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { isDev, isTelemetryEnabledFor } from "@pipelab/core-node";
+import { isDev, isTelemetryEnabledFor, resolvePairingOrigin } from "@pipelab/core-node";
 import { resolveCliVersion, startServer } from "./serve";
 import { historyCommand } from "./commands/history";
 import { usageCommand, purgeCommand } from "./commands/maintenance";
@@ -20,7 +20,7 @@ import {
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { websocketPort } from "@pipelab/constants";
+import { serveModes, websocketPort } from "@pipelab/constants";
 import { isSupabaseAvailable } from "@pipelab/shared";
 import { config } from "dotenv";
 import { PostHog } from "posthog-node";
@@ -51,7 +51,7 @@ if (isProduction && process.env.POSTHOG_API_KEY) {
     host: "https://eu.i.posthog.com",
   });
 }
-import { Command } from "commander";
+import { Command, Option } from "commander";
 import { getDefaultUserDataPath } from "./paths";
 
 const version = resolveCliVersion(cliDirname);
@@ -95,24 +95,30 @@ program
   .option("-p, --port <port>", "Port to listen on", String(websocketPort))
   .option("--host <host>", "Interface to bind to", "127.0.0.1")
   .option("--auth-token <token>", "Bearer token required for non-loopback access")
-  .option("--allowed-origin <origin>", "Additional allowed browser origin")
   .option(
-    "--pair-hosted-editor",
-    "Allow only token-authenticated connections from the hosted editor over loopback",
+    "--allowed-origin <origin>",
+    "Additional allowed browser origin (with --mode pairing: the editor that may pair)",
   )
-  .option(
-    "--hosted-editor-origin <origin>",
-    "Browser origin of the hosted editor to pair with (env: PIPELAB_HOSTED_EDITOR_ORIGIN)",
+  .addOption(
+    new Option("--mode <mode>", "How to serve: standalone, or pairing with a hosted editor")
+      .choices(serveModes)
+      .default("standalone"),
   )
   .option("--user-data <path>", "Custom user data path")
   .action(async (options) => {
-    if (options.pairHostedEditor && !process.stdout.isTTY)
+    if (options.mode === "pairing" && !process.stdout.isTTY)
       throw new CliError(
         "INTERACTION_REQUIRED",
         "Hosted pairing requires a terminal so the token is not written to a log.",
       );
-    if (options.pairHostedEditor)
-      options.hostedEditorOrigin ??= process.env.PIPELAB_HOSTED_EDITOR_ORIGIN;
+    try {
+      resolvePairingOrigin({ ...options, host: options.host });
+    } catch (error) {
+      throw new CliError(
+        "INVALID_ARGUMENTS",
+        error instanceof Error ? error.message : String(error),
+      );
+    }
     options.userData = options.userData || getDefaultUserDataPath();
     await startServer({ ...options, version, cliDirname });
   });

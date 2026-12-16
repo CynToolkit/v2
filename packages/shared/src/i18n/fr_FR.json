@@ -411,7 +411,8 @@
     "availability-unknown": "Disponibilité : inconnue (agent requis)",
     "available-device": "Disponible sur cet appareil",
     "availability-check-not-required": "Aucune vérification de disponibilité de l’hôte requise",
-    "unavailable-reason": "Indisponible : {reason}"
+    "unavailable-reason": "Indisponible : {reason}",
+    "connect-to-save": "Connectez un agent pour valider et enregistrer ce workflow."
   },
   "release-fields": {
     "required": " (obligatoire)",
@@ -1612,6 +1613,7 @@
     "lost-title": "L’agent local s’est déconnecté",
     "lost-body": "Relancez la commande et collez le nouveau jeton pour continuer à travailler.",
     "privacy": "Le jeton reste entre ce navigateur et votre ordinateur. Ne le partagez jamais et ne redirigez pas le port.",
-    "learn-more": "Comment fonctionne l’appairage"
+    "learn-more": "Comment fonctionne l’appairage",
+    "connected": "Agent local connecté"
   }
 }

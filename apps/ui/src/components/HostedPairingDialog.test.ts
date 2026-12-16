@@ -7,8 +7,10 @@ import { pairingDialogVisible, wasPaired } from "../composables/hosted-pairing";
 import HostedPairingDialog from "./HostedPairingDialog.vue";
 
 const agent = vi.hoisted(() => ({ pairLocal: vi.fn(), disconnect: vi.fn() }));
+const toastAdd = vi.hoisted(() => vi.fn());
 const status = vi.hoisted(() => ({ value: undefined as unknown }));
 
+vi.mock("primevue/usetoast", () => ({ useToast: () => ({ add: toastAdd }) }));
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("../composables/useAgentAvailability", () => ({
   useAgentAvailability: () => ({
@@ -53,7 +55,7 @@ describe("HostedPairingDialog", () => {
 
   it("shows the command to run and keeps Connect disabled until the token is complete", async () => {
     const { wrapper } = setup();
-    expect(wrapper.text()).toContain("pipelab serve --pair-hosted-editor");
+    expect(wrapper.text()).toContain("pipelab serve --mode pairing");
     const submit = wrapper.get("button[type=submit]");
     expect(submit.attributes("disabled")).toBeDefined();
     await wrapper.get("input").setValue(token.slice(1));
@@ -96,6 +98,7 @@ describe("HostedPairingDialog", () => {
     current.value = "ready";
     await flushPromises();
     expect(pairingDialogVisible.value).toBe(false);
+    expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({ severity: "success" }));
   });
 
   it("keeps the agent connected when it closes after a successful pairing", async () => {

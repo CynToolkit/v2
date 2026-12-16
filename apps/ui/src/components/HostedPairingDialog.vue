@@ -143,6 +143,7 @@ import Button from "primevue/button";
 import Dialog from "primevue/dialog";
 import InputText from "primevue/inputtext";
 import Message from "primevue/message";
+import { useToast } from "primevue/usetoast";
 import { docsUrl, pairingTokenPattern, pairingTokenTtlMinutes } from "@pipelab/constants";
 import { pairingCommand } from "../composables/hosted-config";
 import { useAgentAvailability } from "../composables/useAgentAvailability";
@@ -157,6 +158,7 @@ const pairingDocsUrl = `${docsUrl}/cli/reference#pair-the-hosted-editor`;
 const minutes = pairingTokenTtlMinutes;
 
 const { t } = useI18n();
+const toast = useToast();
 const { pairLocal, disconnect, isReady, status } = useAgentAvailability();
 
 const token = ref("");
@@ -235,7 +237,9 @@ watch(status, (next) => {
 
 // The agent is connected: nothing left to do here.
 watch(isReady, (ready) => {
-  if (ready) pairingDialogVisible.value = false;
+  if (!ready) return;
+  pairingDialogVisible.value = false;
+  toast.add({ severity: "success", summary: t("hosted-pairing.connected"), life: 3000 });
 });
 
 // Closing mid-attempt abandons it; the token never outlives the dialog.

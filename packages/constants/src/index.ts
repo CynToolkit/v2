@@ -84,15 +84,22 @@ export const isLocalPairingUrl = (url: string): boolean => {
   }
 };
 
-/** The command that starts an agent a hosted editor at `origin` can pair with on `port`. */
+/** How `pipelab serve` runs. Modes are mutually exclusive. */
+export const serveModes = ["standalone", "pairing"] as const;
+export type ServeMode = (typeof serveModes)[number];
+
+/**
+ * The command that starts an agent a hosted editor served from `origin` can pair with on `port`.
+ * `origin` is only spelled out when it is not the default hosted editor.
+ */
 export const getLocalPairingCommand = ({
   port = websocketPort,
   origin = defaultHostedEditorOrigin,
 }: { port?: number | string; origin?: string } = {}) =>
   [
-    "pipelab serve --pair-hosted-editor",
+    "pipelab serve --mode pairing",
     Number(port) !== websocketPort && `--port ${port}`,
-    origin !== defaultHostedEditorOrigin && `--hosted-editor-origin ${origin}`,
+    origin !== defaultHostedEditorOrigin && `--allowed-origin ${origin}`,
   ]
     .filter(Boolean)
     .join(" ");

@@ -411,7 +411,8 @@
     "availability-unknown": "Disponibilidad: desconocida (se necesita un agente)",
     "available-device": "Disponible en este dispositivo",
     "availability-check-not-required": "No se requiere comprobar la disponibilidad del host",
-    "unavailable-reason": "No disponible: {reason}"
+    "unavailable-reason": "No disponible: {reason}",
+    "connect-to-save": "Conecta un agente para validar y guardar este workflow."
   },
   "release-fields": {
     "required": " (obligatorio)",
@@ -1612,6 +1613,7 @@
     "lost-title": "El agente local se desconectó",
     "lost-body": "Vuelve a ejecutar el comando y pega el nuevo token para seguir trabajando.",
     "privacy": "El token queda entre este navegador y tu ordenador. No lo compartas nunca ni redirijas el puerto.",
-    "learn-more": "Cómo funciona la vinculación"
+    "learn-more": "Cómo funciona la vinculación",
+    "connected": "Agente local conectado"
   }
 }

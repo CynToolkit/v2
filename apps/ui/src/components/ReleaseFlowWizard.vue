@@ -227,6 +227,16 @@
             <p v-if="invalidEnvironmentBindingCount" class="review-error" role="alert">
               {{ t("release-wizard.invalid-environment") }}
             </p>
+            <p v-if="isOfflineBrowserDraft" class="wizard-offline-hint" role="status">
+              {{ t("release-wizard.connect-to-save") }}
+              <Button
+                v-if="isHostedEditor"
+                :label="t('hosted-pairing.connect-agent')"
+                text
+                size="small"
+                @click="pairingDialogVisible = true"
+              />
+            </p>
             <div v-if="createError" class="wizard-create-error" role="alert">
               <span>{{ createError }}</span>
               <Button :label="t('release-wizard.retry')" text @click="create" />
@@ -261,7 +271,8 @@ import { useI18n } from "vue-i18n";
 import type { ReleaseFieldDefinition } from "@pipelab/shared";
 import { useAPI } from "../composables/api";
 import { useAgentAvailability } from "../composables/useAgentAvailability";
-import { uiEnvironment } from "../composables/ui-runtime";
+import { pairingDialogVisible } from "../composables/hosted-pairing";
+import { isHostedEditor, uiEnvironment } from "../composables/ui-runtime";
 import { useDestinationIcon } from "../composables/useDestinationIcon";
 import { useAppStore } from "../store/app";
 import {
@@ -859,6 +870,15 @@ watch(
 }
 .review-error {
   color: var(--red-500, #ef4444) !important;
+}
+.wizard-offline-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--pl-muted);
+  font-size: var(--pl-control-font-size-sm);
 }
 .wizard-create-error {
   display: flex;

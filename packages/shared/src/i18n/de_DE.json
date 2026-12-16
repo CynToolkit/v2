@@ -411,7 +411,8 @@
     "availability-unknown": "Verfügbarkeit: Unbekannt (Agent erforderlich)",
     "available-device": "Auf diesem Gerät verfügbar",
     "availability-check-not-required": "Keine Host-Verfügbarkeitsprüfung erforderlich",
-    "unavailable-reason": "Nicht verfügbar: {reason}"
+    "unavailable-reason": "Nicht verfügbar: {reason}",
+    "connect-to-save": "Verbinden Sie einen Agenten, um diesen Workflow zu prüfen und zu speichern."
   },
   "release-fields": {
     "required": " (erforderlich)",
@@ -1612,6 +1613,7 @@
     "lost-title": "Der lokale Agent hat die Verbindung getrennt",
     "lost-body": "Starten Sie den Befehl erneut und fügen Sie das neue Token ein, um weiterzuarbeiten.",
     "privacy": "Das Token bleibt zwischen diesem Browser und Ihrem Computer. Geben Sie es nie weiter und leiten Sie den Port nicht weiter.",
-    "learn-more": "So funktioniert die Kopplung"
+    "learn-more": "So funktioniert die Kopplung",
+    "connected": "Lokaler Agent verbunden"
   }
 }

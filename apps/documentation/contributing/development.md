@@ -55,28 +55,24 @@ discovery at startup; later pairing can attach an agent in the same session.
 ### Try hosted pairing locally
 
 The hosted editor pairs with a local CLI over loopback. To exercise the whole
-flow on one machine, serve the UI on its own origin and port and give the CLI
-the same two values (pick any free ones):
+flow on one machine, serve the UI with the hosted startup policy on its own
+origin and start the agent in pairing mode for that origin. Port `33753` must be
+free, so stop any other `pipelab serve` first:
 
 ```bash
-ORIGIN=http://localhost:5174
-PORT=33754
-
-# Terminal 1: the UI, built to treat $ORIGIN as the hosted editor
-VITE_PIPELAB_HOSTED_ORIGIN=$ORIGIN VITE_PIPELAB_SERVER_PORT=$PORT \
-  pnpm --filter @pipelab/ui exec vite --port 5174 --strictPort
+# Terminal 1: the UI as a hosted editor on http://localhost:5174
+VITE_PIPELAB_MODE=hosted pnpm --filter @pipelab/ui exec vite --port 5174 --strictPort
 
 # Terminal 2: the agent (needs a real terminal; it prints the token)
-pnpm --filter @pipelab/cli exec tsx src/index.ts serve \
-  --pair-hosted-editor --port $PORT --hosted-editor-origin $ORIGIN \
-  --user-data "$(mktemp -d)"
+pnpm --filter @pipelab/cli exec tsx src/index.ts serve --mode pairing \
+  --allowed-origin http://localhost:5174 --user-data "$(mktemp -d)"
 ```
 
-Open `$ORIGIN`, select **Connect an agent**, paste the token and select
-**Connect**. The dialog shows the exact command for the build, so nothing needs
-to match by hand. Desktop and a CLI-served UI never show it: the agent serves
-the page itself and connects on startup. Use
-`--bypass-lock` on the second `vite` if another dev server for this project is
+Open `http://localhost:5174` (not `127.0.0.1`: the origin must match exactly),
+select **Connect an agent**, paste the token and select **Connect**. The dialog
+shows the exact command for the origin it is served from. Desktop and a
+CLI-served UI never show it: the agent serves the page itself and connects on
+startup. Use `--bypass-lock` on `vite` if another dev server for this project is
 already running, and remove the temporary user-data directory afterwards.
 
 Browser account identity always comes from the browser's Supabase session and

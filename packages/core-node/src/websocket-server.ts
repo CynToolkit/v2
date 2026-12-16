@@ -41,6 +41,12 @@ export class WebSocketServer {
   private connectionState: WebSocketConnectionState = "disconnected";
   private clients: Map<WSWebSocket, ConnectedClient> = new Map();
   private lastBroadcasts: Map<Channels, string> = new Map();
+  private clientListeners: Array<(event: "connected" | "disconnected") => void> = [];
+
+  /** Called when an authenticated client connects or disconnects. */
+  onClientChange(listener: (event: "connected" | "disconnected") => void): void {
+    this.clientListeners.push(listener);
+  }
 
   async start(
     port: number = websocketPort,
@@ -106,6 +112,7 @@ export class WebSocketServer {
           };
 
           this.clients.set(ws, client);
+          for (const listener of this.clientListeners) listener("connected");
           console.log("WebSocket client connected", {
             id: clientId,
             name: clientName,
@@ -141,6 +148,7 @@ export class WebSocketServer {
                 reason: reason.toString(),
               });
               this.clients.delete(ws);
+              for (const listener of this.clientListeners) listener("disconnected");
             }
           });
 

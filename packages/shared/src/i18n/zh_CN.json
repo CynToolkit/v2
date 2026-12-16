@@ -411,7 +411,8 @@
     "availability-unknown": "可用性：未知（需要代理）",
     "available-device": "此设备上可用",
     "availability-check-not-required": "无需检查主机可用性",
-    "unavailable-reason": "不可用：{reason}"
+    "unavailable-reason": "不可用：{reason}",
+    "connect-to-save": "连接代理以验证并保存此工作流。"
   },
   "release-fields": {
     "required": "（必填）",
@@ -1612,6 +1613,7 @@
     "lost-title": "本地代理已断开连接",
     "lost-body": "请重新运行命令并粘贴新令牌以继续工作。",
     "privacy": "令牌只在此浏览器和你的电脑之间使用。切勿分享，也不要转发端口。",
-    "learn-more": "配对的工作方式"
+    "learn-more": "配对的工作方式",
+    "connected": "本地代理已连接"
   }
 }
