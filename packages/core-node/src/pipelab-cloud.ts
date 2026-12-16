@@ -233,7 +233,7 @@ const invokeCloudWorker = async (
  * Asks the Worker for the artifact's share link, creating it on first use. The link is a bonus on a
  * finished upload, so a failure here is reported to the caller and never fails the delivery.
  */
-export const createPipelabCloudShareLink = async (
+const createPipelabCloudShareLink = async (
   workerUrl: string,
   accessToken: string,
   hostedArtifactId: string,
