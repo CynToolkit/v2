@@ -1586,5 +1586,31 @@
     "decline": "Nein danke",
     "more": "Was gesendet wird",
     "region-label": "Pipelab verbessern helfen?"
+  },
+  "hosted-pairing": {
+    "title": "Lokalen Agenten verbinden",
+    "lead": "Der gehostete Editor baut und veröffentlicht über Pipelab auf Ihrem eigenen Computer. Koppeln Sie ihn einmal pro Sitzung — nichts läuft in der Cloud.",
+    "step-start": "Pipelab auf diesem Computer starten",
+    "step-start-hint": "Führen Sie dies in einem Terminal auf dem Computer aus, auf dem Sie diese Seite geöffnet haben.",
+    "copy": "Kopieren",
+    "copied": "Kopiert",
+    "copy-command": "Befehl kopieren",
+    "step-token": "Kopplungs-Token einfügen",
+    "step-token-hint": "Das Terminal gibt es aus. Es läuft fünf Minuten nach dem Start des Befehls ab.",
+    "token-placeholder": "Kopplungs-Token",
+    "show-token": "Token anzeigen",
+    "hide-token": "Token verbergen",
+    "connect": "Verbinden",
+    "connecting": "Verbindung wird hergestellt…",
+    "starting": "Agent wird gestartet…",
+    "cancel": "Abbrechen",
+    "failed-title": "Lokaler Agent nicht erreichbar",
+    "failed-cli": "Prüfen Sie, ob der Befehl in Ihrem Terminal noch läuft.",
+    "failed-expired": "Sind fünf Minuten vergangen, beenden Sie ihn und starten den Befehl neu, um ein neues Token zu erhalten.",
+    "failed-permission": "Wenn Ihr Browser fragt, erlauben Sie Pipelab den Zugriff auf Geräte in Ihrem lokalen Netzwerk.",
+    "lost-title": "Der lokale Agent hat die Verbindung getrennt",
+    "lost-body": "Starten Sie den Befehl erneut und fügen Sie das neue Token ein, um weiterzuarbeiten.",
+    "privacy": "Das Token bleibt zwischen diesem Browser und Ihrem Computer. Geben Sie es nie weiter und leiten Sie den Port nicht weiter.",
+    "learn-more": "So funktioniert die Kopplung"
   }
 }

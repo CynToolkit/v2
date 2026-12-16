@@ -1586,5 +1586,31 @@
     "decline": "Non merci",
     "more": "Ce qui est envoyé",
     "region-label": "Aider à améliorer Pipelab ?"
+  },
+  "hosted-pairing": {
+    "title": "Connectez votre agent local",
+    "lead": "L’éditeur en ligne compile et publie via Pipelab, qui tourne sur votre propre ordinateur. Appairez-le une fois par session — rien ne s’exécute dans le cloud.",
+    "step-start": "Lancez Pipelab sur cet ordinateur",
+    "step-start-hint": "Exécutez cette commande dans un terminal, sur l’ordinateur où vous avez ouvert cette page.",
+    "copy": "Copier",
+    "copied": "Copié",
+    "copy-command": "Copier la commande",
+    "step-token": "Collez le jeton d’appairage",
+    "step-token-hint": "Le terminal l’affiche. Il expire cinq minutes après le lancement de la commande.",
+    "token-placeholder": "Jeton d’appairage",
+    "show-token": "Afficher le jeton",
+    "hide-token": "Masquer le jeton",
+    "connect": "Connecter",
+    "connecting": "Connexion…",
+    "starting": "Démarrage de l’agent…",
+    "cancel": "Annuler",
+    "failed-title": "Impossible de joindre l’agent local",
+    "failed-cli": "Vérifiez que la commande tourne toujours dans votre terminal.",
+    "failed-expired": "Si cinq minutes se sont écoulées, arrêtez-la et relancez la commande pour obtenir un nouveau jeton.",
+    "failed-permission": "Si votre navigateur le demande, autorisez Pipelab à accéder aux appareils de votre réseau local.",
+    "lost-title": "L’agent local s’est déconnecté",
+    "lost-body": "Relancez la commande et collez le nouveau jeton pour continuer à travailler.",
+    "privacy": "Le jeton reste entre ce navigateur et votre ordinateur. Ne le partagez jamais et ne redirigez pas le port.",
+    "learn-more": "Comment fonctionne l’appairage"
   }
 }

@@ -31,11 +31,28 @@ Starts the standalone HTTP/WebSocket server used by the UI and provider handlers
 | `--host <host>`             | `127.0.0.1`                                            | Interface to bind.                                                                                                  |
 | `--auth-token <token>`      | `PIPELAB_AUTH_TOKEN`, if set                           | Bearer or `?token=` secret. Required beyond loopback; when set, also enforced on loopback.                          |
 | `--allowed-origin <origin>` | —                                                      | Adds one browser origin to the built-in localhost development origins. This option is not registered as repeatable. |
+| `--pair-hosted-editor`      | off                                                    | Accept one authenticated pairing from the hosted editor. See [Pair the hosted editor](#pair-the-hosted-editor).     |
 | `--user-data <path>`        | `PIPELAB_USER_DATA`, if set, else the platform default | Use a custom user-data directory.                                                                                   |
 
 The standalone CLI default is loopback-only on `127.0.0.1:33753`. Desktop bundles the CLI server and runs it as a supervised child process on port `0` (letting the OS choose a port); it loads the UI once the server reports ready, and kills anything the crashed server left running and restarts it (reloading the window).
 
 An installed Desktop app also bundles the whole CLI, so no separate CLI install is needed: `Pipelab cli <any CLI command and options>` runs it and exits with its exit code, for example `Pipelab cli serve --port 33753`, `Pipelab cli workflow run my-workflow --dry-run` or `Pipelab cli --help`. It uses the same profile as Desktop, creates no window and starts no Desktop server, so a server started this way is not restarted if it crashes. It needs a desktop session on Linux, and on Windows the packaged app may not attach its output to the calling terminal; use the npm CLI for CI or headless machines. This internal Desktop port does not change the standalone CLI default. In production, non-loopback access requires a token; development has separate origin checks. Development requests are redirected to the UI dev server; production serves bundled UI assets, which must be present in the CLI bundle. See [architecture](/guide/architecture) for the desktop/server boundary.
+
+### Pair the hosted editor
+
+```text
+pipelab serve --pair-hosted-editor
+```
+
+Lets the hosted editor at `editor.pipelab.app` run your workflows with Pipelab on your own computer. No account, port forwarding or tunnel is needed when the browser and the CLI run on the same computer.
+
+1. Run the command in an interactive terminal. It prints a pairing token that is valid for five minutes.
+2. Open the hosted editor. Until an agent is connected it shows a pairing page with the same command.
+3. Paste the token and select **Connect**. If your browser asks for access to devices on your local network, allow it.
+
+The editor never connects on its own. The only target is `ws://127.0.0.1:33753/hosted-pairing`, and the CLI checks the exact browser origin, host, path and token before accepting the connection. The token is sent as a WebSocket subprotocol, never in a URL, and is not stored by the editor. New connections are refused after five minutes; an open connection stays until it is closed or the CLI stops. When the agent disconnects, the editor asks for a new token, so run the command again.
+
+This mode needs the default host and port, cannot be combined with `--auth-token` or `--allowed-origin`, and refuses to start without a terminal so the token is never written to a log. Do not share the token or forward the port. It does not connect a browser to an agent on another computer.
 
 ### Run a Release workflow
 

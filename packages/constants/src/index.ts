@@ -60,6 +60,9 @@ export const websocketPort = 33753;
 export const hostedEditorOrigin = "https://editor.pipelab.app";
 export const localPairingProtocol = "pipelab-local-v1";
 export const localPairingUrl = `ws://127.0.0.1:${websocketPort}/hosted-pairing`;
+export const localPairingCommand = "pipelab serve --pair-hosted-editor";
+/** The pairing token is 32 random bytes in lowercase hex. */
+export const pairingTokenPattern = /^[a-f0-9]{64}$/;
 export const uiDevPort = 5173;
 
 export const uiDevServerInstruction = "pnpm dev --filter=@pipelab/ui";

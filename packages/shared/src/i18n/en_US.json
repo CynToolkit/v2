@@ -1586,5 +1586,31 @@
     "decline": "No thanks",
     "more": "What is sent",
     "region-label": "Help improve Pipelab?"
+  },
+  "hosted-pairing": {
+    "title": "Connect your local agent",
+    "lead": "The hosted editor builds and ships through Pipelab running on your own computer. Pair it once per session — nothing runs in the cloud.",
+    "step-start": "Start Pipelab on this computer",
+    "step-start-hint": "Run this in a terminal on the computer where you opened this page.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copy-command": "Copy the command",
+    "step-token": "Paste the pairing token",
+    "step-token-hint": "The terminal prints it. It expires five minutes after the command starts.",
+    "token-placeholder": "Pairing token",
+    "show-token": "Show token",
+    "hide-token": "Hide token",
+    "connect": "Connect",
+    "connecting": "Connecting…",
+    "starting": "Starting the agent…",
+    "cancel": "Cancel",
+    "failed-title": "Couldn’t reach the local agent",
+    "failed-cli": "Check that the command is still running in your terminal.",
+    "failed-expired": "If five minutes have passed, stop it and run the command again for a new token.",
+    "failed-permission": "If your browser asks, allow Pipelab to access devices on your local network.",
+    "lost-title": "The local agent disconnected",
+    "lost-body": "Run the command again and paste the new token to keep working.",
+    "privacy": "The token stays between this browser and your computer. Never share it or forward the port.",
+    "learn-more": "How pairing works"
   }
 }

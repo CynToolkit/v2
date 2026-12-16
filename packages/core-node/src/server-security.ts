@@ -1,5 +1,10 @@
 import { timingSafeEqual } from "node:crypto";
-import { hostedEditorOrigin, localPairingProtocol, localPairingUrl } from "@pipelab/constants";
+import {
+  hostedEditorOrigin,
+  localPairingProtocol,
+  localPairingUrl,
+  pairingTokenPattern,
+} from "@pipelab/constants";
 import type { IncomingMessage } from "node:http";
 import type { IsTokenEnforcedOptions } from "./server-security.types";
 
@@ -72,7 +77,7 @@ const isHostedPairingRequest = (
     protocol === localPairingProtocol &&
     extra.length === 0 &&
     typeof token === "string" &&
-    /^[a-f0-9]{64}$/.test(token) &&
+    pairingTokenPattern.test(token) &&
     timingSafeEqual(Buffer.from(token), Buffer.from(pairing.token))
   );
 };

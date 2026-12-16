@@ -1586,5 +1586,31 @@
     "decline": "No, gracias",
     "more": "Qué se envía",
     "region-label": "¿Ayudar a mejorar Pipelab?"
+  },
+  "hosted-pairing": {
+    "title": "Conecta tu agente local",
+    "lead": "El editor alojado compila y publica a través de Pipelab, que se ejecuta en tu propio ordenador. Vincúlalo una vez por sesión: nada se ejecuta en la nube.",
+    "step-start": "Inicia Pipelab en este ordenador",
+    "step-start-hint": "Ejecuta esto en una terminal del ordenador donde abriste esta página.",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "copy-command": "Copiar el comando",
+    "step-token": "Pega el token de vinculación",
+    "step-token-hint": "La terminal lo muestra. Caduca cinco minutos después de iniciar el comando.",
+    "token-placeholder": "Token de vinculación",
+    "show-token": "Mostrar token",
+    "hide-token": "Ocultar token",
+    "connect": "Conectar",
+    "connecting": "Conectando…",
+    "starting": "Iniciando el agente…",
+    "cancel": "Cancelar",
+    "failed-title": "No se pudo contactar con el agente local",
+    "failed-cli": "Comprueba que el comando sigue ejecutándose en tu terminal.",
+    "failed-expired": "Si han pasado cinco minutos, deténlo y vuelve a ejecutar el comando para obtener un token nuevo.",
+    "failed-permission": "Si el navegador lo pide, permite que Pipelab acceda a los dispositivos de tu red local.",
+    "lost-title": "El agente local se desconectó",
+    "lost-body": "Vuelve a ejecutar el comando y pega el nuevo token para seguir trabajando.",
+    "privacy": "El token queda entre este navegador y tu ordenador. No lo compartas nunca ni redirijas el puerto.",
+    "learn-more": "Cómo funciona la vinculación"
   }
 }

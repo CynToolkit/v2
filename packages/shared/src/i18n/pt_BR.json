@@ -1586,5 +1586,31 @@
     "decline": "Não, obrigado",
     "more": "O que é enviado",
     "region-label": "Ajudar a melhorar o Pipelab?"
+  },
+  "hosted-pairing": {
+    "title": "Conecte seu agente local",
+    "lead": "O editor hospedado compila e publica por meio do Pipelab, que roda no seu próprio computador. Faça o pareamento uma vez por sessão — nada roda na nuvem.",
+    "step-start": "Inicie o Pipelab neste computador",
+    "step-start-hint": "Execute isto em um terminal no computador em que você abriu esta página.",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "copy-command": "Copiar o comando",
+    "step-token": "Cole o token de pareamento",
+    "step-token-hint": "O terminal o exibe. Ele expira cinco minutos depois que o comando é iniciado.",
+    "token-placeholder": "Token de pareamento",
+    "show-token": "Mostrar token",
+    "hide-token": "Ocultar token",
+    "connect": "Conectar",
+    "connecting": "Conectando…",
+    "starting": "Iniciando o agente…",
+    "cancel": "Cancelar",
+    "failed-title": "Não foi possível alcançar o agente local",
+    "failed-cli": "Verifique se o comando ainda está em execução no seu terminal.",
+    "failed-expired": "Se já passaram cinco minutos, encerre-o e execute o comando de novo para obter um novo token.",
+    "failed-permission": "Se o navegador perguntar, permita que o Pipelab acesse dispositivos da sua rede local.",
+    "lost-title": "O agente local se desconectou",
+    "lost-body": "Execute o comando de novo e cole o novo token para continuar trabalhando.",
+    "privacy": "O token fica entre este navegador e o seu computador. Nunca o compartilhe nem redirecione a porta.",
+    "learn-more": "Como funciona o pareamento"
   }
 }

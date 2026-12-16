@@ -1,8 +1,13 @@
 <template>
   <div class="app">
     <ConnectingPage v-if="showStartupScreen" />
-    <Layout v-show="!showStartupScreen" :inert="showStartupScreen" :aria-hidden="showStartupScreen">
-      <HostedLocalPairing v-if="isHostedEditor" />
+    <HostedPairingPage v-if="needsPairing" />
+    <Layout
+      v-else
+      v-show="!showStartupScreen"
+      :inert="showStartupScreen"
+      :aria-hidden="showStartupScreen"
+    >
       <RouterView v-slot="{ Component }">
         <component :is="Component" v-if="Component" />
         <div v-else class="route-loading" role="status" :aria-label="$t('app.loading')">
@@ -27,7 +32,7 @@
 </template>
 
 <script setup lang="ts">
-import { defineAsyncComponent, onMounted, onUnmounted, ref, provide, watch } from "vue";
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, provide, watch } from "vue";
 import { useRouter } from "vue-router";
 import { handle } from "./composables/handlers";
 import { applyTelemetryChoice } from "./plugins/posthog";
@@ -38,7 +43,7 @@ import { useLogger, MessageSchema } from "@pipelab/shared";
 import { useI18n } from "vue-i18n";
 import Layout from "./components/Layout.vue";
 import ConnectingPage from "./components/ConnectingPage.vue";
-import HostedLocalPairing from "./components/HostedLocalPairing.vue";
+import HostedPairingPage from "./components/HostedPairingPage.vue";
 import Dialog from "primevue/dialog";
 import ConnectionTestPromptDialog from "./components/ConnectionTestPromptDialog.vue";
 import Toast from "primevue/toast";
@@ -71,6 +76,8 @@ const settingsStore = useAppSettings();
 const appStore = useAppStore();
 const fileStore = useFiles();
 const uiStore = useUIStore();
+// The hosted editor has no agent of its own: it is unusable until a local one is paired.
+const needsPairing = computed(() => isHostedEditor && !isReady.value);
 const isUpgradeDialogVisible = ref(false);
 const hasOpenedUpgradeDialog = ref(false);
 const isDevMode = process.env.NODE_ENV === "development";
