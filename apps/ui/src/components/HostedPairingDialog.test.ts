@@ -1,28 +1,50 @@
 // @vitest-environment jsdom
 import { flushPromises, mount } from "@vue/test-utils";
 import PrimeVue from "primevue/config";
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { wasPaired } from "../composables/hosted-pairing";
-import HostedPairingPage from "./HostedPairingPage.vue";
+import { pairingDialogVisible, wasPaired } from "../composables/hosted-pairing";
+import HostedPairingDialog from "./HostedPairingDialog.vue";
 
 const agent = vi.hoisted(() => ({ pairLocal: vi.fn(), disconnect: vi.fn() }));
 const status = vi.hoisted(() => ({ value: undefined as unknown }));
 
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("../composables/useAgentAvailability", () => ({
-  useAgentAvailability: () => ({ ...agent, status: status.value }),
+  useAgentAvailability: () => ({
+    ...agent,
+    status: status.value,
+    isReady: computed(() => (status.value as { value: string }).value === "ready"),
+  }),
 }));
 
 const token = "0123456789abcdef".repeat(4);
 
 const setup = (initial: "offline" | "connecting" | "starting" = "offline") => {
   status.value = ref(initial);
-  const wrapper = mount(HostedPairingPage, { global: { plugins: [PrimeVue] } });
+  pairingDialogVisible.value = true;
+  const wrapper = mount(HostedPairingDialog, {
+    global: {
+      plugins: [PrimeVue],
+      stubs: {
+        // PrimeVue only reveals its content after an enter transition jsdom does not run.
+        Dialog: {
+          props: ["visible"],
+          emits: ["hide"],
+          watch: {
+            visible(open: boolean) {
+              if (!open) this.$emit("hide");
+            },
+          },
+          template: '<section v-if="visible"><slot /></section>',
+        },
+      },
+    },
+  });
   return { wrapper, status: status.value as ReturnType<typeof ref<string>> };
 };
 
-describe("HostedPairingPage", () => {
+describe("HostedPairingDialog", () => {
   beforeEach(() => {
     agent.pairLocal.mockReset().mockResolvedValue(undefined);
     agent.disconnect.mockReset();
@@ -66,6 +88,29 @@ describe("HostedPairingPage", () => {
 
     const { wrapper } = setup();
     expect(wrapper.get("[role=alert]").text()).toContain("hosted-pairing.lost-title");
+  });
+
+  it("closes itself once the agent is ready", async () => {
+    const { status: current } = setup("starting");
+    expect(pairingDialogVisible.value).toBe(true);
+    current.value = "ready";
+    await flushPromises();
+    expect(pairingDialogVisible.value).toBe(false);
+  });
+
+  it("keeps the agent connected when it closes after a successful pairing", async () => {
+    const { status: current } = setup("starting");
+    current.value = "ready";
+    await flushPromises();
+    expect(pairingDialogVisible.value).toBe(false);
+    expect(agent.disconnect).not.toHaveBeenCalled();
+  });
+
+  it("abandons the attempt when it is closed while connecting", async () => {
+    setup("connecting");
+    pairingDialogVisible.value = false;
+    await flushPromises();
+    expect(agent.disconnect).toHaveBeenCalledOnce();
   });
 
   it("offers cancel while connecting and locks the form", () => {

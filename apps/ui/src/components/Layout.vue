@@ -427,7 +427,14 @@
           }}</span>
         </div>
         <Button
-          v-if="!isBrowser"
+          v-if="isHostedEditor"
+          :label="$t('hosted-pairing.connect-agent')"
+          icon="mdi mdi-lan-connect"
+          size="small"
+          @click="pairingDialogVisible = true"
+        />
+        <Button
+          v-else-if="!isBrowser"
           :label="$t('layout.reconnect')"
           icon="mdi mdi-refresh"
           text
@@ -579,7 +586,7 @@ import {
 import { useAuth } from "@renderer/store/auth";
 import { OpenUpgradeDialogKey } from "../utils/injection-keys";
 import { useShell } from "@renderer/composables/use-shell";
-import { uiEnvironment } from "@renderer/composables/ui-runtime";
+import { isHostedEditor, uiEnvironment } from "@renderer/composables/ui-runtime";
 interface MenuItem {
   label?: string;
   icon?: string;
@@ -620,6 +627,7 @@ import { registerTelemetryProperties, trackEvent } from "../plugins/posthog";
 import { handle } from "@renderer/composables/handlers";
 import { websocketManager } from "@renderer/composables/websocket-manager";
 import { useAgentAvailability } from "@renderer/composables/useAgentAvailability";
+import { pairingDialogVisible } from "@renderer/composables/hosted-pairing";
 import { useAppStore } from "@renderer/store/app";
 
 const Settings = defineAsyncComponent(() => import("@renderer/components/Settings.vue"));

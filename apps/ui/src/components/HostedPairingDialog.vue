@@ -1,15 +1,17 @@
 <template>
-  <main class="pairing" aria-labelledby="pairing-title">
-    <div class="pairing-shell">
-      <header class="pairing-header">
-        <span class="pairing-logo" aria-hidden="true">
-          <img src="/icon.png" alt="" />
-        </span>
-        <h1 id="pairing-title">{{ t("hosted-pairing.title") }}</h1>
-        <p class="pairing-lead">{{ t("hosted-pairing.lead") }}</p>
-      </header>
+  <Dialog
+    v-model:visible="pairingDialogVisible"
+    modal
+    :draggable="false"
+    :header="t('hosted-pairing.title')"
+    :style="{ width: '32rem' }"
+    :breakpoints="{ '575px': '94vw' }"
+    @hide="onHide"
+  >
+    <div class="pairing">
+      <p class="pairing-lead">{{ t("hosted-pairing.lead") }}</p>
 
-      <form class="pairing-card" novalidate @submit.prevent="connect">
+      <form class="pairing-form" novalidate @submit.prevent="connect">
         <ol class="pairing-steps">
           <li class="pairing-step">
             <span class="pairing-step-index" aria-hidden="true">1</span>
@@ -59,6 +61,7 @@
                   :disabled="busy"
                   :invalid="stage === 'failed'"
                   :aria-describedby="'pipelab-pairing-token-hint'"
+                  autofocus
                   autocomplete="off"
                   autocapitalize="off"
                   spellcheck="false"
@@ -130,25 +133,31 @@
         </a>
       </footer>
     </div>
-  </main>
+  </Dialog>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import Button from "primevue/button";
+import Dialog from "primevue/dialog";
 import InputText from "primevue/inputtext";
 import Message from "primevue/message";
 import { docsUrl, pairingTokenPattern, pairingTokenTtlMinutes } from "@pipelab/constants";
 import { pairingCommand } from "../composables/hosted-config";
 import { useAgentAvailability } from "../composables/useAgentAvailability";
-import { extractPairingToken, getPairingStage, wasPaired } from "../composables/hosted-pairing";
+import {
+  extractPairingToken,
+  getPairingStage,
+  pairingDialogVisible,
+  wasPaired,
+} from "../composables/hosted-pairing";
 
 const pairingDocsUrl = `${docsUrl}/cli/reference#pair-the-hosted-editor`;
 const minutes = pairingTokenTtlMinutes;
 
 const { t } = useI18n();
-const { pairLocal, disconnect, status } = useAgentAvailability();
+const { pairLocal, disconnect, isReady, status } = useAgentAvailability();
 
 const token = ref("");
 const revealed = ref(false);
@@ -219,96 +228,43 @@ async function copyCommand() {
   copiedTimer = setTimeout(() => (copied.value = false), 2000);
 }
 
-// Sync: the page is unmounted as soon as the agent is ready, so this must run before that.
-watch(
-  status,
-  (next) => {
-    if (next === "ready") wasPaired.value = true;
-    if (next === "offline") focusToken();
-  },
-  { flush: "sync" },
-);
+watch(status, (next) => {
+  if (next === "ready") wasPaired.value = true;
+  if (next === "offline" && pairingDialogVisible.value) focusToken();
+});
 
-onMounted(focusToken);
+// The agent is connected: nothing left to do here.
+watch(isReady, (ready) => {
+  if (ready) pairingDialogVisible.value = false;
+});
+
+// Closing mid-attempt abandons it; the token never outlives the dialog.
+function onHide() {
+  if (status.value === "connecting" || status.value === "starting") disconnect();
+  attempted.value = false;
+  token.value = "";
+  revealed.value = false;
+}
 </script>
 
 <style scoped lang="scss">
 .pairing {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: flex;
-  justify-content: center;
-  align-items: flex-start;
-  overflow-y: auto;
-  padding: clamp(1.5rem, 8vh, 4rem) 1rem 2rem;
-  background:
-    radial-gradient(
-      60rem 28rem at 50% -8rem,
-      color-mix(in srgb, var(--pl-accent) 12%, transparent),
-      transparent 70%
-    ),
-    var(--pl-sunken);
-  color: var(--p-text-color);
-}
-
-.pairing-shell {
-  width: min(30rem, 100%);
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
-}
-
-.pairing-header {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.5rem;
-  text-align: center;
-
-  h1 {
-    margin: 0.25rem 0 0;
-    font-size: 1.5rem;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    line-height: 1.2;
-  }
-}
-
-.pairing-logo {
-  display: grid;
-  place-items: center;
-  width: 4rem;
-  height: 4rem;
-  border-radius: var(--pl-radius);
-  background: var(--pl-card);
-  border: 1px solid var(--pl-border);
-  box-shadow: var(--pl-shadow-md);
-
-  img {
-    width: 2.5rem;
-    height: 2.5rem;
-    object-fit: contain;
-  }
+  gap: 1.25rem;
 }
 
 .pairing-lead {
   margin: 0;
-  max-width: 26rem;
   color: var(--pl-muted);
   font-size: var(--pl-control-font-size);
   line-height: 1.5;
 }
 
-.pairing-card {
+.pairing-form {
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
-  padding: 1.5rem;
-  background: var(--pl-card);
-  border: 1px solid var(--pl-border);
-  border-radius: var(--pl-radius);
-  box-shadow: var(--pl-shadow-md);
 }
 
 .pairing-steps {

@@ -1590,6 +1590,7 @@
   "hosted-pairing": {
     "title": "Conecta tu agente local",
     "lead": "El editor alojado compila y publica a través de Pipelab, que se ejecuta en tu propio ordenador. Vincúlalo una vez por sesión: nada se ejecuta en la nube.",
+    "connect-agent": "Conectar un agente",
     "step-start": "Inicia Pipelab en este ordenador",
     "step-start-hint": "Ejecuta esto en una terminal del ordenador donde abriste esta página.",
     "copy": "Copiar",

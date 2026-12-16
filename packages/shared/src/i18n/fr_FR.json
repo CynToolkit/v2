@@ -1590,6 +1590,7 @@
   "hosted-pairing": {
     "title": "Connectez votre agent local",
     "lead": "L’éditeur en ligne compile et publie via Pipelab, qui tourne sur votre propre ordinateur. Appairez-le une fois par session — rien ne s’exécute dans le cloud.",
+    "connect-agent": "Connecter un agent",
     "step-start": "Lancez Pipelab sur cet ordinateur",
     "step-start-hint": "Exécutez cette commande dans un terminal, sur l’ordinateur où vous avez ouvert cette page.",
     "copy": "Copier",

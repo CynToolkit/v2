@@ -1590,6 +1590,7 @@
   "hosted-pairing": {
     "title": "Connect your local agent",
     "lead": "The hosted editor builds and ships through Pipelab running on your own computer. Pair it once per session — nothing runs in the cloud.",
+    "connect-agent": "Connect an agent",
     "step-start": "Start Pipelab on this computer",
     "step-start-hint": "Run this in a terminal on the computer where you opened this page.",
     "copy": "Copy",

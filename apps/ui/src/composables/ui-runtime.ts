@@ -16,6 +16,10 @@ export const uiEnvironment = getUiEnvironment(
   typeof window !== "undefined" && Boolean(window.electron),
 );
 
+/**
+ * The hosted editor, served from its own origin. Desktop and a CLI-served UI are served by the
+ * agent itself, never match, and keep connecting to that agent on startup.
+ */
 export const isHostedEditor =
   uiEnvironment === "browser" &&
   typeof window !== "undefined" &&

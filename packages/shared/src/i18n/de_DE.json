@@ -1590,6 +1590,7 @@
   "hosted-pairing": {
     "title": "Lokalen Agenten verbinden",
     "lead": "Der gehostete Editor baut und veröffentlicht über Pipelab auf Ihrem eigenen Computer. Koppeln Sie ihn einmal pro Sitzung — nichts läuft in der Cloud.",
+    "connect-agent": "Agent verbinden",
     "step-start": "Pipelab auf diesem Computer starten",
     "step-start-hint": "Führen Sie dies in einem Terminal auf dem Computer aus, auf dem Sie diese Seite geöffnet haben.",
     "copy": "Kopieren",

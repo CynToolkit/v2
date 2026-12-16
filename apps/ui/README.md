@@ -64,10 +64,10 @@ session, and agent-backed capabilities follow the live connection state.
 Two build variables tell a hosted build where it lives and which local agent it
 pairs with, so a deployment on another origin or port needs no code change:
 
-| Variable                                                                      | Default                      | Purpose                                                                                                  |
-| ----------------------------------------------------------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `VITE_PIPELAB_HOSTED_ORIGIN`                                                  | `https://editor.pipelab.app` | Origin the build is served from. The pairing page only appears there, and the CLI must allow exactly it. |
-| `VITE_PIPELAB_SERVER_PORT`                                                    | `33753`                      | Loopback port of the local agent to pair with (also the standalone development engine port).             |
+| Variable                                                                      | Default                      | Purpose                                                                                                       |
+| ----------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `VITE_PIPELAB_HOSTED_ORIGIN`                                                  | `https://editor.pipelab.app` | Origin the build is served from. The pairing dialog is only offered there, and the CLI must allow exactly it. |
+| `VITE_PIPELAB_SERVER_PORT`                                                    | `33753`                      | Loopback port of the local agent to pair with (also the standalone development engine port).                  |
 | Local workflows, machine settings, and execution require a connected agent. A |
 | browser build without this flag attempts agent discovery on startup; Electron |
 | always attempts startup connection even if the flag is present.               |

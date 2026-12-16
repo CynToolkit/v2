@@ -1590,6 +1590,7 @@
   "hosted-pairing": {
     "title": "连接本地代理",
     "lead": "托管编辑器通过运行在你自己电脑上的 Pipelab 进行构建和发布。每次会话配对一次即可——任何内容都不会在云端运行。",
+    "connect-agent": "连接代理",
     "step-start": "在这台电脑上启动 Pipelab",
     "step-start-hint": "在打开此页面的电脑上，用终端运行以下命令。",
     "copy": "复制",

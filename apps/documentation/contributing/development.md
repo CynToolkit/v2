@@ -72,8 +72,10 @@ pnpm --filter @pipelab/cli exec tsx src/index.ts serve \
   --user-data "$(mktemp -d)"
 ```
 
-Open `$ORIGIN`, paste the token and select **Connect**. The pairing page shows
-the exact command for the build, so nothing needs to match by hand. Use
+Open `$ORIGIN`, select **Connect an agent**, paste the token and select
+**Connect**. The dialog shows the exact command for the build, so nothing needs
+to match by hand. Desktop and a CLI-served UI never show it: the agent serves
+the page itself and connects on startup. Use
 `--bypass-lock` on the second `vite` if another dev server for this project is
 already running, and remove the temporary user-data directory afterwards.
 

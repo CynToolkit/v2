@@ -2,8 +2,8 @@ import { pairingTokenPattern } from "@pipelab/constants";
 import { ref } from "vue";
 
 /**
- * Whether an agent was paired during this visit. The pairing page is unmounted once the agent is
- * ready, so this outlives it and lets the page say the connection was lost when it comes back.
+ * Whether an agent was paired during this visit, so the dialog can say the connection was lost
+ * when it is opened again after a disconnect.
  */
 export const wasPaired = ref(false);
 
@@ -17,9 +17,12 @@ export const extractPairingToken = (pasted: string): string => {
   return trimmed.split(/\s+/).find((word) => pairingTokenPattern.test(word)) ?? "";
 };
 
+/** Whether the pairing dialog is open; the agent notice opens it. */
+export const pairingDialogVisible = ref(false);
+
 export type PairingStage = "idle" | "connecting" | "starting" | "failed" | "lost";
 
-/** What the pairing page shows, from the agent status and whether this visit ever reached it. */
+/** What the pairing dialog shows, from the agent status and whether this visit ever reached it. */
 export const getPairingStage = (
   status: "offline" | "connecting" | "starting" | "ready",
   attempted: boolean,
