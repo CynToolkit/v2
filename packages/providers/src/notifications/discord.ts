@@ -11,7 +11,7 @@ const ERROR_CHARACTER_LIMIT = 600;
 const SUCCESS_COLOR = 0x2ecc71;
 const FAILURE_COLOR = 0xe74c3c;
 
-export interface DiscordEmbedField {
+interface DiscordEmbedField {
   name: string;
   value: string;
   inline?: boolean;
