@@ -1,4 +1,4 @@
-import type { BuildHistoryEntry } from "@pipelab/shared";
+import type { DashboardRun } from "@pipelab/shared";
 import type {
   AttentionItem,
   DeploymentRow,
@@ -13,10 +13,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const STATS_PERIOD_DAYS = 14;
 const RECENT_RUNS_PER_WORKFLOW = 8;
 
-const newestFirst = (a: BuildHistoryEntry, b: BuildHistoryEntry) => b.startTime - a.startTime;
+const newestFirst = (a: DashboardRun, b: DashboardRun) => b.startTime - a.startTime;
 
-const groupByWorkflow = (runs: readonly BuildHistoryEntry[]) => {
-  const groups = new Map<string, BuildHistoryEntry[]>();
+const groupByWorkflow = (runs: readonly DashboardRun[]) => {
+  const groups = new Map<string, DashboardRun[]>();
   for (const run of runs) {
     if (!run.workflowId) continue;
     const group = groups.get(run.workflowId);
@@ -37,7 +37,7 @@ const destinationLabel = (delivery: { destinationName?: string; destinationId: s
   return word.charAt(0).toUpperCase() + word.slice(1);
 };
 
-const failureDetail = (run: BuildHistoryEntry): string => {
+const failureDetail = (run: DashboardRun): string => {
   const failedDeliveries = (run.deliveries ?? []).filter(
     (delivery) => delivery.status === "failed",
   );
@@ -51,7 +51,7 @@ const failureDetail = (run: BuildHistoryEntry): string => {
 
 /** Workflows whose latest run needs a look, most urgent first. */
 export const getAttentionItems = (
-  runs: readonly BuildHistoryEntry[],
+  runs: readonly DashboardRun[],
   workflows: readonly OverviewWorkflow[],
   broken: readonly OverviewBrokenWorkflow[],
 ): AttentionItem[] => {
@@ -93,13 +93,13 @@ const median = (values: number[]): number | undefined => {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1]! + sorted[middle]!) / 2;
 };
 
-const successRate = (runs: BuildHistoryEntry[]): number | undefined => {
+const successRate = (runs: DashboardRun[]): number | undefined => {
   const finished = runs.filter((run) => run.status !== "running");
   if (!finished.length) return undefined;
   return (finished.filter((run) => run.status === "completed").length / finished.length) * 100;
 };
 
-const medianDuration = (runs: BuildHistoryEntry[]): number | undefined =>
+const medianDuration = (runs: DashboardRun[]): number | undefined =>
   median(
     runs
       .filter((run) => run.status === "completed" && typeof run.duration === "number")
@@ -111,29 +111,47 @@ const trend = (current?: number, previous?: number): OverviewTrend | undefined =
     ? undefined
     : { value: current, delta: previous === undefined ? undefined : current - previous };
 
+/** The dashboard's chart shows at most this many bars, so a long period groups several days per bar. */
+const MAX_BARS = 30;
+
+/** `"all"` covers every recorded run, from the first one to now, with nothing to compare against. */
+export type OverviewPeriod = number | "all";
+
 export const getOverviewStats = (
-  runs: readonly BuildHistoryEntry[],
+  runs: readonly DashboardRun[],
   now: number,
-  periodDays = STATS_PERIOD_DAYS,
+  period: OverviewPeriod = STATS_PERIOD_DAYS,
 ): OverviewStats => {
-  const periodStart = now - periodDays * DAY_MS;
+  const earliest = runs.reduce((min, run) => Math.min(min, run.startTime), now);
+  const periodDays =
+    period === "all" ? Math.max(1, Math.ceil((now - earliest) / DAY_MS)) : Math.max(1, period);
+  const periodStart =
+    period === "all" ? Math.min(earliest, now - DAY_MS) : now - periodDays * DAY_MS;
   const previousStart = periodStart - periodDays * DAY_MS;
   const inPeriod = runs.filter((run) => run.startTime >= periodStart && run.startTime <= now);
-  const previous = runs.filter(
-    (run) => run.startTime >= previousStart && run.startTime < periodStart,
-  );
-  const runsPerDay = Array.from({ length: periodDays }, () => 0);
+  const previous =
+    period === "all"
+      ? []
+      : runs.filter((run) => run.startTime >= previousStart && run.startTime < periodStart);
+  const bucketDays = Math.ceil(periodDays / MAX_BARS);
+  const bars = Math.ceil(periodDays / bucketDays);
+  const runsPerBar = Array.from({ length: bars }, () => 0);
   for (const run of inPeriod) {
-    const index = Math.min(periodDays - 1, Math.floor((run.startTime - periodStart) / DAY_MS));
-    runsPerDay[index] = (runsPerDay[index] ?? 0) + 1;
+    const index = Math.min(
+      bars - 1,
+      Math.floor((run.startTime - periodStart) / (bucketDays * DAY_MS)),
+    );
+    runsPerBar[index] = (runsPerBar[index] ?? 0) + 1;
   }
   const deliveries = inPeriod.flatMap((run) => run.deliveries ?? []);
   return {
     periodDays,
+    allTime: period === "all",
+    bucketDays,
     finishedRuns: inPeriod.filter((run) => run.status !== "running").length,
     successRate: trend(successRate(inPeriod), successRate(previous)),
     medianDuration: trend(medianDuration(inPeriod), medianDuration(previous)),
-    runsPerDay,
+    runsPerDay: runsPerBar,
     totalRuns: inPeriod.length,
     deliveries: {
       completed: deliveries.filter((delivery) => delivery.status === "completed").length,
@@ -143,7 +161,7 @@ export const getOverviewStats = (
 };
 
 export const getWorkflowHealth = (
-  runs: readonly BuildHistoryEntry[],
+  runs: readonly DashboardRun[],
   workflows: readonly OverviewWorkflow[],
 ): WorkflowHealthRow[] => {
   const byWorkflow = groupByWorkflow(runs);
@@ -162,7 +180,7 @@ export const getWorkflowHealth = (
 
 /** What is currently live on each destination: the latest completed delivery, and whether a newer attempt failed. */
 export const getDeployments = (
-  runs: readonly BuildHistoryEntry[],
+  runs: readonly DashboardRun[],
   workflows: readonly OverviewWorkflow[],
 ): DeploymentRow[] => {
   const names = new Map(workflows.map((workflow) => [workflow.id, workflow.name]));

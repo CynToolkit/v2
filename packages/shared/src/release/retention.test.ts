@@ -28,6 +28,12 @@ describe("planRetention", () => {
     expect(plan(runs, {})).toEqual({ deleteRuns: [], deleteArtifacts: [] });
   });
 
+  it("ignores runs whose data is already deleted", () => {
+    const withDeleted = [...runs, run("gone", 50, { dataDeleted: true, artifacts: [] })];
+    expect(ids(plan(withDeleted, { history: { maxRuns: 2 } }).deleteRuns)).toEqual(["b", "c", "d"]);
+    expect(ids(plan(withDeleted, { history: { maxAgeDays: 30 } }).deleteRuns)).toEqual(["d"]);
+  });
+
   it("counts the run that just finished toward the history limit", () => {
     expect(ids(plan(runs, { history: { maxRuns: 2 } }).deleteRuns)).toEqual(["b", "c", "d"]);
   });

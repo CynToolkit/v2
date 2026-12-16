@@ -13,7 +13,7 @@ The dashboard summarizes the selected project from its run history:
   with errors (naming the failed destinations), and workflows that could
   not be loaded. Failed runs offer **Retry** and **View run**. When nothing
   needs attention it says so.
-- **Statistics** cover the last 14 days: success rate and median build time,
+- **Statistics** cover the last 14 days by default: success rate and median build time,
   each compared with the previous 14 days, the number of runs per day, and
   delivered and failed destination uploads. A running run counts toward the run
   total but not toward the success rate.
@@ -23,6 +23,21 @@ The dashboard summarizes the selected project from its run history:
 - **Workflows** shows every workflow's latest run status, version and age, plus
   its last eight runs as colored marks, oldest first. A workflow that has never
   run offers **Run for the first time**.
+
+Run history is stored in Pipelab's config folder as versioned JSON, like the rest of
+Pipelab's data: `history/<project>.history.json` holds one summary per run (status,
+version, timing, deliveries), which the dashboard reads its statistics from, and
+`history/runs/<run>.json` holds what each run produced (steps, logs, output).
+Deleting a run (by hand, with the CLI or through a retention policy) removes that
+file, its artifacts and its managed folders, not the run: it stays in the Runs
+list as a summary marked **Data deleted**, and keeps counting in the dashboard,
+with nothing dropped with age. **Clear all run history** and `pipelab purge`
+remove the history itself.
+
+The **Statistics** period is yours to choose above the tiles: the last 14, 30,
+90 or 365 days, or all time. Each period except all time is compared with the
+period before it; all time has nothing to compare against. Long periods group
+several days into each bar of the runs chart.
 
 The workflow's **Artifacts** tab collects artifact records across its runs for
 discovery. It links each artifact to the originating run; the run detail page

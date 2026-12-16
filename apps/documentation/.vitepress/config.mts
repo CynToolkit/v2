@@ -55,6 +55,7 @@ export default defineConfig({
           text: "Account and help",
           items: [
             { text: "Settings, account, updates", link: "/guide/settings-account-updates" },
+            { text: "Privacy and usage reports", link: "/guide/privacy" },
             { text: "Pipelab Cloud artifacts", link: "/guide/cloud-artifacts" },
             { text: "Architecture overview", link: "/guide/architecture" },
             { text: "Troubleshooting", link: "/guide/troubleshooting" },
@@ -85,6 +86,7 @@ export default defineConfig({
             { text: "Architecture and packages", link: "/contributing/architecture" },
             { text: "Release process", link: "/contributing/releases" },
             { text: "CI and deployment setup", link: "/contributing/ci-and-deployment" },
+            { text: "Usage reports checklist", link: "/contributing/telemetry-compliance" },
           ],
         },
       ],

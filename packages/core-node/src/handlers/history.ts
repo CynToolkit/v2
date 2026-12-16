@@ -94,6 +94,22 @@ export const registerHistoryHandlers = (context: PipelabContext) => {
     }
   });
 
+  handle("dashboard:get-runs", async (event, { send, value }) => {
+    try {
+      const runs = await buildHistoryStorage.getDashboardRuns(value.projectId);
+      send({ type: "end", data: { type: "success", result: { runs } } });
+    } catch (error) {
+      logger().error("Failed to get dashboard runs:", error);
+      send({
+        type: "end",
+        data: {
+          type: "error",
+          ipcError: error instanceof Error ? error.message : "Failed to get dashboard runs",
+        },
+      });
+    }
+  });
+
   handle("build-history:update", async (event, { send, value }) => {
     try {
       await buildHistoryStorage.update(value.id, value.updates, value.projectId);

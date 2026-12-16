@@ -39,6 +39,7 @@ function runSummary(run: BuildHistoryEntry) {
     completedSteps: run.completedSteps,
     totalSteps: run.totalSteps,
     failedSteps: run.failedSteps,
+    dataDeleted: run.dataDeleted === true,
     previousRunId:
       typeof run.metadata?.replay === "object" &&
       run.metadata.replay &&
@@ -59,6 +60,7 @@ function printSummary(run: BuildHistoryEntry) {
     run.version && `v${run.version}`,
     run.duration !== undefined && formatElapsed(run.duration),
     new Date(run.startTime).toISOString(),
+    run.dataDeleted && "data deleted",
   ];
   console.log(ink(details.filter(Boolean).join("  ·  "), "dim"));
 }

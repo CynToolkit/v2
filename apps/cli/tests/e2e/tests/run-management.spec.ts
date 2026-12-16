@@ -194,10 +194,11 @@ describe("CLI run management", () => {
     const attempt = await cli("run", "view", newRun, "--json");
     expect(JSON.parse(attempt.stdout).data.previousRunId).toBe(runId);
     await cli("run", "delete", runId, "--force", "--json");
-    await expect(cli("run", "view", runId, "--json")).rejects.toMatchObject({
-      code: 1,
-      stdout: expect.stringContaining("RUN_NOT_FOUND"),
-    });
+    // Deleting a run removes its data; its summary stays in the history.
+    const deleted = JSON.parse((await cli("run", "view", runId, "--json")).stdout).data;
+    expect(deleted).toMatchObject({ dataDeleted: true, steps: [], artifacts: [] });
+    const remaining = JSON.parse((await cli("run", "artifacts", runId, "--json")).stdout).data;
+    expect(remaining).toEqual([]);
   }, 90_000);
 
   test("targets one destination step and retries only failed deliveries", async () => {

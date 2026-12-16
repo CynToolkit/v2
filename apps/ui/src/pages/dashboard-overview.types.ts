@@ -1,4 +1,4 @@
-import type { BuildHistoryEntry } from "@pipelab/shared";
+import type { DashboardRun } from "@pipelab/shared";
 
 export interface OverviewWorkflow {
   id: string;
@@ -19,7 +19,7 @@ export interface AttentionItem {
   workflowName: string;
   /** Short explanation: the failing step's error, the failed destinations, or the load error. */
   detail: string;
-  run?: BuildHistoryEntry;
+  run?: DashboardRun;
 }
 
 export interface OverviewTrend {
@@ -29,13 +29,17 @@ export interface OverviewTrend {
 }
 
 export interface OverviewStats {
+  /** Length of the period in days; for "all time", the days since the first run. */
   periodDays: number;
+  allTime: boolean;
+  /** Days grouped into each bar of `runsPerDay` (1 unless the period is long). */
+  bucketDays: number;
   finishedRuns: number;
   /** Percent of finished runs that completed without errors. */
   successRate?: OverviewTrend;
   /** Median duration in milliseconds of fully successful runs. */
   medianDuration?: OverviewTrend;
-  /** Runs started per day, oldest first, one entry per day of the period. */
+  /** Runs started per bar (`bucketDays` days each), oldest first. */
   runsPerDay: number[];
   totalRuns: number;
   deliveries: { completed: number; failed: number };
@@ -43,9 +47,9 @@ export interface OverviewStats {
 
 export interface WorkflowHealthRow {
   workflow: OverviewWorkflow;
-  lastRun?: BuildHistoryEntry;
+  lastRun?: DashboardRun;
   /** Statuses of the latest runs, oldest first. */
-  recent: BuildHistoryEntry["status"][];
+  recent: DashboardRun["status"][];
 }
 
 export interface DeploymentRow {
