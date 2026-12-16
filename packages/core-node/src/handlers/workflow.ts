@@ -68,6 +68,8 @@ import {
 } from "../release/preflight";
 import { readConnectionTestStates, recordConnectionTest } from "./connection-test-state";
 import { createPreflightTask } from "../workflow-tasks/preflight";
+import { scopeReleaseConfigToDestinations } from "../release/destination-selection";
+import type { DestinationSelector } from "../release/destination-selection.types";
 import type { ExecuteWorkflowOptionsRelease } from "./workflow.types";
 
 // Run IDs are positional CLI arguments, so they cannot start with a hyphen.
@@ -99,12 +101,34 @@ export class WorkflowPlanError extends Error {
   }
 }
 
-export const prepareReleaseWorkflow = (
+/**
+ * Narrows a workflow to the destinations chosen for one run. Every host reaches this through the
+ * engine, so the CLI's `--destination` and the editor's "Ship to ..." menu plan identically.
+ */
+export const scopeWorkflowDestinations = (
   config: ReleaseConfig,
+  selectors: readonly DestinationSelector[],
+): ReleaseConfig => {
+  const { config: scoped, issues } = scopeReleaseConfigToDestinations(
+    config,
+    selectors,
+    registry(),
+    host(),
+  );
+  if (issues.length) throw new WorkflowPlanError(issues);
+  return scoped;
+};
+
+export const prepareReleaseWorkflow = (
+  fullConfig: ReleaseConfig,
   version = "0.0.0",
   env: WorkflowEnvironment = process.env,
   releaseNotes = "",
+  destinations?: readonly DestinationSelector[],
 ) => {
+  const config = destinations?.length
+    ? scopeWorkflowDestinations(fullConfig, destinations)
+    : fullConfig;
   const releaseRegistry = registry();
   const context = {
     host: host(),
@@ -307,11 +331,18 @@ export interface WorkflowReplayInput {
   file?: string;
   previousRunId?: string;
   fingerprint?: string;
+  /** The destinations the original run was limited to, so a retry stays inside that scope. */
+  destinations?: readonly DestinationSelector[];
 }
 
 export interface ExecuteWorkflowOptions {
   release?: ExecuteWorkflowOptionsRelease;
   workflowConfig?: ReleaseConfig;
+  /**
+   * Ship only to these destinations (`id`, or `id:slot`). The saved workflow is not changed, and
+   * only the builds those destinations consume are planned.
+   */
+  destinations?: readonly DestinationSelector[];
   replay?: WorkflowReplayInput;
   env?: WorkflowEnvironment;
   connectionValues?: WorkflowConnectionValues;
@@ -329,7 +360,13 @@ export function prepareWorkflowExecution(stored: ReleaseConfig, options: Execute
   const version = options.release?.version?.trim() || "0.0.0";
   const runEnvironment = Object.freeze({ ...(options.env ?? process.env) });
   const releaseNotes = options.release?.description?.trim() || "";
-  const prepared = prepareReleaseWorkflow(stored, version, runEnvironment, releaseNotes);
+  const prepared = prepareReleaseWorkflow(
+    stored,
+    version,
+    runEnvironment,
+    releaseNotes,
+    options.destinations,
+  );
   const { workflow, connectionRequirements, requiredEnvironmentVariables } = prepared;
   const connectionValues: Record<string, Record<string, string>> = {};
   for (const [alias, values] of Object.entries(options.connectionValues ?? {}))
@@ -447,8 +484,11 @@ const executeWorkflowInternal = async (
   const liveLogs: LogEntry[] = [];
   // Kept so a failed run still lists what its completed steps produced.
   const liveArtifacts: WorkflowResult["artifacts"] = [];
+  const scope = options.destinations?.length ? options.destinations : options.replay?.destinations;
   const replay = {
     ...options.replay,
+    ...(scope?.length ? { destinations: [...scope] } : {}),
+    // Always the saved workflow, never the narrowed plan, so a retry can still match it.
     fingerprint: options.replay?.fingerprint ?? workflowConfigFingerprint(stored),
     needsConnections: Boolean(
       options.connectionOverrides?.length || Object.keys(options.connectionValues ?? {}).length,
@@ -565,7 +605,10 @@ const executeWorkflowInternal = async (
   const destinationLabels = new Map(
     config.destinations.map((destination) => [
       destination.id,
-      destination.name?.trim() || destination.provider,
+      destination.name?.trim() ||
+        prepared.registry.destinations?.find((definition) => definition.id === destination.provider)
+          ?.label ||
+        destination.provider,
     ]),
   );
   /** Announces how the run ended to the workflow's notification targets; it never throws. */
@@ -1005,6 +1048,7 @@ export const registerWorkflowHandlers = (context: PipelabContext) => {
         connectionValues: value.connectionValues,
         connectionOverrides: value.connectionOverrides,
         skipPreflight: value.skipPreflight,
+        destinations: value.destinations,
         signal: controller.signal,
         onRunCreated: (id) => {
           runId = id;

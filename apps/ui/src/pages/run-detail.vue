@@ -422,7 +422,21 @@
               :path="artifact.path"
               :hosted-artifact-id="artifactCloud(artifact)?.hostedArtifactId"
               @error="error = $event"
-            />
+            >
+              <Button
+                v-if="artifactCloud(artifact)?.shareUrl"
+                :label="
+                  copiedShareArtifactId === artifact.id
+                    ? $t('run-detail.copied')
+                    : $t('cloud.copy-link')
+                "
+                icon="mdi mdi-link-variant"
+                text
+                size="small"
+                :aria-label="$t('run-detail.copy-share-link', { name: artifactTitle(artifact) })"
+                @click="copyShareLink(artifact)"
+              />
+            </ArtifactActions>
           </article>
         </div>
       </section>
@@ -757,6 +771,18 @@ const artifactCloud = (artifact: NonNullable<BuildHistoryEntry["artifacts"]>[num
 const artifactDescription = (artifact: NonNullable<BuildHistoryEntry["artifacts"]>[number]) => {
   const step = entry.value?.steps.find((candidate) => candidate.id === artifact.stepId);
   return step ? stepTitle(step) : artifactDisplayDescription(artifact, [], t);
+};
+const copiedShareArtifactId = ref<string>();
+const copyShareLink = async (artifact: NonNullable<BuildHistoryEntry["artifacts"]>[number]) => {
+  const shareUrl = artifactCloud(artifact)?.shareUrl;
+  if (!shareUrl) return;
+  try {
+    await writeClipboard(shareUrl);
+    copiedShareArtifactId.value = artifact.id;
+    window.setTimeout(() => (copiedShareArtifactId.value = undefined), 2000);
+  } catch {
+    error.value = t("cloud.clipboard-unavailable");
+  }
 };
 const artifactKind = (artifact: NonNullable<BuildHistoryEntry["artifacts"]>[number]) =>
   artifact.descriptor.technology || artifact.descriptor.format || artifact.descriptor.kind;

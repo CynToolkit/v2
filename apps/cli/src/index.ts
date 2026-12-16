@@ -14,6 +14,7 @@ import {
   viewWorkflowCommand,
   printWorkflowSchema,
   workflowReleaseOptions,
+  workflowDestinationOption,
   executeWorkflowWorker,
 } from "./commands/workflows";
 import { existsSync } from "node:fs";
@@ -153,6 +154,7 @@ for (const [commandName, description] of [
     .description(description)
     .addOption(workflowUserDataOption());
   workflowReleaseOptions().forEach((option) => command.addOption(option));
+  command.addOption(workflowDestinationOption());
   command.action((id, _options, cmd) =>
     viewWorkflowCommand(id, cmd.optsWithGlobals(), commandName === "check"),
   );

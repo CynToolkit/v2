@@ -3,6 +3,7 @@ import type {
   ProviderReleaseDefinition,
   ProviderReleaseDescriptor,
   ReleaseFieldOption,
+  ReleaseNotificationEvent,
 } from "../release/types";
 import type { WorkflowStepProgress, WorkflowTask } from "@pipelab/workflow-runtime";
 import type {
@@ -312,6 +313,8 @@ export interface NotificationSendContext {
   values: Record<string, string>;
   /** The rendered message. */
   message: string;
+  /** What the run did, with every text already redacted, for senders that format it themselves. */
+  event: ReleaseNotificationEvent;
   /** The message again with each substituted value passed through `escape`, for structured bodies. */
   render(escape?: (value: string) => string): string;
   /** Renders any other text of the target, such as an email subject, with the same variables. */

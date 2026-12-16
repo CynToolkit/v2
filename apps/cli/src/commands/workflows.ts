@@ -9,6 +9,7 @@ import {
   buildCoreReleaseRegistry,
   loadStrictProjects,
   prepareReleaseWorkflow,
+  scopeWorkflowDestinations,
   listPreflightDestinations,
   workflowForRun,
   builtInProviders,
@@ -39,6 +40,7 @@ import type { RunWorkflowCommandOptions, RunCompletion, WorkflowLogs } from "./w
 import { CliError, writeJson } from "../output";
 import { formatElapsed, ink, printTable, statusLabel } from "../terminal";
 import { startWorkflowWorker, type WorkflowWorkerRequest } from "./workflow-worker";
+import { shareLinksOf } from "./share-links";
 import type { UserDataOptions } from "./options.types";
 import type { ForcedUserDataOptions } from "./options.types";
 
@@ -148,7 +150,18 @@ export const workflowRunOptions = [
   new Option("-v, --verbose", "Show workflow logs after completion"),
   new Option("--detach", "Return once the persisted run starts"),
   ...workflowReleaseOptions(),
+  workflowDestinationOption(),
 ];
+
+/** Narrows a run, a plan or a check to some of the workflow's destinations without editing it. */
+export function workflowDestinationOption() {
+  return new Option(
+    "--destination <id>",
+    "Ship only to this destination, or one slot as id:slot (repeatable); the other destinations and the builds only they need are left out",
+  )
+    .argParser((value, previous: string[] = []) => [...previous, value])
+    .default([]);
+}
 
 export function workflowReleaseOptions() {
   return [
@@ -412,6 +425,7 @@ function prepare(flow: ReleaseConfig, options: RunWorkflowCommandOptions) {
       options.releaseVersion?.trim() || "0.0.0",
       process.env,
       options.releaseNotes?.trim() ?? "",
+      options.destination,
     );
   } catch (error) {
     if (error instanceof WorkflowPlanError)
@@ -426,6 +440,7 @@ function executionOptions(options: RunWorkflowCommandOptions): ExecuteWorkflowOp
     connectionOverrides: parseWorkflowConnectionOverrides(options.connection ?? []),
     persist: !options.skipPersistence,
     skipPreflight: options.skipPreflight,
+    destinations: options.destination,
     replay: options.replay,
   };
 }
@@ -479,12 +494,14 @@ export async function viewWorkflowCommand(
       engine,
       targets: targets.map(({ id }) => id),
     })),
-    destinations: config.destinations.map(({ id, provider, enabled, slots }) => ({
-      id,
-      provider,
-      enabled,
-      slots: slots.map(({ id, enabled }) => ({ id, enabled })),
-    })),
+    destinations: (options.destination?.length ? prepared.config : config).destinations.map(
+      ({ id, provider, enabled, slots }) => ({
+        id,
+        provider,
+        enabled,
+        slots: slots.map(({ id, enabled }) => ({ id, enabled })),
+      }),
+    ),
     requiredEnvironmentVariables: prepared.requiredEnvironmentVariables,
     connectionRequirements: prepared.connectionRequirements,
   };
@@ -718,9 +735,27 @@ export async function rerunWorkflow(
       "Pass --release-notes to retry a run that used custom notes.",
     );
   const file = "file" in replay && typeof replay.file === "string" ? replay.file : undefined;
-  const { config } = await selectWorkflow(contextFor(options.userData), file ?? run.workflowId);
-  if (workflowConfigFingerprint(config) !== replay.fingerprint)
+  const { config: savedConfig } = await selectWorkflow(
+    contextFor(options.userData),
+    file ?? run.workflowId,
+  );
+  if (workflowConfigFingerprint(savedConfig) !== replay.fingerprint)
     throw new CliError("WORKFLOW_CHANGED", "The workflow has changed since the recorded run.");
+  // A run limited to some destinations is retried inside that scope, never against the whole workflow.
+  const scope =
+    "destinations" in replay && Array.isArray(replay.destinations)
+      ? replay.destinations.filter((selector): selector is string => typeof selector === "string")
+      : [];
+  let config = savedConfig;
+  if (scope.length) {
+    try {
+      config = scopeWorkflowDestinations(savedConfig, scope);
+    } catch (error) {
+      if (error instanceof WorkflowPlanError)
+        throw new CliError("INVALID_WORKFLOW", error.message, error.issues);
+      throw error;
+    }
+  }
   if (options.failed && options.step)
     throw new CliError("INVALID_ARGUMENTS", "Choose either --failed or --step.");
   if (options.failed || options.step) {
@@ -760,7 +795,12 @@ export async function rerunWorkflow(
     releaseVersion: options.releaseVersion ?? run.version,
     prompt: false,
     useProvidedConfig: true,
-    replay: { file, previousRunId: run.id, fingerprint: replay.fingerprint },
+    replay: {
+      file,
+      previousRunId: run.id,
+      fingerprint: replay.fingerprint,
+      ...(scope.length ? { destinations: scope } : {}),
+    },
   });
 }
 
@@ -1235,6 +1275,11 @@ async function runWithRenderer(
   });
   await listRun;
   printWorkflowLogs();
+  const shareLinks = shareLinksOf(result.result.artifacts);
+  if (shareLinks.length) {
+    console.log(`\n${ink("Share links", "bold")}`);
+    for (const { artifact, url } of shareLinks) console.log(`${artifact}  ${url}`);
+  }
   if (options.output) {
     const { writeFile } = await import("node:fs/promises");
     await writeFile(

@@ -15,13 +15,16 @@ import {
   parseRecipients,
   parseWebhookUrl,
   sendDiscord,
+  sendDiscordEmbed,
   sendEmail,
   sendGeneric,
   sendSlack,
 } from "./send";
+import { buildDiscordRunEmbed } from "./discord";
 import {
   DISCORD_NOTIFICATION_ID,
   EMAIL_NOTIFICATION_ID,
+  LEGACY_DISCORD_TEMPLATE,
   EMAIL_ENABLED,
   PROVIDER_ID,
   SLACK_NOTIFICATION_ID,
@@ -41,7 +44,10 @@ export {
   WEBHOOK_NOTIFICATION_ID,
 };
 
-const validateTarget = (config: ReleaseNotificationConfig): ValidationIssue[] => {
+const validateTarget = (
+  config: ReleaseNotificationConfig,
+  { templateRequired = true }: { templateRequired?: boolean } = {},
+): ValidationIssue[] => {
   const issues: ValidationIssue[] = [];
   if (!String(config.config.webhook ?? "").trim())
     issues.push({
@@ -51,7 +57,7 @@ const validateTarget = (config: ReleaseNotificationConfig): ValidationIssue[] =>
       path: "config.webhook",
     });
   const template = String(config.config.template ?? "");
-  if (!template.trim())
+  if (templateRequired && !template.trim())
     issues.push({
       code: "notifications.template.required",
       message: "A message template is required.",
@@ -72,7 +78,7 @@ const validateTarget = (config: ReleaseNotificationConfig): ValidationIssue[] =>
 
 export const discordNotification: ReleaseNotificationDefinition = {
   ...discordNotificationDescriptor,
-  validate: validateTarget,
+  validate: (config) => validateTarget(config, { templateRequired: false }),
 };
 
 export const webhookNotification: ReleaseNotificationDefinition = {
@@ -204,8 +210,16 @@ export const provider = createProviderDefinition({
   },
   connectionTests: { [PROVIDER_ID]: testWebhookConnection },
   notificationSenders: {
-    [DISCORD_NOTIFICATION_ID]: ({ values, message, signal }) =>
-      sendDiscord(values.url ?? "", message, signal),
+    [DISCORD_NOTIFICATION_ID]: ({ values, message, event, renderTemplate, signal }) =>
+      sendDiscordEmbed(
+        values.url ?? "",
+        buildDiscordRunEmbed(
+          event,
+          // A target saved before the card existed still holds the old plain-text default.
+          message === renderTemplate(LEGACY_DISCORD_TEMPLATE) ? "" : message,
+        ),
+        signal,
+      ),
     [SLACK_NOTIFICATION_ID]: ({ values, render, signal }) =>
       sendSlack(values.url ?? "", render, signal),
     ...(EMAIL_ENABLED ? { [EMAIL_NOTIFICATION_ID]: emailSender } : {}),

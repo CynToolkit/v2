@@ -41,6 +41,7 @@ export {
   executeWorkflow,
   checkWorkflowReadiness,
   prepareReleaseWorkflow,
+  scopeWorkflowDestinations,
   WorkflowPlanError,
   workflowConfigFingerprint,
   registerWorkflowHandlers,

@@ -25,6 +25,9 @@ const EMAIL_INTEGRATION = "Email (Resend)";
 
 const DEFAULT_TEMPLATE =
   "{{workflow}} {{version}}: {{status}} in {{duration}}\n{{destinations}}\n{{error}}";
+
+/** Discord formats the run itself, so this plain text, the default before that, adds nothing to it. */
+export const LEGACY_DISCORD_TEMPLATE = DEFAULT_TEMPLATE;
 const DEFAULT_JSON_TEMPLATE =
   '{"workflow":"{{workflow}}","version":"{{version}}","status":"{{status}}","duration":"{{duration}}","destinations":"{{destinations}}","error":"{{error}}"}';
 
@@ -52,7 +55,8 @@ const emailConnectionField = {
 export const discordNotificationDescriptor: ReleaseNotificationDescriptor = {
   id: DISCORD_NOTIFICATION_ID,
   label: "Discord",
-  description: "Post the result of a run to a Discord channel through a webhook.",
+  description:
+    "Post the result of a run to a Discord channel through a webhook, as a card with its status, duration, destinations and error.",
   icon: { type: "image", image: discordLogo },
   fields: [
     connectionField,
@@ -60,12 +64,11 @@ export const discordNotificationDescriptor: ReleaseNotificationDescriptor = {
       key: "template",
       type: "text",
       label: "Message",
-      description: TEMPLATE_HELP,
-      required: true,
+      description: `Optional text added to the card. ${TEMPLATE_HELP}`,
       maxLength: DISCORD_MESSAGE_LIMIT,
     },
   ],
-  createDefaultConfig: () => ({ webhook: "", template: DEFAULT_TEMPLATE }),
+  createDefaultConfig: () => ({ webhook: "", template: "" }),
 };
 
 export const webhookNotificationDescriptor: ReleaseNotificationDescriptor = {

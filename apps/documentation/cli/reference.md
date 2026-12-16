@@ -67,20 +67,21 @@ Source and build tasks are nested under their provider or profile. Destinations
 with a single default slot appear directly under **Destinations**; destinations
 with named or multiple slots group uploads under the destination and slot names.
 
-| Option                             | Behavior                                                                                                                                                     |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--user-data <path>`               | Use a custom user-data directory.                                                                                                                            |
-| `-o, --output <path>`              | Write the run result JSON; with `--dry-run`, write the prepared config and plan instead.                                                                     |
-| `--dry-run`                        | Validate and prepare the workflow without executing deployment tasks or destination account checks.                                                          |
-| `--detach`                         | Start a persisted run in a local worker and return its ID immediately. Cannot be combined with `--dry-run` or `--skip-persistence`.                          |
-| `--skip-persistence`               | Keep run history, run outputs, and package/cache data out of the Pipelab user-data store. They use temporary paths.                                          |
-| `--skip-preflight`                 | Run without first checking destination accounts (offline use). The run records that the checks were skipped.                                                 |
-| `--release-version <version>`      | Version to publish. Itch.io, Poki and Steam receive it. Prompted for in a terminal when omitted; otherwise defaults to `0.0.0`.                              |
-| `--release-notes <notes>`          | Release notes for the run. Poki uses them as notes and Steam includes them in the build description. Prompted for in a terminal when omitted.                |
-| `--fail-on-error`                  | Exit nonzero if the workflow completes with errors. This is the default; the flag is accepted for compatibility.                                             |
-| `--no-fail-on-error`               | Exit zero even if a deployment fails. The failure is still recorded in the run result and output file.                                                       |
-| `-v, --verbose`                    | Print all captured workflow task logs after the run completes. The interactive view still shows one live output line under the running task or active phase. |
-| `--connection <alias.field=VALUE>` | Override one provider Connection field for this run. Repeat the option for additional fields.                                                                |
+| Option                             | Behavior                                                                                                                                                                         |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--user-data <path>`               | Use a custom user-data directory.                                                                                                                                                |
+| `-o, --output <path>`              | Write the run result JSON; with `--dry-run`, write the prepared config and plan instead.                                                                                         |
+| `--dry-run`                        | Validate and prepare the workflow without executing deployment tasks or destination account checks.                                                                              |
+| `--detach`                         | Start a persisted run in a local worker and return its ID immediately. Cannot be combined with `--dry-run` or `--skip-persistence`.                                              |
+| `--skip-persistence`               | Keep run history, run outputs, and package/cache data out of the Pipelab user-data store. They use temporary paths.                                                              |
+| `--skip-preflight`                 | Run without first checking destination accounts (offline use). The run records that the checks were skipped.                                                                     |
+| `--release-version <version>`      | Version to publish. Itch.io, Poki and Steam receive it. Prompted for in a terminal when omitted; otherwise defaults to `0.0.0`.                                                  |
+| `--release-notes <notes>`          | Release notes for the run. Poki uses them as notes and Steam includes them in the build description. Prompted for in a terminal when omitted.                                    |
+| `--fail-on-error`                  | Exit nonzero if the workflow completes with errors. This is the default; the flag is accepted for compatibility.                                                                 |
+| `--no-fail-on-error`               | Exit zero even if a deployment fails. The failure is still recorded in the run result and output file.                                                                           |
+| `-v, --verbose`                    | Print all captured workflow task logs after the run completes. The interactive view still shows one live output line under the running task or active phase.                     |
+| `--connection <alias.field=VALUE>` | Override one provider Connection field for this run. Repeat the option for additional fields.                                                                                    |
+| `--destination <id>`               | Ship only to this destination for this run, or to one slot of it as `id:slot`. Repeat the option to choose several. See [Ship to some destinations](#ship-to-some-destinations). |
 
 Use the workflow alias and the field key defined by its provider. `env:NAME`
 reads `NAME` from the environment of the client that starts the run;
@@ -101,6 +102,31 @@ when the cache needs authentication. See [Publish to Steam](/guide/publishing/st
 CLI workflows use aliases stored in the workflow and do not need a local
 Connection registry. Connection overrides are run-scoped and do not change the
 saved workflow or any Desktop binding.
+
+### Ship to some destinations
+
+`--destination <id>` limits one run to the destinations you name, without
+editing the saved workflow. Use the destination IDs `workflow view` prints, or
+`id:slot` to ship a single deployment slot of a destination. The planner then
+builds only what the chosen destinations consume: a build used only by a
+skipped destination does not run, and the Connections and environment values
+the skipped destinations need are not required. This is the CLI side of the
+editor's **Ship to this destination only** button on a destination card.
+
+```sh
+# These examples assume destinations whose IDs are pipelab-cloud, steam and itch.
+pipelab workflow run release-id --destination pipelab-cloud
+pipelab workflow run release-id --destination steam --destination itch:beta
+pipelab workflow check release-id --destination pipelab-cloud
+```
+
+`workflow check` and `workflow run --dry-run` honor the same option. A name that
+is not in the workflow, a destination or slot the workflow turned off, or a
+destination this installation cannot reach (Pipelab Cloud without a Cloud
+Worker) stops the run before anything starts; Pipelab never enables a
+destination you disabled and never reports a successful run that shipped
+nowhere. The run records the choice, and `pipelab run rerun` retries inside that
+scope instead of reaching the destinations you left out.
 
 Examples exercised by the CLI E2E suite:
 

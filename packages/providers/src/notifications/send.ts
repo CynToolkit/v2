@@ -1,6 +1,7 @@
 import { escapeJsonString } from "@pipelab/shared";
 import type { SendEmailInput } from "./send.types";
 
+import type { DiscordEmbed } from "./discord";
 import { DISCORD_MESSAGE_LIMIT } from "./metadata";
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
@@ -69,6 +70,25 @@ export const sendDiscord = async (
     url,
     JSON.stringify({
       content: truncate(message, DISCORD_MESSAGE_LIMIT),
+      username: DISCORD_USERNAME,
+      avatar_url: DISCORD_AVATAR_URL,
+    }),
+    "application/json",
+    signal,
+  );
+};
+
+/** Posts an embed built by `buildDiscordRunEmbed`; the embed carries the text, so there is no `content`. */
+export const sendDiscordEmbed = async (
+  rawUrl: string,
+  embed: DiscordEmbed,
+  signal?: AbortSignal,
+): Promise<void> => {
+  const url = parseWebhookUrl(rawUrl);
+  await postWebhook(
+    url,
+    JSON.stringify({
+      embeds: [embed],
       username: DISCORD_USERNAME,
       avatar_url: DISCORD_AVATAR_URL,
     }),

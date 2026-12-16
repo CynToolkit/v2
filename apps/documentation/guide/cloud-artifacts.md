@@ -63,6 +63,17 @@ allow overage.
 
 ## Share and delete
 
+Every successful Cloud upload also creates the artifact's share link, so a build
+you send to **Pipelab Cloud** is ready to pass on. The link appears on the run's
+artifacts: the **Copy link** button in the run detail, the _Share links_ list the
+CLI prints after `workflow run`, and the `SHARE LINK` column of `pipelab run
+artifacts` (`cloud.shareUrl` in `--json` output). Use `--destination` (CLI) or
+**Ship to this destination only** (editor) to send a build to Cloud without
+shipping to your other destinations. If the link cannot be created, the upload
+still counts as delivered and the run log says so; create it from **Cloud
+files**. The link is saved with the run record, so revoking it in **Cloud files**
+leaves a dead link in older runs.
+
 Each artifact can have one active, immutable share link. Anyone with that link
 can download the artifact. The owner can revoke the link or delete the artifact
 from **Cloud files**. Share downloads use short-lived signed URLs behind the

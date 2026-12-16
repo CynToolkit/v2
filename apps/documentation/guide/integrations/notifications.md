@@ -30,7 +30,7 @@ The workflow **Settings**, **Notifications** switches **When a run succeeds** an
 
 | Target | What it sends |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| Discord | The rendered template as the message of a Discord webhook, posted as **Pipelab** with its icon (`https://pipelab.app/icon.png`). Longer than 2,000 characters is cut with `…`. |
+| Discord | A card posted as **Pipelab** with its icon (`https://pipelab.app/icon.png`): green with ✅ for a success, red with ❌ for a failure, titled with the workflow and version, with the status, the run time, one line per delivery (a link when the delivery has one, repeated deliveries grouped as `×3`) and, for a failure, the error in a code block. The optional **Message** is added to the card above the error. |
 | Slack | The rendered template as the text of a Slack incoming webhook (`hooks.slack.com`). Values such as an error message have `&`, `<` and `>` escaped so they cannot become links or mentions. Your own template text is sent as written, so Slack formatting such as `<https://example.com | a link>` works. |
 | Generic webhook | A `POST` to the URL whose body is the rendered template, with the content type you set. |
 
@@ -40,7 +40,7 @@ or ntfy.
 
 ## Template variables
 
-Write a variable as `{{name}}`. A template is required, and a name that does not exist is rejected when the workflow is checked.
+Write a variable as `{{name}}`. A template is required for Slack and the generic webhook, and optional for Discord, whose card already shows the run. A name that does not exist is rejected when the workflow is checked.
 
 | Variable           | Value                                                              |
 | ------------------ | ------------------------------------------------------------------ |

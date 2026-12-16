@@ -138,6 +138,7 @@ describe("Pipelab Cloud Release destination in the CLI workflow host", () => {
       const storage = new Map<string, Buffer>();
       const uploadHeaders = new Map<string, Headers>();
       const uploadRequests: Array<Record<string, unknown>> = [];
+      const shareRequests: string[] = [];
       await mkdir(source, { recursive: true });
       await mkdir(workspace, { recursive: true });
       await writeFile(join(source, "index.html"), "fixture source");
@@ -178,9 +179,24 @@ describe("Pipelab Cloud Release destination in the CLI workflow host", () => {
               return new Response(
                 JSON.stringify({
                   artifact: {
-                    id: "33333333-3333-4333-8333-333333333333",
+                    // One hosted artifact per reservation, so a share link can be told apart.
+                    id: `3${String(request.reservationId).slice(1)}`,
                     uploaded_at: "2026-10-26T00:00:00.000Z",
                   },
+                }),
+                { status: 200 },
+              );
+            }
+            if (request.action === "createShareLink") {
+              shareRequests.push(String(request.hostedArtifactId));
+              // The folder artifact's link is refused: the upload must still count as delivered.
+              if (String(request.hostedArtifactId).startsWith("32222222"))
+                return new Response(JSON.stringify({ error: "Share links are unavailable" }), {
+                  status: 403,
+                });
+              return new Response(
+                JSON.stringify({
+                  shareUrl: `https://cloud.test/share/${request.hostedArtifactId}`,
                 }),
                 { status: 200 },
               );
@@ -341,6 +357,27 @@ describe("Pipelab Cloud Release destination in the CLI workflow host", () => {
           expect.objectContaining({ destinationId: "local-copy", status: "completed" }),
         ]),
       );
+
+      // Every finished upload asks for its share link; a refused one never fails the delivery.
+      expect(shareRequests.toSorted()).toEqual([
+        "31111111-1111-4111-8111-111111111111",
+        "32222222-2222-4222-8222-222222222222",
+      ]);
+      const cloudOf = (stepId: string) => result.steps[stepId]?.outputs.cloud;
+      expect(cloudOf("pipelab-cloud-cloud-file-file")).toEqual({
+        hostedArtifactId: "31111111-1111-4111-8111-111111111111",
+        uploadedAt: "2026-10-26T00:00:00.000Z",
+        shareUrl: "https://cloud.test/share/31111111-1111-4111-8111-111111111111",
+      });
+      expect(cloudOf("pipelab-cloud-cloud-folder-folder")).toEqual({
+        hostedArtifactId: "32222222-2222-4222-8222-222222222222",
+        uploadedAt: "2026-10-26T00:00:00.000Z",
+      });
+      expect(
+        result.artifacts.flatMap((artifact) =>
+          artifact.cloud?.shareUrl ? [artifact.cloud.shareUrl] : [],
+        ),
+      ).toEqual(["https://cloud.test/share/31111111-1111-4111-8111-111111111111"]);
 
       const uploadedFolder = join(sandbox.path, "folder.zip");
       await writeFile(uploadedFolder, storage.get("folder")!);

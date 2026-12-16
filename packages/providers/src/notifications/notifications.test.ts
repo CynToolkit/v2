@@ -1,7 +1,11 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { NotificationSenderRegistry, ReleaseNotificationConfig } from "@pipelab/shared";
+import type {
+  NotificationSenderRegistry,
+  ReleaseNotificationConfig,
+  ReleaseNotificationEvent,
+} from "@pipelab/shared";
 import {
   DISCORD_NOTIFICATION_ID,
   EMAIL_ENABLED,
@@ -57,6 +61,13 @@ afterEach(async () => {
 const senders: NotificationSenderRegistry = provider.notificationSenders ?? {};
 const sender = (id: string) => senders[id]!;
 const identity = (value: string) => value;
+const runEvent: ReleaseNotificationEvent = {
+  workflow: "My game",
+  status: "success",
+  version: "1.0.0",
+  durationMs: 8_000,
+  destinations: [],
+};
 
 describe("notification providers", () => {
   it("contributes Discord and generic webhook targets with a sender each", () => {
@@ -65,34 +76,57 @@ describe("notification providers", () => {
     expect(Object.keys(provider.notificationSenders ?? {}).toSorted()).toEqual([...ids].toSorted());
   });
 
-  it("posts a Discord message as JSON and truncates it to Discord's limit", async () => {
+  it("posts a Discord run as a card, as Pipelab, with its icon", async () => {
     await sender(DISCORD_NOTIFICATION_ID)({
       values: { url: baseUrl },
-      message: "x".repeat(2500),
+      message: "",
+      event: {
+        ...runEvent,
+        destinations: [{ name: "Poki", status: "completed", url: "https://poki.com/x" }],
+      },
       render: () => "",
       renderTemplate: (text: string) => text,
     });
+
     expect(received).toHaveLength(1);
     expect(received[0]!.method).toBe("POST");
     expect(received[0]!.contentType).toBe("application/json");
-    const { content } = JSON.parse(received[0]!.body) as { content: string };
-    expect(content).toHaveLength(2000);
-    expect(content.endsWith("…")).toBe(true);
+    const body = JSON.parse(received[0]!.body) as {
+      username: string;
+      avatar_url: string;
+      content?: string;
+      embeds: Array<{
+        title: string;
+        color: number;
+        fields: Array<{ name: string; value: string }>;
+      }>;
+    };
+    expect(body).toMatchObject({ username: "Pipelab", avatar_url: "https://pipelab.app/icon.png" });
+    expect(body.content).toBeUndefined();
+    expect(body.embeds).toHaveLength(1);
+    expect(body.embeds[0]).toMatchObject({ title: "✅ My game 1.0.0", color: 0x2ecc71 });
+    expect(body.embeds[0]!.fields).toEqual([
+      { name: "Status", value: "Succeeded", inline: true },
+      { name: "Duration", value: "8s", inline: true },
+      { name: "Destinations", value: "✅ [Poki](https://poki.com/x)" },
+    ]);
   });
 
-  it("posts a Discord message as Pipelab, with its icon", async () => {
-    await sender(DISCORD_NOTIFICATION_ID)({
-      values: { url: baseUrl },
-      message: "Build finished",
-      render: () => "",
-      renderTemplate: (text: string) => text,
-    });
-
-    expect(JSON.parse(received[0]!.body)).toEqual({
-      content: "Build finished",
-      username: "Pipelab",
-      avatar_url: "https://pipelab.app/icon.png",
-    });
+  it("adds the target's own message to the card, but not the old plain-text default", async () => {
+    const post = async (message: string) => {
+      received.length = 0;
+      await sender(DISCORD_NOTIFICATION_ID)({
+        values: { url: baseUrl },
+        message,
+        event: runEvent,
+        render: () => "",
+        renderTemplate: () => "legacy",
+      });
+      return (JSON.parse(received[0]!.body) as { embeds: Array<{ description?: string }> })
+        .embeds[0]!.description;
+    };
+    expect(await post("Ship it @team")).toBe("Ship it @team");
+    expect(await post("legacy")).toBeUndefined();
   });
 
   it("posts the generic template as the body, JSON-escaping values for JSON content", async () => {
@@ -101,6 +135,7 @@ describe("notification providers", () => {
       message: "",
       render: (escape = identity) => `{"error":"${escape('say "hi"')}"}`,
       renderTemplate: (text: string) => text,
+      event: runEvent,
     });
     expect(JSON.parse(received[0]!.body)).toEqual({ error: 'say "hi"' });
 
@@ -109,6 +144,7 @@ describe("notification providers", () => {
       message: "",
       render: (escape = identity) => escape('say "hi"'),
       renderTemplate: (text: string) => text,
+      event: runEvent,
     });
     expect(received[1]!.contentType).toBe("text/plain");
     expect(received[1]!.body).toBe('say "hi"');
@@ -121,6 +157,7 @@ describe("notification providers", () => {
       message: "hello",
       render: () => "",
       renderTemplate: (text: string) => text,
+      event: runEvent,
     }).catch((error: Error) => error.message);
     expect(failure).toBe("The webhook answered HTTP 500.");
     expect(failure).not.toContain("token-123");
@@ -131,6 +168,7 @@ describe("notification providers", () => {
       message: "hello",
       render: () => "",
       renderTemplate: (text: string) => text,
+      event: runEvent,
     }).catch((error: Error) => error.message);
     expect(unreachable).toBe("The webhook could not be reached.");
   });
@@ -169,10 +207,15 @@ describe("notification target validation", () => {
     config,
   });
 
-  it("requires a connection and a template and rejects unknown variables", () => {
+  it("requires a connection, a webhook template, and rejects unknown variables", () => {
     expect(
       discordNotification
         .validate(target(discordNotification, { webhook: "", template: "" }))
+        .map((issue) => issue.code),
+    ).toEqual(["notifications.webhook.required"]);
+    expect(
+      webhookNotification
+        .validate(target(webhookNotification, { webhook: "", template: "" }))
         .map((issue) => issue.code),
     ).toEqual(["notifications.webhook.required", "notifications.template.required"]);
     expect(
@@ -222,6 +265,7 @@ describe("notification target validation", () => {
       message: "",
       render: (escape = identity) => `<https://x.test|build> ${escape("a < b & c")}`,
       renderTemplate: (text: string) => text,
+      event: runEvent,
     });
     expect(received[0]!.contentType).toBe("application/json");
     expect(JSON.parse(received[0]!.body)).toEqual({
@@ -235,6 +279,7 @@ describe("notification target validation", () => {
       message: "",
       render: () => "hello",
       renderTemplate: (text: string) => text,
+      event: runEvent,
     }).catch((error: Error) => error.message);
     expect(failure).toContain("not a Slack webhook");
     expect(failure).not.toContain("token-789");
@@ -305,6 +350,7 @@ describe("notification target validation", () => {
         values,
         message: "Body text",
         render: () => "Body text",
+        event: runEvent,
         renderTemplate: (text: string) =>
           text.replace("{{workflow}}", "Game").replace("{{status}}", "success"),
       });
