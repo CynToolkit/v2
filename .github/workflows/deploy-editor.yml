@@ -31,7 +31,7 @@ jobs:
 
       - name: Build editor UI
         env:
-          VITE_PIPELAB_MODE: ${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/develop') && 'hosted' || '' }}
+          VITE_PIPELAB_MODE: hosted
           SUPABASE_URL: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.SUPABASE_URL || '' }}
           SUPABASE_PUBLISHABLE_KEY: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && (secrets.SUPABASE_PUBLISHABLE_KEY) || '' }}
           SUPABASE_PROJECT_ID: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.SUPABASE_PROJECT_ID || '' }}
