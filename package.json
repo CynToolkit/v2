@@ -63,5 +63,8 @@
       "oxfmt --no-error-on-unmatched-pattern"
     ]
   },
+  "engines": {
+    "node": ">=26"
+  },
   "packageManager": "pnpm@10.33.0"
 }
