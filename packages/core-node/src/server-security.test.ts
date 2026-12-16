@@ -157,7 +157,7 @@ describe("opt-in hosted editor pairing", () => {
   };
   const path = "/hosted-pairing";
 
-  it("allows only the fixed endpoint and authenticated exact browser origin", () => {
+  test("allows only the fixed endpoint and authenticated exact browser origin", () => {
     expect(isAuthorizedRequest(request(headers, path), options)).toBe(true);
     for (const invalid of [
       { ...headers, origin: "https://editor.pipelab.app.evil.test" },
