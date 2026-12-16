@@ -48,12 +48,12 @@
     "adm-zip": "0.6.1",
     "change-case": "5.4.4",
     "execa": "10.2.1",
-    "node-stream-zip": "1.16.0",
+    "node-stream-zip": "1.17.0",
     "plist": "5.1.3",
     "proper-lockfile": "4.1.2",
     "resedit": "3.1.1",
     "semver": "7.8.6",
-    "valibot": "1.5.0"
+    "valibot": "1.6.0"
   },
   "devDependencies": {
     "@pipelab/test-utils": "workspace:*",
