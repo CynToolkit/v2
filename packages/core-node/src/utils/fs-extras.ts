@@ -59,7 +59,7 @@ export async function extractZip(
     let writeStream: ReturnType<typeof createWriteStream> | undefined;
     let settled = false;
 
-    const ignoreLateError = () => undefined;
+    const ignoreLateError = (): void => {};
     const cleanup = () => {
       abortSignal?.removeEventListener("abort", onAbort);
       zipfile?.removeListener("error", fail);
