@@ -2,8 +2,18 @@ import {
   createMigration,
   createMigrator,
   finalVersion,
+  SemVerSchema,
   type MigrateOptions,
+  type MigrationState,
 } from "@pipelab/migration";
+import { custom, safeParse } from "valibot";
+import {
+  BuildHistoryParseError,
+  parseBuildHistoryDocument,
+  type BuildHistoryDocument,
+  type RunDetailDocument,
+} from "../build-history";
+import { isRecord } from "../guards";
 import {
   AppSettingsValidator,
   ConnectionsValidator,
@@ -93,3 +103,62 @@ export const fileRepoMigrations = fileRepoMigratorInternal.createMigrations({
     }),
   ],
 });
+
+// --- Run history migrators ---
+
+const historyMigratorInternal = createMigrator<BuildHistoryDocument, BuildHistoryDocument>();
+
+const defaultBuildHistory = historyMigratorInternal.createDefault({
+  version: "1.0.0",
+  entries: [],
+});
+
+/** The project's run summaries, `history/<project>.history.json`. Entries are checked in depth by `parseBuildHistoryDocument`. */
+const buildHistoryMigrator = historyMigratorInternal.createMigrations({
+  defaultValue: defaultBuildHistory,
+  schema: custom<BuildHistoryDocument>((value) => isRecord(value) && Array.isArray(value.entries)),
+  migrations: [
+    createMigration<BuildHistoryDocument, never>({
+      version: "1.0.0",
+      up: finalVersion,
+    }),
+  ],
+});
+
+const runDetailMigratorInternal = createMigrator<RunDetailDocument, RunDetailDocument>();
+
+const defaultRunDetail = runDetailMigratorInternal.createDefault({
+  version: "1.0.0",
+  steps: [],
+  logs: [],
+});
+
+/** What one run produced, `history/runs/<run>.json`. */
+const runDetailMigrator = runDetailMigratorInternal.createMigrations({
+  defaultValue: defaultRunDetail,
+  schema: custom<RunDetailDocument>(
+    (value) => isRecord(value) && Array.isArray(value.steps) && Array.isArray(value.logs),
+  ),
+  migrations: [
+    createMigration<RunDetailDocument, never>({
+      version: "1.0.0",
+      up: finalVersion,
+    }),
+  ],
+});
+
+const isVersioned = (value: unknown): value is MigrationState =>
+  isRecord(value) && safeParse(SemVerSchema, value.version).success;
+
+/** Migrates a persisted run history document to the latest version and validates every run in it. */
+export const readBuildHistoryDocument = async (raw: unknown): Promise<BuildHistoryDocument> => {
+  if (!isVersioned(raw))
+    throw new BuildHistoryParseError("history", "unsupported version or invalid document");
+  return parseBuildHistoryDocument(await buildHistoryMigrator.migrate(raw));
+};
+
+/** Migrates a persisted run detail document to the latest version. */
+export const readRunDetailDocument = async (raw: unknown): Promise<RunDetailDocument> => {
+  if (!isVersioned(raw)) throw new Error("run detail has no valid version");
+  return runDetailMigrator.migrate(raw);
+};

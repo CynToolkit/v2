@@ -204,6 +204,12 @@
     "stat-points": "{value} pts vs. previous period",
     "stat-days": "Last {days} days",
     "stat-runs-per-day": "Runs per day over the last {days} days",
+    "period-label": "Statistics period",
+    "period-days": "Last {days} days",
+    "period-all": "All time",
+    "stats-label-all": "Statistics for all runs",
+    "stat-all-time": "All time",
+    "stat-runs-over-time": "Runs over {days} days, {bucket} days per bar",
     "stat-deliveries-failed": "{count} failed",
     "live-title": "Live now",
     "live-never": "Never delivered",
@@ -901,7 +907,9 @@
     "package-cache-confirm-message": "Are you sure you want to clean the package cache? The application will restart automatically to complete the operation.",
     "package-cache-cleared-restarting": "Package cache cleared. Relaunching the application…",
     "package-cache-clear-failed": "Failed to clear package cache.",
-    "unable-restart-dashboard-guide": "Unable to restart the dashboard guide."
+    "unable-restart-dashboard-guide": "Unable to restart the dashboard guide.",
+    "telemetry": "Usage and crash reports",
+    "telemetry-description": "Send anonymous usage and crash reports to help fix problems. Off until you allow it."
   },
   "auth": {
     "welcome-back": "Welcome Back",
@@ -1058,6 +1066,7 @@
     "unable-update-password": "Unable to update your password. Request a new recovery link and try again."
   },
   "workflow-runs": {
+    "data-deleted": "Data deleted",
     "run": "run",
     "runs": "runs",
     "load-workflow-error": "Couldn’t load workflow",
@@ -1111,6 +1120,7 @@
     "plan": "Plan"
   },
   "run-detail": {
+    "data-deleted": "This run's steps, logs and files were deleted. Its summary is kept.",
     "live": "Live",
     "copied": "Copied",
     "copy-run-id": "Copy run ID {id}",
@@ -1568,5 +1578,13 @@
   "project-settings": {
     "description": "Settings that belong to this project only. The app's own settings are in Settings.",
     "sections": "Project settings sections"
+  },
+  "telemetry-consent": {
+    "title": "Help improve Pipelab?",
+    "body": "Allow anonymous usage and crash reports. They never include your workflows, connections or account details, and you can change this any time in Settings.",
+    "allow": "Allow",
+    "decline": "No thanks",
+    "more": "What is sent",
+    "region-label": "Help improve Pipelab?"
   }
 }

@@ -98,7 +98,96 @@ export interface BuildHistoryEntry {
   updatedAt: number;
   artifacts?: Array<WorkflowArtifactInstance>;
   deliveries?: WorkflowDeliveryResult[];
+  /**
+   * The run's data (steps, logs, output, artifacts and its folders) was deleted, by hand, with the
+   * CLI or by a retention policy. The entry stays as a summary: status, timing, version, deliveries.
+   */
+  dataDeleted?: boolean;
 }
+
+/** What the dashboard reads about a run: its summary, never the steps or logs. */
+export type DashboardRun = Pick<
+  BuildHistoryEntry,
+  | "id"
+  | "projectId"
+  | "workflowId"
+  | "workflowName"
+  | "status"
+  | "version"
+  | "startTime"
+  | "endTime"
+  | "duration"
+  | "deliveries"
+>;
+
+export const toDashboardRun = (entry: BuildHistoryEntry): DashboardRun => ({
+  id: entry.id,
+  projectId: entry.projectId,
+  ...(entry.workflowId ? { workflowId: entry.workflowId } : {}),
+  ...(entry.workflowName ? { workflowName: entry.workflowName } : {}),
+  status: entry.status,
+  ...(entry.version ? { version: entry.version } : {}),
+  startTime: entry.startTime,
+  ...(entry.endTime !== undefined ? { endTime: entry.endTime } : {}),
+  ...(entry.duration !== undefined ? { duration: entry.duration } : {}),
+  ...(entry.deliveries ? { deliveries: entry.deliveries } : {}),
+});
+
+/**
+ * What a run produced. It is kept in its own file, apart from the run's summary in the project's
+ * history, so deleting a run's data removes this and leaves the summary.
+ */
+export interface RunDetail {
+  steps: BuildHistoryEntry["steps"];
+  logs: BuildHistoryEntry["logs"];
+  output?: BuildHistoryEntry["output"];
+  metadata?: BuildHistoryEntry["metadata"];
+  cachePath?: string;
+}
+
+export const RUN_DETAIL_VERSION = "1.0.0" as const;
+export interface RunDetailDocument extends RunDetail {
+  version: typeof RUN_DETAIL_VERSION;
+}
+
+/** The entry fields that belong to the run's detail rather than to its summary. */
+export const RUN_DETAIL_KEYS = ["steps", "logs", "output", "metadata", "cachePath"] as const;
+
+/** An entry that still carries its detail itself, as history written before the split does. */
+export const hasRunDetail = (entry: BuildHistoryEntry): boolean =>
+  entry.steps.length > 0 ||
+  entry.logs.length > 0 ||
+  RUN_DETAIL_KEYS.some((key) => key !== "steps" && key !== "logs" && entry[key] !== undefined);
+
+/** Splits an entry into the summary stored in the project's history and the detail stored apart. */
+export const splitRun = (
+  entry: BuildHistoryEntry,
+): { summary: BuildHistoryEntry; detail: RunDetail } => {
+  const { steps, logs, output, metadata, cachePath, ...rest } = entry;
+  return {
+    summary: { ...rest, steps: [], logs: [] },
+    detail: {
+      steps,
+      logs,
+      ...(output !== undefined ? { output } : {}),
+      ...(metadata !== undefined ? { metadata } : {}),
+      ...(cachePath !== undefined ? { cachePath } : {}),
+    },
+  };
+};
+
+/** A summary with its detail; a detail that is missing leaves whatever the summary carries. */
+export const withRunDetail = (
+  summary: BuildHistoryEntry,
+  detail: Partial<RunDetail>,
+): BuildHistoryEntry => ({
+  ...summary,
+  steps: detail.steps ?? summary.steps,
+  logs: detail.logs ?? summary.logs,
+  ...(detail.output !== undefined ? { output: detail.output } : {}),
+  ...(detail.metadata !== undefined ? { metadata: detail.metadata } : {}),
+  ...(detail.cachePath !== undefined ? { cachePath: detail.cachePath } : {}),
+});
 
 export const BUILD_HISTORY_VERSION = "1.0.0" as const;
 export interface BuildHistoryDocument {
@@ -267,6 +356,8 @@ const assertEntry: (value: unknown, path: string) => asserts value is BuildHisto
   for (const key of ["endTime", "duration"])
     if (value[key] !== undefined && !isFiniteNumber(value[key]))
       throw new BuildHistoryParseError(`${path}.${key}`, "must be a finite number");
+  if (value.dataDeleted !== undefined && typeof value.dataDeleted !== "boolean")
+    throw new BuildHistoryParseError(`${path}.dataDeleted`, "must be a boolean");
   for (const key of ["output", "metadata"])
     if (value[key] !== undefined && !isRecord(value[key]))
       throw new BuildHistoryParseError(`${path}.${key}`, "must be an object");

@@ -183,6 +183,23 @@
             </div>
           </div>
 
+          <div v-if="!isBrowser && telemetryAvailable" class="setting-item">
+            <div class="setting-content">
+              <label for="telemetry-toggle" class="setting-title">{{
+                t("settings-page.telemetry")
+              }}</label>
+              <div class="setting-description">{{ t("settings-page.telemetry-description") }}</div>
+            </div>
+            <div class="setting-action">
+              <ToggleSwitch
+                input-id="telemetry-toggle"
+                :disabled="!settingsRef"
+                :model-value="settingsRef?.telemetry === 'granted'"
+                @update:model-value="updateTelemetry"
+              />
+            </div>
+          </div>
+
           <div v-if="desktopUpdates" class="setting-item">
             <div class="setting-content">
               <label id="update-channel-label" for="update-channel" class="setting-title">
@@ -921,6 +938,7 @@ import type { GetFolderLabelFolder } from "./Settings.types";
 import { formatDate } from "../utils/format-date";
 import Button from "primevue/button";
 import ToggleSwitch from "primevue/toggleswitch";
+import { isTelemetryAvailable } from "../plugins/posthog";
 import UpgradeDialog from "@renderer/components/UpgradeDialog.vue";
 import InputText from "primevue/inputtext";
 import type { I18nSchema } from "../i18n.types";
@@ -1063,6 +1081,15 @@ const currentLocale = computed({
     });
   },
 });
+
+const telemetryAvailable = isTelemetryAvailable();
+const updateTelemetry = (granted: boolean) => {
+  if (!settingsRef.value) return;
+  void appSettings.updateSettings({
+    ...toRaw(settingsRef.value),
+    telemetry: granted ? "granted" : "denied",
+  });
+};
 
 const currentTimeFormat = computed<TimeFormat>({
   get: () =>

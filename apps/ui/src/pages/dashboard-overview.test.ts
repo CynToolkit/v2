@@ -111,6 +111,32 @@ describe("getOverviewStats", () => {
     expect(stats.runsPerDay.reduce((sum, count) => sum + count, 0)).toBe(4);
   });
 
+  it("covers every run for all time, in at most 30 bars, with nothing to compare", () => {
+    const stats = getOverviewStats(
+      [
+        run("1", "a", "completed", 24 * 400, { duration: 60_000 }),
+        run("2", "a", "failed", 24 * 100),
+        run("3", "a", "completed", 24),
+      ],
+      NOW,
+      "all",
+    );
+    expect(stats.allTime).toBe(true);
+    expect(stats.totalRuns).toBe(3);
+    expect(stats.periodDays).toBe(400);
+    expect(stats.bucketDays).toBe(14);
+    expect(stats.runsPerDay.length).toBeLessThanOrEqual(30);
+    expect(stats.runsPerDay.reduce((sum, count) => sum + count, 0)).toBe(3);
+    expect(stats.successRate?.value).toBeCloseTo(66.67, 1);
+    expect(stats.successRate?.delta).toBeUndefined();
+  });
+
+  it("reports runs older than 14 days when a longer period is chosen", () => {
+    const runs = [run("1", "a", "completed", 24 * 20), run("2", "a", "completed", 24)];
+    expect(getOverviewStats(runs, NOW).totalRuns).toBe(1);
+    expect(getOverviewStats(runs, NOW, 30).totalRuns).toBe(2);
+  });
+
   it("reports no trend without finished runs", () => {
     const stats = getOverviewStats([], NOW);
     expect(stats.successRate).toBeUndefined();

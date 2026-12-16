@@ -15,6 +15,13 @@ import {
 export const TIME_FORMATS = ["auto", "24h", "12h"] as const;
 export type TimeFormat = (typeof TIME_FORMATS)[number];
 
+/**
+ * Whether the user agreed to anonymous usage and crash reports. Missing means they have not been
+ * asked yet, which is treated like "denied": nothing is sent until they say yes.
+ */
+export const TELEMETRY_CHOICES = ["granted", "denied"] as const;
+export type TelemetryChoice = (typeof TELEMETRY_CHOICES)[number];
+
 export const AppSettingsValidator = object({
   theme: union([literal("light"), literal("dark")]),
   version: literal("1.0.0"),
@@ -49,6 +56,8 @@ export const AppSettingsValidator = object({
       url: string(),
     }),
   ),
+  /** Optional, so existing settings files stay valid; missing means "not asked yet". */
+  telemetry: optional(union([literal("granted"), literal("denied")])),
   cacheFolder: optional(string()),
   tempFolder: optional(string()),
 });

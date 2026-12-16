@@ -204,6 +204,12 @@
     "stat-points": "{value} Pkt. ggü. Vorperiode",
     "stat-days": "Letzte {days} Tage",
     "stat-runs-per-day": "Läufe pro Tag in den letzten {days} Tagen",
+    "period-label": "Zeitraum der Statistik",
+    "period-days": "Letzte {days} Tage",
+    "period-all": "Gesamt",
+    "stats-label-all": "Statistik aller Läufe",
+    "stat-all-time": "Gesamter Zeitraum",
+    "stat-runs-over-time": "Läufe über {days} Tage, {bucket} Tage pro Balken",
     "stat-deliveries-failed": "{count} fehlgeschlagen",
     "live-title": "Aktuell live",
     "live-never": "Nie ausgeliefert",
@@ -901,7 +907,9 @@
     "package-cache-confirm-message": "Möchtest du den Paket-Cache wirklich bereinigen? Die Anwendung wird automatisch neu gestartet, um den Vorgang abzuschließen.",
     "package-cache-cleared-restarting": "Paket-Cache bereinigt. Anwendung wird neu gestartet…",
     "package-cache-clear-failed": "Paket-Cache konnte nicht bereinigt werden.",
-    "unable-restart-dashboard-guide": "Die Dashboard-Anleitung konnte nicht neu gestartet werden."
+    "unable-restart-dashboard-guide": "Die Dashboard-Anleitung konnte nicht neu gestartet werden.",
+    "telemetry": "Nutzungs- und Absturzberichte",
+    "telemetry-description": "Sendet anonyme Nutzungs- und Absturzberichte, um Probleme zu beheben. Aus, bis Sie es zulassen."
   },
   "auth": {
     "welcome-back": "Willkommen zurück",
@@ -1058,6 +1066,7 @@
     "unable-update-password": "Dein Passwort konnte nicht aktualisiert werden. Fordere einen neuen Wiederherstellungslink an und versuche es erneut."
   },
   "workflow-runs": {
+    "data-deleted": "Daten gelöscht",
     "run": "Lauf",
     "runs": "Läufe",
     "load-workflow-error": "Workflow konnte nicht geladen werden",
@@ -1111,6 +1120,7 @@
     "plan": "Plan"
   },
   "run-detail": {
+    "data-deleted": "Die Schritte, Logs und Dateien dieses Laufs wurden gelöscht. Die Zusammenfassung bleibt erhalten.",
     "live": "Live",
     "copied": "Kopiert",
     "copy-run-id": "Lauf-ID {id} kopieren",
@@ -1568,5 +1578,13 @@
   "project-settings": {
     "description": "Einstellungen, die nur zu diesem Projekt gehören. Die App-Einstellungen finden Sie unter Einstellungen.",
     "sections": "Bereiche der Projekteinstellungen"
+  },
+  "telemetry-consent": {
+    "title": "Pipelab verbessern helfen?",
+    "body": "Anonyme Nutzungs- und Absturzberichte zulassen. Sie enthalten nie Ihre Workflows, Verbindungen oder Kontodaten, und Sie können dies jederzeit in den Einstellungen ändern.",
+    "allow": "Zulassen",
+    "decline": "Nein danke",
+    "more": "Was gesendet wird",
+    "region-label": "Pipelab verbessern helfen?"
   }
 }

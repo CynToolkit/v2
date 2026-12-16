@@ -2,12 +2,24 @@ import { activeWorkflowRunPid } from "./workflow-run-control";
 import type { PipelabContext } from "../context";
 import { CacheFolder } from "../context";
 import { join } from "node:path";
-import { writeFile, readFile, unlink, mkdir, stat, readdir, rename, rm } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
-import type { BuildHistoryEntry, IBuildHistoryStorage } from "@pipelab/shared";
+import { mkdir, readFile, rename, rm, stat, readdir, unlink } from "node:fs/promises";
+import type {
+  BuildHistoryEntry,
+  DashboardRun,
+  IBuildHistoryStorage,
+  RunDetail,
+} from "@pipelab/shared";
 import {
   useLogger,
   parseBuildHistoryDocument,
+  readBuildHistoryDocument,
+  readRunDetailDocument,
+  RUN_DETAIL_KEYS,
+  RUN_DETAIL_VERSION,
+  hasRunDetail,
+  splitRun,
+  withRunDetail,
+  toDashboardRun,
   isSafePersistedId,
   hasErrorCode,
   type BuildHistoryStorageInfo,
@@ -15,9 +27,17 @@ import {
 import { checkDiskSpace } from "check-disk-space";
 import { getFolderSize } from "../utils/fs-extras";
 import { serializeFileMutation } from "../release-persistence-lock";
+import { writeJsonFileAtomically } from "../utils/atomic-json";
 
-// One history file per project, stored under the `history` config directory.
-
+/**
+ * Run history is stored the way the rest of Pipelab's data is: versioned JSON documents, read
+ * through the shared migrators.
+ *
+ * - `history/<project>.history.json` holds the project's run summaries (status, timing, version,
+ *   deliveries, artifact list). It is never shortened by deleting a run's data.
+ * - `history/runs/<run>.json` holds what a run produced (steps, logs, output). Deleting a run's
+ *   data removes this file; the summary stays.
+ */
 export class BuildHistoryStorage implements IBuildHistoryStorage {
   private logger = useLogger();
 
@@ -29,11 +49,6 @@ export class BuildHistoryStorage implements IBuildHistoryStorage {
     return this.context.getConfigPath("history");
   }
 
-  private getProjectPath(projectId: string): string {
-    if (!isSafePersistedId(projectId)) throw new Error(`Unsafe project ID '${projectId}'.`);
-    return join(this.getStoragePath(), `${projectId}.history.json`);
-  }
-
   private async ensureStoragePath(): Promise<void> {
     try {
       await mkdir(this.getStoragePath(), { recursive: true });
@@ -41,6 +56,16 @@ export class BuildHistoryStorage implements IBuildHistoryStorage {
       this.logger.logger().error("Failed to create storage path:", error);
       throw error;
     }
+  }
+
+  private getProjectPath(projectId: string): string {
+    if (!isSafePersistedId(projectId)) throw new Error(`Unsafe project ID '${projectId}'.`);
+    return join(this.getStoragePath(), `${projectId}.history.json`);
+  }
+
+  /** A run's detail file. The id is encoded, so an unusual id can never leave the folder. */
+  private getDetailPath(id: string): string {
+    return join(this.getStoragePath(), "runs", `${encodeURIComponent(id)}.json`);
   }
 
   private async loadProjectHistory(projectId: string): Promise<BuildHistoryEntry[]> {
@@ -53,10 +78,18 @@ export class BuildHistoryStorage implements IBuildHistoryStorage {
       throw error;
     }
     try {
-      return parseBuildHistoryDocument(JSON.parse(data)).entries;
+      const raw: unknown = JSON.parse(data);
+      const document = await readBuildHistoryDocument(raw);
+      const migrated =
+        typeof raw === "object" &&
+        raw !== null &&
+        "version" in raw &&
+        raw.version !== document.version;
+      if (migrated) await writeJsonFileAtomically(historyPath, document);
+      return document.entries;
     } catch (error) {
-      // Build history files are not migrated. An unreadable file must never block
-      // startup or new runs: move it aside (kept on disk) and start empty.
+      // An unreadable file must never block startup or new runs: move it aside (kept on disk)
+      // and start empty.
       const reason = error instanceof Error ? error.message : String(error);
       const quarantinedPath = `${historyPath}.invalid-${Date.now()}`;
       try {
@@ -81,39 +114,67 @@ export class BuildHistoryStorage implements IBuildHistoryStorage {
 
   private async saveProjectHistory(projectId: string, entries: BuildHistoryEntry[]): Promise<void> {
     try {
-      parseBuildHistoryDocument({ version: "1.0.0", entries });
-      await this.ensureStoragePath();
-      const historyPath = this.getProjectPath(projectId);
-      const temporaryPath = `${historyPath}.${randomUUID()}.tmp`;
-      try {
-        await writeFile(temporaryPath, JSON.stringify({ version: "1.0.0", entries }, null, 2), {
-          encoding: "utf-8",
-          flag: "wx",
-        });
-        await rename(temporaryPath, historyPath);
-      } finally {
-        await rm(temporaryPath, { force: true }).catch(() => {});
-      }
+      const document = parseBuildHistoryDocument({ version: "1.0.0", entries });
+      await writeJsonFileAtomically(this.getProjectPath(projectId), document);
     } catch (error) {
       this.logger.logger().error("Failed to save project history:", error);
       throw new Error(`Failed to save project history: ${error}`, { cause: error });
     }
   }
 
+  /** What a run produced; empty when the file is missing or unreadable, so the run still lists. */
+  private async loadDetail(id: string): Promise<Partial<RunDetail>> {
+    try {
+      const { version: _version, ...detail } = await readRunDetailDocument(
+        JSON.parse(await readFile(this.getDetailPath(id), "utf-8")),
+      );
+      return detail;
+    } catch (error) {
+      if (!hasErrorCode(error, "ENOENT"))
+        this.logger.logger().warn(`Ignoring unreadable details of run ${id}:`, error);
+      return {};
+    }
+  }
+
+  private async saveDetail(entry: BuildHistoryEntry): Promise<void> {
+    await writeJsonFileAtomically(this.getDetailPath(entry.id), {
+      version: RUN_DETAIL_VERSION,
+      ...splitRun(entry).detail,
+    });
+  }
+
+  private removeDetail(id: string) {
+    return rm(this.getDetailPath(id), { force: true });
+  }
+
+  /** A stored summary with the detail of its run, unless that run's data was deleted. */
+  private async hydrate(summary: BuildHistoryEntry): Promise<BuildHistoryEntry> {
+    return summary.dataDeleted
+      ? summary
+      : withRunDetail(summary, await this.loadDetail(summary.id));
+  }
+
+  private hydrateAll(summaries: BuildHistoryEntry[]) {
+    return Promise.all(summaries.map((summary) => this.hydrate(summary)));
+  }
+
+  /** Writes a run: its detail file first, then its summary in the project's history. */
+  private async storeRun(entry: BuildHistoryEntry, entries: BuildHistoryEntry[]): Promise<void> {
+    const { summary } = splitRun(entry);
+    if (entry.dataDeleted) await this.removeDetail(entry.id);
+    else await this.saveDetail(entry);
+    const index = entries.findIndex((candidate) => candidate.id === entry.id);
+    if (index >= 0) entries[index] = summary;
+    else entries.push(summary);
+    await this.saveProjectHistory(entry.projectId, entries);
+  }
+
   async save(entry: BuildHistoryEntry): Promise<void> {
     const historyPath = this.getProjectPath(entry.projectId);
     return serializeFileMutation(historyPath, async () => {
       try {
-        const entries = await this.loadProjectHistory(entry.projectId);
-        const existingIndex = entries.findIndex((e) => e.id === entry.id);
-
-        if (existingIndex >= 0) {
-          entries[existingIndex] = entry;
-        } else {
-          entries.push(entry);
-        }
-
-        await this.saveProjectHistory(entry.projectId, entries);
+        parseBuildHistoryDocument({ version: "1.0.0", entries: [entry] });
+        await this.storeRun(entry, await this.loadProjectHistory(entry.projectId));
         this.logger
           .logger()
           .debug(`Saved build history entry: ${entry.id} for project: ${entry.projectId}`);
@@ -125,41 +186,52 @@ export class BuildHistoryStorage implements IBuildHistoryStorage {
   }
 
   async get(id: string, projectId?: string): Promise<BuildHistoryEntry | undefined> {
-    if (projectId) {
-      const entries = await this.loadProjectHistory(projectId);
-      return entries.find((e) => e.id === id);
-    }
+    const summary = projectId
+      ? (await this.loadProjectHistory(projectId)).find((e) => e.id === id)
+      : await this.findSummary(id);
+    return summary && this.hydrate(summary);
+  }
 
-    const files = await this.getAllProjectFiles();
-    for (const file of files) {
-      const pId = this.parseProjectIdFromFilename(file);
-      if (!pId) continue;
-      const entries = await this.loadProjectHistory(pId);
-      const entry = entries.find((e) => e.id === id);
-      if (entry) return entry;
+  private async findSummary(id: string): Promise<BuildHistoryEntry | undefined> {
+    for (const file of await this.getAllProjectFiles()) {
+      const projectId = this.parseProjectIdFromFilename(file);
+      if (!projectId) continue;
+      const summary = (await this.loadProjectHistory(projectId)).find((e) => e.id === id);
+      if (summary) return summary;
     }
     return undefined;
   }
 
+  /** Every project's run summaries, newest first. */
+  private async loadEverySummary(): Promise<BuildHistoryEntry[]> {
+    const all: BuildHistoryEntry[] = [];
+    for (const file of await this.getAllProjectFiles()) {
+      const projectId = this.parseProjectIdFromFilename(file);
+      if (projectId) all.push(...(await this.loadProjectHistory(projectId)));
+    }
+    return all.toSorted((a, b) => b.createdAt - a.createdAt);
+  }
+
   async getAll(): Promise<BuildHistoryEntry[]> {
     try {
-      const files = await this.getAllProjectFiles();
-      const allEntries: BuildHistoryEntry[] = [];
-      for (const file of files) {
-        const projectId = this.parseProjectIdFromFilename(file);
-        if (!projectId) continue;
-        const entries = await this.loadProjectHistory(projectId);
-        allEntries.push(...entries);
-      }
-      return allEntries.toSorted((a, b) => b.createdAt - a.createdAt);
+      return await this.hydrateAll(await this.loadEverySummary());
     } catch (error) {
       this.logger.logger().error("Failed to get all build history entries:", error);
       throw new Error(`Failed to get all build history entries: ${error}`, { cause: error });
     }
   }
 
+  /** The dashboard's view of a project's runs: summaries only, newest first. */
+  async getDashboardRuns(projectId: string): Promise<DashboardRun[]> {
+    return (await this.loadProjectHistory(projectId))
+      .map(toDashboardRun)
+      .toSorted((a, b) => b.startTime - a.startTime);
+  }
+
   async reconcileInterruptedRuns(timestamp = Date.now()): Promise<number> {
-    const interrupted = (await this.getAll()).filter((entry) => entry.status === "running");
+    const interrupted = await this.hydrateAll(
+      (await this.loadEverySummary()).filter((entry) => entry.status === "running"),
+    );
     let count = 0;
     for (const entry of interrupted) {
       if (await activeWorkflowRunPid(this.context, entry.id)) continue;
@@ -222,7 +294,7 @@ export class BuildHistoryStorage implements IBuildHistoryStorage {
   async getByProject(projectId: string): Promise<BuildHistoryEntry[]> {
     try {
       const entries = await this.loadProjectHistory(projectId);
-      return entries.toSorted((a, b) => b.createdAt - a.createdAt);
+      return await this.hydrateAll(entries.toSorted((a, b) => b.createdAt - a.createdAt));
     } catch (error) {
       this.logger.logger().error(`Failed to get build history for project ${projectId}:`, error);
       throw new Error(`Failed to get build history for project: ${error}`, { cause: error });
@@ -234,8 +306,7 @@ export class BuildHistoryStorage implements IBuildHistoryStorage {
       if (projectId) {
         if (await this.updateInProject(id, updates, projectId)) return;
       } else {
-        const files = await this.getAllProjectFiles();
-        for (const file of files) {
+        for (const file of await this.getAllProjectFiles()) {
           const pId = this.parseProjectIdFromFilename(file);
           if (!pId) continue;
           if (await this.updateInProject(id, updates, pId)) return;
@@ -255,46 +326,54 @@ export class BuildHistoryStorage implements IBuildHistoryStorage {
   ): Promise<boolean> {
     return serializeFileMutation(this.getProjectPath(projectId), async () => {
       const entries = await this.loadProjectHistory(projectId);
-      const entryIndex = entries.findIndex((entry) => entry.id === id);
-      if (entryIndex < 0) return false;
-      entries[entryIndex] = { ...entries[entryIndex], ...updates, updatedAt: Date.now() };
-      await this.saveProjectHistory(projectId, entries);
+      const summary = entries.find((entry) => entry.id === id);
+      if (!summary) return false;
+      // The detail file is only read, and rewritten, when the update touches what is in it.
+      const touchesDetail = RUN_DETAIL_KEYS.some((key) => key in updates) || hasRunDetail(summary);
+      const current = touchesDetail ? await this.hydrate(summary) : summary;
+      const next = { ...current, ...updates, updatedAt: Date.now() };
+      parseBuildHistoryDocument({ version: "1.0.0", entries: [next] });
+      if (touchesDetail || next.dataDeleted) await this.storeRun(next, entries);
+      else {
+        entries[entries.findIndex((entry) => entry.id === id)] = next;
+        await this.saveProjectHistory(projectId, entries);
+      }
       return true;
     });
   }
 
+  /**
+   * Deletes a run's data: its detail file (steps, logs, output), its artifacts and the staging and
+   * cache folders it left. The run stays in the history as a summary (status, timing, version,
+   * deliveries), marked `dataDeleted`, so the run list and the statistics never shrink.
+   */
   async delete(id: string, projectId?: string): Promise<void> {
     try {
-      if (projectId) {
-        if (await this.deleteFromProject(id, projectId)) {
-          this.logger.logger().info(`Deleted build history entry: ${id}`);
-          return;
-        }
-      } else {
-        const files = await this.getAllProjectFiles();
-        for (const file of files) {
-          const pId = this.parseProjectIdFromFilename(file);
-          if (!pId) continue;
-          if (await this.deleteFromProject(id, pId)) {
-            this.logger.logger().info(`Deleted build history entry: ${id}`);
-            return;
-          }
-        }
+      const summary = projectId
+        ? (await this.loadProjectHistory(projectId)).find((entry) => entry.id === id)
+        : await this.findSummary(id);
+      if (!summary) {
+        this.logger.logger().info(`Build history entry ${id} not found for deletion`);
+        return;
       }
-      this.logger.logger().info(`Build history entry ${id} not found for deletion`);
+      if (summary.status === "running")
+        throw new Error("Wait for the run to finish before deleting its data.");
+      if (summary.dataDeleted) return;
+      await this.removeRunArtifacts(summary.projectId, summary);
+      await this.update(
+        id,
+        { steps: [], logs: [], artifacts: [], dataDeleted: true },
+        summary.projectId,
+      );
+      this.logger.logger().info(`Deleted the data of build history entry: ${id}`);
     } catch (error) {
       this.logger.logger().error(`Failed to delete build history entry ${id}:`, error);
       throw new Error(`Failed to delete build history entry: ${error}`, { cause: error });
     }
   }
 
-  /** Deletes a run's history entry together with the artifacts, staging and cache it left. */
+  /** Same as {@link delete} for a run in a known project. */
   async deleteWithArtifacts(id: string, projectId: string): Promise<void> {
-    const entry = (await this.loadProjectHistory(projectId)).find(
-      (candidate) => candidate.id === id,
-    );
-    if (!entry) return;
-    await this.removeRunArtifacts(projectId, entry);
     await this.delete(id, projectId);
   }
 
@@ -306,17 +385,6 @@ export class BuildHistoryStorage implements IBuildHistoryStorage {
     if (!entry) return;
     await this.removeRunArtifacts(projectId, entry);
     await this.update(id, { artifacts: [] }, projectId);
-  }
-
-  private async deleteFromProject(id: string, projectId: string): Promise<boolean> {
-    return serializeFileMutation(this.getProjectPath(projectId), async () => {
-      const entries = await this.loadProjectHistory(projectId);
-      const entryIndex = entries.findIndex((entry) => entry.id === id);
-      if (entryIndex < 0) return false;
-      entries.splice(entryIndex, 1);
-      await this.saveProjectHistory(projectId, entries);
-      return true;
-    });
   }
 
   private async removeRunArtifacts(projectId: string, entry: BuildHistoryEntry): Promise<void> {
@@ -358,7 +426,10 @@ export class BuildHistoryStorage implements IBuildHistoryStorage {
           if (entries.some((entry) => entry.status === "running"))
             throw new Error("Cannot clear build history while a workflow is running.");
 
-          for (const entry of entries) await this.removeRunArtifacts(projectId, entry);
+          for (const entry of entries) {
+            await this.removeRunArtifacts(projectId, entry);
+            await this.removeDetail(entry.id);
+          }
           await unlink(join(this.getStoragePath(), file)).catch((error) => {
             if (!hasErrorCode(error, "ENOENT")) throw error;
           });
@@ -380,7 +451,10 @@ export class BuildHistoryStorage implements IBuildHistoryStorage {
         if (entries.some((entry) => entry.status === "running"))
           throw new Error("Cannot clear build history while a workflow is running.");
 
-        for (const entry of entries) await this.removeRunArtifacts(projectId, entry);
+        for (const entry of entries) {
+          await this.removeRunArtifacts(projectId, entry);
+          await this.removeDetail(entry.id);
+        }
         await unlink(historyPath).catch((error) => {
           if (!hasErrorCode(error, "ENOENT")) throw error;
         });
@@ -431,7 +505,7 @@ export class BuildHistoryStorage implements IBuildHistoryStorage {
         };
       }
 
-      let totalSize = 0;
+      let totalSize = await getFolderSize(join(this.getStoragePath(), "runs"));
       try {
         for (const file of files) {
           const filePath = join(this.getStoragePath(), file);

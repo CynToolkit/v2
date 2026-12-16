@@ -204,6 +204,12 @@
     "stat-points": "{value} pts respecto al periodo anterior",
     "stat-days": "Últimos {days} días",
     "stat-runs-per-day": "Ejecuciones por día en los últimos {days} días",
+    "period-label": "Período de las estadísticas",
+    "period-days": "Últimos {days} días",
+    "period-all": "Todo",
+    "stats-label-all": "Estadísticas de todas las ejecuciones",
+    "stat-all-time": "Desde el principio",
+    "stat-runs-over-time": "Ejecuciones en {days} días, {bucket} días por barra",
     "stat-deliveries-failed": "{count} fallida(s)",
     "live-title": "En vivo ahora",
     "live-never": "Nunca entregado",
@@ -901,7 +907,9 @@
     "package-cache-confirm-message": "¿Seguro que quieres limpiar la caché de paquetes? La aplicación se reiniciará automáticamente para completar la operación.",
     "package-cache-cleared-restarting": "Caché de paquetes limpiada. Reiniciando la aplicación…",
     "package-cache-clear-failed": "No se pudo limpiar la caché de paquetes.",
-    "unable-restart-dashboard-guide": "No se puede reiniciar la guía del panel."
+    "unable-restart-dashboard-guide": "No se puede reiniciar la guía del panel.",
+    "telemetry": "Informes de uso y de fallos",
+    "telemetry-description": "Envía informes anónimos de uso y de fallos para ayudar a corregir problemas. Desactivado hasta que lo permitas."
   },
   "auth": {
     "welcome-back": "Te damos la bienvenida",
@@ -1058,6 +1066,7 @@
     "unable-update-password": "No se puede actualizar tu contraseña. Solicita un enlace de recuperación nuevo e inténtalo de nuevo."
   },
   "workflow-runs": {
+    "data-deleted": "Datos eliminados",
     "run": "ejecución",
     "runs": "ejecuciones",
     "load-workflow-error": "No se pudo cargar el workflow",
@@ -1111,6 +1120,7 @@
     "plan": "Plan"
   },
   "run-detail": {
+    "data-deleted": "Se eliminaron los pasos, los registros y los archivos de esta ejecución. Se conserva su resumen.",
     "live": "En vivo",
     "copied": "Copiado",
     "copy-run-id": "Copiar el ID de ejecución {id}",
@@ -1568,5 +1578,13 @@
   "project-settings": {
     "description": "Ajustes que pertenecen solo a este proyecto. Los de la aplicación están en Ajustes.",
     "sections": "Secciones de los ajustes del proyecto"
+  },
+  "telemetry-consent": {
+    "title": "¿Ayudar a mejorar Pipelab?",
+    "body": "Permitir informes anónimos de uso y de fallos. Nunca incluyen tus flujos de trabajo, conexiones ni datos de cuenta, y puedes cambiarlo cuando quieras en los ajustes.",
+    "allow": "Permitir",
+    "decline": "No, gracias",
+    "more": "Qué se envía",
+    "region-label": "¿Ayudar a mejorar Pipelab?"
   }
 }

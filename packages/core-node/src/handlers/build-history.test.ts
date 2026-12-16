@@ -206,6 +206,163 @@ describe("BuildHistoryStorage workflow runs", () => {
     ).toEqual(["run-1"]);
   });
 
+  it("keeps what a run produced in its own file, apart from the project's summaries", async () => {
+    const root = await mkdtemp(join(tmpdir(), "pipelab-runs-"));
+    workspaces.push(root);
+    const context = new PipelabContext({ userDataPath: root });
+    const storage = new BuildHistoryStorage(context);
+    const logs = [{ id: "log-1", timestamp: 11, level: "info" as const, message: "building" }];
+    await storage.save({ ...entry("run-1", "workflow-a", 10), logs, output: { file: "a.zip" } });
+
+    const history = context.getConfigPath("history");
+    const summaries = await readFile(join(history, "project-1.history.json"), "utf8");
+    expect(summaries).not.toContain("building");
+    expect(JSON.parse(await readFile(join(history, "runs", "run-1.json"), "utf8"))).toMatchObject({
+      version: "1.0.0",
+      logs,
+      output: { file: "a.zip" },
+    });
+    expect(await storage.get("run-1")).toMatchObject({ logs, output: { file: "a.zip" } });
+
+    // A summary-only update leaves the detail file alone; a detail update rewrites it.
+    await storage.update("run-1", { status: "completed" }, "project-1");
+    expect((await storage.get("run-1"))?.logs).toEqual(logs);
+    await storage.update("run-1", { logs: [] }, "project-1");
+    expect((await storage.get("run-1"))?.logs).toEqual([]);
+
+    // An unusual id stays inside the runs folder.
+    await storage.save({ ...entry("../../outside", "workflow-a", 20), status: "failed" });
+    expect(await readdir(join(history, "runs"))).toContain("..%2F..%2Foutside.json");
+  });
+
+  it("reads history written with each run's detail inline, and moves it out on update", async () => {
+    const root = await mkdtemp(join(tmpdir(), "pipelab-runs-"));
+    workspaces.push(root);
+    const context = new PipelabContext({ userDataPath: root });
+    const storage = new BuildHistoryStorage(context);
+    const history = context.getConfigPath("history");
+    const logs = [{ id: "log-1", timestamp: 11, level: "info" as const, message: "inline" }];
+    await mkdir(history, { recursive: true });
+    await writeFile(
+      join(history, "project-1.history.json"),
+      JSON.stringify({
+        version: "1.0.0",
+        entries: [{ ...entry("run-1", "workflow-a", 10), logs }],
+      }),
+    );
+
+    expect((await storage.get("run-1"))?.logs).toEqual(logs);
+    await storage.update("run-1", { status: "completed" }, "project-1");
+    expect((await storage.get("run-1"))?.logs).toEqual(logs);
+    expect(await readdir(join(history, "runs"))).toEqual(["run-1.json"]);
+  });
+
+  it("deletes a run's data but keeps its summary in the history", async () => {
+    const root = await mkdtemp(join(tmpdir(), "pipelab-runs-"));
+    workspaces.push(root);
+    const context = new PipelabContext({ userDataPath: root });
+    const storage = new BuildHistoryStorage(context);
+    await storage.save({
+      ...entry("run-1", "workflow-a", 10),
+      status: "completed",
+      version: "1.2.0",
+      duration: 5,
+      completedSteps: 1,
+      steps: [
+        {
+          id: "package",
+          name: "package",
+          status: "completed",
+          startTime: 11,
+          endTime: 15,
+          duration: 4,
+          logs: [],
+          output: { file: "/game.zip" },
+        },
+      ],
+      logs: [{ id: "log-1", timestamp: 11, level: "info", message: "noise" }],
+      output: { file: "/game.zip" },
+    });
+    const artifacts = context.getArtifactsPath("workflow", "run-1");
+    await mkdir(artifacts, { recursive: true });
+    await writeFile(join(artifacts, "game.zip"), "zip");
+
+    await storage.delete("run-1", "project-1");
+
+    expect(await readdir(dirname(artifacts))).not.toContain("run-1");
+    await expect(
+      readFile(join(context.getConfigPath("history"), "runs", "run-1.json"), "utf8"),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+    const [kept] = await storage.getByProject("project-1");
+    expect(kept).toMatchObject({
+      id: "run-1",
+      status: "completed",
+      version: "1.2.0",
+      duration: 5,
+      completedSteps: 1,
+      dataDeleted: true,
+      steps: [],
+      logs: [],
+      artifacts: [],
+    });
+    expect(kept).not.toHaveProperty("output");
+    // Deleting again is harmless.
+    await storage.delete("run-1", "project-1");
+    expect(await storage.getByProject("project-1")).toHaveLength(1);
+  });
+
+  it("refuses to delete the data of a running run", async () => {
+    const root = await mkdtemp(join(tmpdir(), "pipelab-runs-"));
+    workspaces.push(root);
+    const storage = new BuildHistoryStorage(new PipelabContext({ userDataPath: root }));
+    await storage.save(entry("run-1", "workflow-a", 10));
+    await expect(storage.delete("run-1", "project-1")).rejects.toThrow(/wait for the run/i);
+    expect((await storage.getByProject("project-1"))[0]?.dataDeleted).toBeUndefined();
+  });
+
+  it("lists a run without steps and logs when its detail file is missing or damaged", async () => {
+    const root = await mkdtemp(join(tmpdir(), "pipelab-runs-"));
+    workspaces.push(root);
+    const context = new PipelabContext({ userDataPath: root });
+    const storage = new BuildHistoryStorage(context);
+    await storage.save(entry("run-1", "workflow-a", 10));
+    await storage.save(entry("run-2", "workflow-a", 20));
+    const runs = join(context.getConfigPath("history"), "runs");
+    await rm(join(runs, "run-1.json"));
+    await writeFile(join(runs, "run-2.json"), "{ not json");
+
+    expect(
+      (await storage.getByProject("project-1")).map((run) => [run.id, run.steps, run.logs]),
+    ).toEqual([
+      ["run-2", [], []],
+      ["run-1", [], []],
+    ]);
+  });
+
+  it("gives the dashboard a summary of every run, including those whose data was deleted", async () => {
+    const root = await mkdtemp(join(tmpdir(), "pipelab-runs-"));
+    workspaces.push(root);
+    const storage = new BuildHistoryStorage(new PipelabContext({ userDataPath: root }));
+    await storage.save({
+      ...entry("run-1", "workflow-a", 10),
+      status: "completed",
+      version: "1.2.0",
+      duration: 5,
+      logs: [{ id: "log-1", timestamp: 11, level: "info", message: "noise" }],
+    });
+    await storage.save({ ...entry("run-2", "workflow-a", 20), status: "failed" });
+    await storage.save({ ...entry("run-3", "workflow-a", 30), projectId: "project-2" });
+    await storage.delete("run-1", "project-1");
+
+    const runs = await storage.getDashboardRuns("project-1");
+    expect(runs.map((run) => [run.id, run.status, run.version])).toEqual([
+      ["run-2", "failed", undefined],
+      ["run-1", "completed", "1.2.0"],
+    ]);
+    expect(runs[0]).not.toHaveProperty("steps");
+    expect(runs[0]).not.toHaveProperty("logs");
+  });
+
   it("retains failed run status and error details", async () => {
     const root = await mkdtemp(join(tmpdir(), "pipelab-runs-"));
     workspaces.push(root);

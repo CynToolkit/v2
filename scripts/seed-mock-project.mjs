@@ -70,6 +70,9 @@ const removeProject = (repo) => {
   }
   repo.projects = (repo.projects ?? []).filter((project) => project.id !== PROJECT_ID);
   repo.workflows = (repo.workflows ?? []).filter((workflow) => workflow.project !== PROJECT_ID);
+  // Runs the app has touched keep what they produced in their own files: remove those too.
+  for (const { id } of readJson(historyFile, { entries: [] }).entries)
+    rmSync(join(configDir, "history", "runs", `${encodeURIComponent(id)}.json`), { force: true });
   rmSync(historyFile, { force: true });
 };
 

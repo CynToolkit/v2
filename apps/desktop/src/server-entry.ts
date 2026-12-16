@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 import { startServer } from "@pipelab/cli/serve";
 import { PostHog } from "posthog-node";
 import { createCrashReporter } from "./main/crash-reporter";
-import { cancelAllWorkflowRuns, webSocketServer } from "@pipelab/core-node";
+import { cancelAllWorkflowRuns, isTelemetryEnabledFor, webSocketServer } from "@pipelab/core-node";
 
 /**
  * Entry point of the Pipelab server bundled with Desktop. Desktop spawns it (Electron in
@@ -44,6 +44,7 @@ const crashReporter = createCrashReporter({
     process.env.PIPELAB_CRASH_REPORTING === "1" && posthogApiKey
       ? new PostHog(posthogApiKey, { host: "https://eu.i.posthog.com" })
       : undefined,
+  isEnabled: () => isTelemetryEnabledFor(userData),
   distinctId: "desktop-server-process",
   version: process.env.PIPELAB_APP_VERSION || "unknown",
 });
