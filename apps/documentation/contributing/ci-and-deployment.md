@@ -72,6 +72,8 @@ Dependabot (`.github/dependabot.yml`) opens weekly update pull requests for the
 root pnpm workspace (`npm` ecosystem) and for GitHub Actions. Minor and patch
 updates are grouped (production and development dependencies separately; all
 Actions together); major updates arrive one package per pull request.
+Dependabot pull requests run CI but skip the web deployment jobs: GitHub does not
+give Dependabot runs the Cloudflare secrets, and these updates need no preview.
 
 The **Dependency advisories** job in `release.yml` runs
 `pnpm audit --prod --audit-level high` against the current advisory database on
