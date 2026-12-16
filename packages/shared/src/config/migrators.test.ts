@@ -6,6 +6,8 @@ import {
   defaultAppSettings,
   defaultFileRepo,
   fileRepoMigrations,
+  readBuildHistoryDocument,
+  readRunDetailDocument,
 } from "./migrators";
 
 describe("fileRepoMigrations", () => {
@@ -86,5 +88,52 @@ describe("connectionsMigrator", () => {
       ],
     };
     expect(await connectionsMigrator.migrate(connections)).toStrictEqual(connections);
+  });
+});
+
+describe("run history documents", () => {
+  const entry = {
+    id: "run-1",
+    projectId: "project-1",
+    projectName: "Game",
+    status: "completed",
+    startTime: 1,
+    steps: [],
+    totalSteps: 0,
+    completedSteps: 0,
+    failedSteps: 0,
+    cancelledSteps: 0,
+    logs: [],
+    createdAt: 1,
+    updatedAt: 1,
+  };
+
+  it("reads a current history document and validates its runs", async () => {
+    await expect(
+      readBuildHistoryDocument({ version: "1.0.0", entries: [entry] }),
+    ).resolves.toMatchObject({ entries: [{ id: "run-1" }] });
+    await expect(
+      readBuildHistoryDocument({ version: "1.0.0", entries: [{ ...entry, status: "nope" }] }),
+    ).rejects.toThrow("unsupported value");
+  });
+
+  it("rejects a document without a valid version or from a newer version", async () => {
+    await expect(readBuildHistoryDocument({ entries: [] })).rejects.toThrow("invalid document");
+    await expect(readBuildHistoryDocument(null)).rejects.toThrow("invalid document");
+    await expect(readBuildHistoryDocument({ version: "9.0.0", entries: [] })).rejects.toThrow(
+      /newer than the latest known version/,
+    );
+  });
+
+  it("reads a run detail document and rejects one that is not", async () => {
+    await expect(
+      readRunDetailDocument({ version: "1.0.0", steps: [], logs: [], output: { a: 1 } }),
+    ).resolves.toMatchObject({ output: { a: 1 } });
+    await expect(readRunDetailDocument({ version: "1.0.0", steps: "x" })).rejects.toThrow(
+      MigrationValidationError,
+    );
+    await expect(readRunDetailDocument({ steps: [], logs: [] })).rejects.toThrow(
+      "no valid version",
+    );
   });
 });

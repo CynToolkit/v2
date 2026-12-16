@@ -204,6 +204,12 @@
     "stat-points": "{value} pts em relação ao período anterior",
     "stat-days": "Últimos {days} dias",
     "stat-runs-per-day": "Execuções por dia nos últimos {days} dias",
+    "period-label": "Período das estatísticas",
+    "period-days": "Últimos {days} dias",
+    "period-all": "Tudo",
+    "stats-label-all": "Estatísticas de todas as execuções",
+    "stat-all-time": "Desde o início",
+    "stat-runs-over-time": "Execuções em {days} dias, {bucket} dias por barra",
     "stat-deliveries-failed": "{count} com falha",
     "live-title": "No ar agora",
     "live-never": "Nunca entregue",
@@ -1060,6 +1066,7 @@
     "unable-update-password": "Não foi possível atualizar sua senha. Solicite um novo link de recuperação e tente novamente."
   },
   "workflow-runs": {
+    "data-deleted": "Dados excluídos",
     "run": "execução",
     "runs": "execuções",
     "load-workflow-error": "Não foi possível carregar o workflow",
@@ -1113,6 +1120,7 @@
     "plan": "Plano"
   },
   "run-detail": {
+    "data-deleted": "As etapas, os logs e os arquivos desta execução foram excluídos. O resumo foi mantido.",
     "live": "Ao vivo",
     "copied": "Copiado",
     "copy-run-id": "Copiar o ID da execução {id}",

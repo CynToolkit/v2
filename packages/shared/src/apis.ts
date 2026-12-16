@@ -15,7 +15,7 @@ import type {
   ReleaseFieldOption,
   ValidationIssue,
 } from "./release/types";
-import type { BuildHistoryResponse, BuildHistoryStorageInfo } from "./build-history";
+import type { BuildHistoryResponse, BuildHistoryStorageInfo, DashboardRun } from "./build-history";
 export interface ReleaseSourceInspection {
   version?: string;
   issues?: ValidationIssue[];
@@ -192,6 +192,7 @@ export type IpcDefinition = {
   "build-history:update": [BuildHistoryUpdateInput, EndEvent<WorkflowCancelEvent>];
   "build-history:delete": [BuildHistoryGetInput, EndEvent<WorkflowCancelEvent>];
   "build-history:clear": [void, EndEvent<WorkflowCancelEvent>];
+  "dashboard:get-runs": [{ projectId: string }, EndEvent<{ runs: DashboardRun[] }>];
   "build-history:clear-by-project": [
     BuildHistoryClearByProjectInput,
     EndEvent<WorkflowCancelEvent>,

@@ -573,6 +573,11 @@ async function journey(
           result = { entries, total: entries.length };
           break;
         }
+        case "dashboard:get-runs":
+          result = {
+            runs: historyEntries.filter((entry) => entry.projectId === request.data.projectId),
+          };
+          break;
         case "build-history:get":
           result = { entry: quickRunEntry };
           break;

@@ -6,6 +6,8 @@ export {
   defaultFileRepo,
   connectionsMigrator,
   defaultConnections,
+  readBuildHistoryDocument,
+  readRunDetailDocument,
 } from "./config/migrators";
 
 // 2. Types

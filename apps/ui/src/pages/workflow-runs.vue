@@ -91,14 +91,17 @@
                 >{{ entry.completedSteps }}/{{ entry.totalSteps }}
                 {{ $t("workflow-runs.steps") }}</strong
               ><small
-                >{{ entry.artifacts?.length || 0 }}
-                {{
-                  $t(
-                    entry.artifacts?.length === 1
-                      ? "workflow-runs.artifact"
-                      : "workflow-runs.artifacts",
-                  )
-                }}
+                ><template v-if="entry.dataDeleted">{{ $t("workflow-runs.data-deleted") }}</template
+                ><template v-else
+                  >{{ entry.artifacts?.length || 0 }}
+                  {{
+                    $t(
+                      entry.artifacts?.length === 1
+                        ? "workflow-runs.artifact"
+                        : "workflow-runs.artifacts",
+                    )
+                  }}</template
+                >
                 · {{ entry.deliveries?.length || 0 }}
                 {{
                   $t(
