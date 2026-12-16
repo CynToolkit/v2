@@ -52,7 +52,7 @@ export const isAllowedOrigin = (
   return origin === `http://${host}` || origin === `https://${host}`;
 };
 
-export const isHostedPairingRequest = (
+const isHostedPairingRequest = (
   request: IncomingMessage,
   pairing: NonNullable<ServerSecurityOptions["hostedPairing"]>,
   now = Date.now(),
