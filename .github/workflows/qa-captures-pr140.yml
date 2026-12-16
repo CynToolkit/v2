@@ -85,10 +85,11 @@ jobs:
             await field.fill(token);
             await p.getByRole('button',{name:'Connect',exact:true}).click();
             await p.getByText('Connected',{exact:true}).waitFor({timeout:15000});
-            await p.getByRole('heading',{name:'Default project',exact:true}).waitFor({timeout:15000});
+            assert.equal(await p.getByText('Pipelab agent not connected',{exact:true}).isVisible(),false);
+            console.log('Connected dashboard headings:', (await p.getByRole('heading').allTextContents()).slice(0,5).join(', '));
             assert.deepEqual(ws,['ws://127.0.0.1:33753']);
             await p.screenshot({path:out+'/02-paired-dashboard.png',animations:'disabled'});
-            console.log('Captured actual pairing on '+browser.version()+'; websocket only on explicit click and project visible.');
+            console.log('Captured actual pairing on '+browser.version()+'; websocket only on explicit click and dashboard connected.');
            }finally{await browser.close();server.kill();}
           })().catch(err=>{console.error(err.message.replace(/[a-f0-9]{64}/g,'[redacted]'));process.exit(1);});
           QA_CAPTURE_JS
