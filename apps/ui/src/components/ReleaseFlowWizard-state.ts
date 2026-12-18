@@ -150,9 +150,6 @@ export const releaseWizardCanCreate = (state: ReleaseWizardCanCreateState) =>
     state.invalidEnvironmentBindingCount === 0,
   );
 
-export const releaseWizardIsOfflineBrowserDraft = (isBrowser: boolean, agentReady: boolean) =>
-  isBrowser && !agentReady;
-
 export const releaseWizardTargetAvailability = (
   target: ReleaseCatalogTarget,
   agentReady: boolean,

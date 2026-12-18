@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { isDev, isTelemetryEnabledFor } from "@pipelab/core-node";
+import { isDev, isTelemetryEnabledFor, resolvePairingOrigins } from "@pipelab/core-node";
 import { resolveCliVersion, startServer } from "./serve";
 import { historyCommand } from "./commands/history";
 import { usageCommand, purgeCommand } from "./commands/maintenance";
@@ -20,11 +20,18 @@ import {
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { websocketPort } from "@pipelab/constants";
 import { isSupabaseAvailable } from "@pipelab/shared";
 import { config } from "dotenv";
 import { PostHog } from "posthog-node";
 import { buildCommandTelemetry } from "./telemetry";
 import { registerRunCommands } from "./commands/runs";
+import {
+  approvePairCommand,
+  denyPairCommand,
+  listPairedCommand,
+  revokePairCommand,
+} from "./commands/pair";
 import { CliError, protectMachineStdout, reportError } from "./output";
 import { ink } from "./terminal";
 import { workflowWorkerArgument, type WorkflowWorkerRequest } from "./commands/workflow-worker";
@@ -91,15 +98,58 @@ program.hook("preAction", (_root, command) => {
 program
   .command("serve")
   .description("Start the standalone WebSocket server")
-  .option("-p, --port <port>", "Port to listen on", "33753")
+  .option("-p, --port <port>", "Port to listen on", String(websocketPort))
   .option("--host <host>", "Interface to bind to", "127.0.0.1")
   .option("--auth-token <token>", "Bearer token required for non-loopback access")
-  .option("--allowed-origin <origin>", "Additional allowed browser origin")
+  .option(
+    "--allowed-origin <origin>",
+    "Origin of an editor that may pair with this agent (repeatable)",
+    (value: string, previous: string[] = []) => [...previous, value],
+  )
   .option("--user-data <path>", "Custom user data path")
   .action(async (options) => {
+    try {
+      resolvePairingOrigins(options.allowedOrigin);
+    } catch (error) {
+      throw new CliError(
+        "INVALID_ARGUMENTS",
+        error instanceof Error ? error.message : String(error),
+      );
+    }
     options.userData = options.userData || getDefaultUserDataPath();
     await startServer({ ...options, version, cliDirname });
   });
+
+const pair = program
+  .command("pair")
+  .description("Approve the editors that may connect to this agent")
+  .option("--user-data <path>", "Custom user data path")
+  .action((_options, command) => listPairedCommand(command.optsWithGlobals()));
+
+pair
+  .command("list")
+  .description("List the editors waiting for approval and the paired ones")
+  .option("--user-data <path>", "Custom user data path")
+  .action((_options, command) => listPairedCommand(command.optsWithGlobals()));
+
+pair
+  .command("approve [request]")
+  .description("Approve a pairing request, after comparing its code with the editor's")
+  .option("-y, --yes", "Approve without asking")
+  .option("--user-data <path>", "Custom user data path")
+  .action((request, _options, command) => approvePairCommand(request, command.optsWithGlobals()));
+
+pair
+  .command("deny <request>")
+  .description("Decline a pairing request")
+  .option("--user-data <path>", "Custom user data path")
+  .action((request, _options, command) => denyPairCommand(request, command.optsWithGlobals()));
+
+pair
+  .command("revoke <editor>")
+  .description("Stop trusting a paired editor")
+  .option("--user-data <path>", "Custom user data path")
+  .action((editor, _options, command) => revokePairCommand(editor, command.optsWithGlobals()));
 
 program
   .command("history [project-id]")

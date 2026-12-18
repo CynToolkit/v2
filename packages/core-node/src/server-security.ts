@@ -1,4 +1,5 @@
 import type { IncomingMessage } from "node:http";
+import type { PairingGate } from "./pairing-gate";
 import type { IsTokenEnforcedOptions } from "./server-security.types";
 
 export const DEFAULT_SERVER_HOST = "127.0.0.1";
@@ -7,6 +8,8 @@ export const DEFAULT_ALLOWED_ORIGINS = ["http://localhost:5173", "http://127.0.0
 export interface ServerSecurityOptions {
   host?: string;
   authToken?: string;
+  /** Admits editors served from other origins once the owner approves them. */
+  pairing?: PairingGate;
   allowedOrigins?: string[];
   allowUnauthenticated?: boolean;
 }
@@ -68,3 +71,14 @@ export const isAuthorizedRequest = (
   if (!isTokenEnforced(options)) return true;
   return hasValidAuthToken(request, options.authToken);
 };
+
+/**
+ * A browser from a pairing origin is admitted by the pairing handshake, unless it already carries
+ * the server's token (an existing remote setup keeps working when its origin is also allowed).
+ */
+export const needsPairingHandshake = (
+  request: IncomingMessage,
+  options: ServerSecurityOptions,
+): boolean =>
+  Boolean(options.pairing?.isPairingOrigin(request.headers.origin)) &&
+  !hasValidAuthToken(request, options.authToken);

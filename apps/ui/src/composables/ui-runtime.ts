@@ -14,7 +14,13 @@ export const uiEnvironment = getUiEnvironment(
   typeof window !== "undefined" && Boolean(window.electron),
 );
 
-export const shouldAutoConnectAgent = shouldAutoConnectAgentOnStartup(
+/**
+ * The hosted editor: a browser build with the hosted startup policy. Desktop and a CLI-served UI
+ * are served by their own agent, are never hosted, and keep connecting to it on startup.
+ */
+export const isHostedEditor = !shouldAutoConnectAgentOnStartup(
   uiEnvironment,
   import.meta.env.VITE_PIPELAB_MODE,
 );
+
+export const shouldAutoConnectAgent = !isHostedEditor;

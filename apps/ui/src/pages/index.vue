@@ -6,7 +6,7 @@
         icon="mdi mdi-plus"
         severity="secondary"
         outlined
-        :disabled="!isBrowser && (!filesReady || !agent.isReady.value || !activeProject)"
+        :disabled="!filesReady || !agent.isReady.value || !activeProject"
         @click="startWorkflowCreation"
       />
       <Button
@@ -357,7 +357,6 @@ import type Menu from "primevue/menu";
 import type { BuildHistoryEntry, DashboardRun } from "@pipelab/shared";
 import { useAgentAvailability } from "@renderer/composables/useAgentAvailability";
 import { useAPI } from "@renderer/composables/api";
-import { uiEnvironment } from "@renderer/composables/ui-runtime";
 import ServiceIcon from "@renderer/components/ServiceIcon.vue";
 import { useDestinationIcon } from "@renderer/composables/useDestinationIcon";
 import { useAppStore } from "@renderer/store/app";
@@ -385,7 +384,6 @@ const { t, locale } = useI18n();
 const appStore = useAppStore();
 const fileStore = useFiles();
 const agent = useAgentAvailability();
-const isBrowser = uiEnvironment === "browser";
 const { files, selectedProjectId, error: projectLoadError } = storeToRefs(fileStore);
 const filesReady = computed(() => fileStore.status === "ready");
 const activeProject = computed(() =>

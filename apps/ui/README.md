@@ -57,12 +57,22 @@ VITE_PIPELAB_MODE=hosted pnpm --filter @pipelab/ui build
 ```
 
 The hosted startup policy skips agent discovery and keeps navigation and
-browser preferences available without an agent. It only controls startup:
+browser preferences available without an agent; every action that needs an
+agent (new workflow, builds, runs, plan refresh) is disabled until one is
+connected. It only controls startup:
 after secure pairing is available, the browser can attach an agent in the same
 session, and agent-backed capabilities follow the live connection state.
-Local workflows, machine settings, and execution require a connected agent. A
-browser build without this flag attempts agent discovery on startup; Electron
-always attempts startup connection even if the flag is present.
+
+On a hosted build the "Pipelab agent not connected" notice offers **Connect an
+agent**, which opens a dialog for the agent's address (`http://127.0.0.1:33753`
+or the `https://` address of a remote agent). The first time, the agent's owner
+approves the browser after comparing a verification code; afterwards the browser
+reconnects by itself with a key it cannot export. No build setting is involved:
+the dialog derives the `pipelab serve` command from the origin the page is served
+from. Desktop and a CLI-served UI never show it.
+| Local workflows, machine settings, and execution require a connected agent. A |
+| browser build without this flag attempts agent discovery on startup; Electron |
+| always attempts startup connection even if the flag is present. |
 
 ## Hosted auth and browser security
 

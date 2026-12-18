@@ -57,6 +57,34 @@ export const getBinName = (name: string, platform?: string) => {
 };
 
 export const websocketPort = 33753;
+export const defaultHostedEditorOrigin = "https://editor.pipelab.app";
+export const docsUrl = "https://docs.pipelab.app";
+/** How long an agent keeps a pairing request waiting for the owner. */
+export const agentPairingTtlMinutes = 5;
+
+/** The address of an agent on this machine, as a user types it. */
+export const getLocalAgentUrl = (port: number | string = websocketPort) =>
+  `http://127.0.0.1:${port}`;
+
+/**
+ * The command that starts an agent this editor can pair with. `origin` is only spelled out when
+ * it is not the default hosted editor.
+ */
+export const getServeCommand = ({ origin = defaultHostedEditorOrigin }: { origin?: string } = {}) =>
+  origin === defaultHostedEditorOrigin
+    ? "pipelab serve"
+    : `pipelab serve --allowed-origin ${origin}`;
+
+/** `value` as a browser origin (scheme, host and port only), or undefined when it is not one. */
+export const toOrigin = (value: string): string | undefined => {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
+    return value === url.origin || value === `${url.origin}/` ? url.origin : undefined;
+  } catch {
+    return undefined;
+  }
+};
 export const uiDevPort = 5173;
 
 export const uiDevServerInstruction = "pnpm dev --filter=@pipelab/ui";

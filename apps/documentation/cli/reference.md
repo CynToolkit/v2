@@ -25,17 +25,43 @@ pipelab serve
 
 Starts the standalone HTTP/WebSocket server used by the UI and provider handlers.
 
-| Option                      | Default                                                | Behavior                                                                                                            |
-| --------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `-p, --port <port>`         | `33753`                                                | Port to listen on.                                                                                                  |
-| `--host <host>`             | `127.0.0.1`                                            | Interface to bind.                                                                                                  |
-| `--auth-token <token>`      | `PIPELAB_AUTH_TOKEN`, if set                           | Bearer or `?token=` secret. Required beyond loopback; when set, also enforced on loopback.                          |
-| `--allowed-origin <origin>` | —                                                      | Adds one browser origin to the built-in localhost development origins. This option is not registered as repeatable. |
-| `--user-data <path>`        | `PIPELAB_USER_DATA`, if set, else the platform default | Use a custom user-data directory.                                                                                   |
+| Option                      | Default                                                | Behavior                                                                                                                                                                                       |
+| --------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-p, --port <port>`         | `33753`                                                | Port to listen on.                                                                                                                                                                             |
+| `--host <host>`             | `127.0.0.1`                                            | Interface to bind.                                                                                                                                                                             |
+| `--auth-token <token>`      | `PIPELAB_AUTH_TOKEN`, if set                           | Bearer or `?token=` secret for the UI this server serves. Required beyond loopback; when set, also enforced on loopback. Editors that [pair](#pair-an-editor-with-an-agent) do not use it.     |
+| `--allowed-origin <origin>` | —                                                      | Origin of an editor that may pair with this agent, in addition to `https://editor.pipelab.app`. Repeat the option for several. It is also added to the built-in localhost development origins. |
+| `--user-data <path>`        | `PIPELAB_USER_DATA`, if set, else the platform default | Use a custom user-data directory.                                                                                                                                                              |
 
 The standalone CLI default is loopback-only on `127.0.0.1:33753`. Desktop bundles the CLI server and runs it as a supervised child process on port `0` (letting the OS choose a port); it loads the UI once the server reports ready, and kills anything the crashed server left running and restarts it (reloading the window).
 
 An installed Desktop app also bundles the whole CLI, so no separate CLI install is needed: `Pipelab cli <any CLI command and options>` runs it and exits with its exit code, for example `Pipelab cli serve --port 33753`, `Pipelab cli workflow run my-workflow --dry-run` or `Pipelab cli --help`. It uses the same profile as Desktop, creates no window and starts no Desktop server, so a server started this way is not restarted if it crashes. It needs a desktop session on Linux, and on Windows the packaged app may not attach its output to the calling terminal; use the npm CLI for CI or headless machines. This internal Desktop port does not change the standalone CLI default. In production, non-loopback access requires a token; development has separate origin checks. Development requests are redirected to the UI dev server; production serves bundled UI assets, which must be present in the CLI bundle. See [architecture](/guide/architecture) for the desktop/server boundary.
+
+### Pair an editor with an agent
+
+```text
+pipelab serve
+pipelab pair [list | approve [request] | deny <request> | revoke <editor>]
+```
+
+An editor served from another origin, such as the hosted editor at `https://editor.pipelab.app`, runs your workflows on an agent that you approve once. The agent can be on this computer or on a remote machine; the steps are the same. `--allowed-origin` names another editor origin, such as a preview or a self-hosted editor, and can be repeated.
+
+1. **Start the agent.** Run `pipelab serve` on the machine that will run your workflows. For a remote machine, keep the default `127.0.0.1` bind and put an HTTPS reverse proxy or tunnel in front of it (for Caddy: `agent.example.com { reverse_proxy 127.0.0.1:33753 }`). A hosted editor can only reach a remote agent over HTTPS; `http://127.0.0.1` on the same computer also works.
+2. **Ask to pair.** In the editor, select **Connect an agent** in the "Pipelab agent not connected" notice, enter the agent's address (`http://127.0.0.1:33753` or `https://agent.example.com`) and select **Connect**. The editor shows a six-digit verification code.
+3. **Approve on the agent.** The agent shows the editor's name, origin and the same code. Check that the two codes match, then press `y` in the terminal running `pipelab serve`, or run `pipelab pair approve` on the agent's machine (over SSH for a remote one). It asks for confirmation unless you pass `--yes`.
+
+That is the only time you approve. The editor reconnects by itself on later visits and after a lost connection, with no code to enter. Pairing is per browser and per agent: another browser or another agent asks again.
+
+`pipelab pair` lists the requests waiting for approval and the editors already paired, with when each was paired and last used. `pipelab pair deny <request>` declines a request. `pipelab pair revoke <editor>` removes an editor: it can no longer connect and an open connection ends within seconds. Use an id prefix from the list. All of them accept `--user-data <path>`, and the agent must use the same user-data directory.
+
+How it stays safe:
+
+- The editor creates a key that its browser cannot export and sends only the public half. The agent stores that public key, with the editor's name and origin, in `paired-editors.json` in its user-data directory (readable only by you).
+- Each connection starts with a fresh random challenge that the editor signs together with its origin. Nothing replayable crosses the network, and a signature made for another origin is refused.
+- The verification code is derived from the editor's key, so a request that was altered on the way shows a different code from the one on the agent.
+- Only the origins you allow can ask. A request expires after five minutes, at most five can wait, and connections that do not introduce themselves are dropped. A connection can do nothing until it is paired.
+
+An agent that cannot accept inbound connections needs a tunnel that gives it an HTTPS address, such as Tailscale or Cloudflare Tunnel; the editor only needs that address. See [Develop Pipelab](/contributing/development#try-editor-pairing-locally) to run both sides locally.
 
 ### Run a Release workflow
 

@@ -6,7 +6,7 @@
     :header="t('release-wizard.new-workflow')"
     :style="{ width: '720px', maxWidth: '96vw' }"
   >
-    <p v-if="agentStatus === 'offline' && !isBrowser" role="status">
+    <p v-if="agentStatus === 'offline'" role="status">
       {{ t("release-wizard.reconnect-agent") }}
     </p>
     <div v-else-if="catalogError" role="alert">
@@ -16,9 +16,9 @@
     <Stepper
       v-model:value="step"
       v-tour="'new-workflow-wizard'"
-      :linear="!isBrowser"
-      :aria-busy="catalogLoading || (!isReady && !isBrowser && agentStatus !== 'offline')"
-      :inert="catalogLoading || (!isBrowser && (!isReady || Boolean(catalogError)))"
+      linear
+      :aria-busy="catalogLoading || (!isReady && agentStatus !== 'offline')"
+      :inert="catalogLoading || !isReady || Boolean(catalogError)"
     >
       <StepList class="wizard-step-list" :aria-label="t('release-wizard.wizard-steps')">
         <Step
@@ -97,7 +97,6 @@
                   :options="field.options || []"
                   :issues="[]"
                   :input-id="`wizard-source-${field.key}`"
-                  :allow-path-edit="isOfflineBrowserDraft"
                   hide-advanced
                   @update:value="setSourceField(field.key, $event)"
                 />
@@ -261,7 +260,6 @@ import { useI18n } from "vue-i18n";
 import type { ReleaseFieldDefinition } from "@pipelab/shared";
 import { useAPI } from "../composables/api";
 import { useAgentAvailability } from "../composables/useAgentAvailability";
-import { uiEnvironment } from "../composables/ui-runtime";
 import { useDestinationIcon } from "../composables/useDestinationIcon";
 import { useAppStore } from "../store/app";
 import {
@@ -282,7 +280,6 @@ import {
   releaseWizardCanReview,
   releaseWizardDestination,
   releaseWizardRecap,
-  releaseWizardIsOfflineBrowserDraft,
   releaseWizardSourceChoices,
   releaseWizardSourceIsReady,
   suggestReleaseWizardConnectionAliases,
@@ -309,10 +306,6 @@ const { t } = useI18n();
 const api = useAPI();
 const appStore = useAppStore();
 const { isReady, status: agentStatus } = useAgentAvailability();
-const isBrowser = uiEnvironment === "browser";
-const isOfflineBrowserDraft = computed(() =>
-  releaseWizardIsOfflineBrowserDraft(isBrowser, isReady.value),
-);
 const catalogLoading = ref(false);
 const catalogError = ref("");
 let catalogRequest = 0;
@@ -346,17 +339,9 @@ const sourceDefinition = computed(() =>
 );
 const canContinueDetails = computed(() => releaseWizardCanContinueDetails(draft.value));
 const canContinueSource = computed(() =>
-  isOfflineBrowserDraft.value
-    ? Boolean(draft.value.source.provider)
-    : releaseWizardSourceIsReady(draft.value.source, catalog.value),
+  releaseWizardSourceIsReady(draft.value.source, catalog.value),
 );
-const canContinueDestinations = computed(() =>
-  isOfflineBrowserDraft.value
-    ? Boolean(
-        draft.value.name.trim() && draft.value.source.provider && draft.value.destinations.length,
-      )
-    : releaseWizardCanReview(draft.value, catalog.value),
-);
+const canContinueDestinations = computed(() => releaseWizardCanReview(draft.value, catalog.value));
 const invalidEnvironmentBindingCount = computed(
   () => invalidEnvironmentBindingPaths(draft.value).length,
 );

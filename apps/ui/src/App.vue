@@ -9,6 +9,7 @@
         </div>
       </RouterView>
     </Layout>
+    <HostedPairingDialog v-if="isHostedEditor" />
     <Dialog
       v-model:visible="isUpgradeDialogVisible"
       modal
@@ -37,6 +38,7 @@ import { useLogger, MessageSchema } from "@pipelab/shared";
 import { useI18n } from "vue-i18n";
 import Layout from "./components/Layout.vue";
 import ConnectingPage from "./components/ConnectingPage.vue";
+import HostedPairingDialog from "./components/HostedPairingDialog.vue";
 import Dialog from "primevue/dialog";
 import ConnectionTestPromptDialog from "./components/ConnectionTestPromptDialog.vue";
 import Toast from "primevue/toast";
@@ -53,7 +55,7 @@ import { useFiles } from "./store/files";
 import { useUIStore } from "./store/ui";
 import { browserPreferences } from "./composables/browser-preferences";
 import { setDateLocale, setTimeFormat } from "./utils/format-date";
-import { shouldAutoConnectAgent, uiEnvironment } from "./composables/ui-runtime";
+import { isHostedEditor, shouldAutoConnectAgent, uiEnvironment } from "./composables/ui-runtime";
 import type { I18nSchema } from "./i18n.types";
 
 const UpgradeDialog = defineAsyncComponent(() => import("./components/UpgradeDialog.vue"));
@@ -63,7 +65,7 @@ const DevBenefitsOverride = defineAsyncComponent(
 const WebFilePicker = defineAsyncComponent(() => import("./components/WebFilePicker.vue"));
 
 const { logger } = useLogger();
-const { start, isReady, status: agentStatus } = useAgentAvailability();
+const { start, resumeLastAgent, isReady, status: agentStatus } = useAgentAvailability();
 const { locale, availableLocales } = useI18n<I18nSchema, Locales>();
 const settingsStore = useAppSettings();
 const appStore = useAppStore();
@@ -262,6 +264,9 @@ onMounted(() => {
       showStartupScreen.value = false;
       logger().warn("Unable to connect to Pipelab agent:", error);
     });
+  } else if (isHostedEditor) {
+    // A browser that is already paired with an agent goes back to it without asking again.
+    void resumeLastAgent();
   }
 });
 </script>

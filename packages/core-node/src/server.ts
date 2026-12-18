@@ -3,12 +3,16 @@ import { resolveBundledUiFolder } from "./bundled-cli";
 import { startTriggerScheduler } from "./triggers";
 import { rendererSecurityHeaders } from "./renderer-csp";
 import { getUiDevServerMissingWarning, uiDevPort } from "@pipelab/constants";
+import { PairedEditorStore } from "./paired-editors";
+import { PairingGate, resolvePairingOrigins } from "./pairing-gate";
+import { askYesNo, describePairingRequest } from "./pairing-owner";
 import { existsSync } from "node:fs";
 import http from "http";
 import handler from "serve-handler";
 import {
   DEFAULT_ALLOWED_ORIGINS,
   DEFAULT_SERVER_HOST,
+  isLoopbackHost,
   type ServerSecurityOptions,
 } from "./server-security";
 import { markDesktopHosted } from "./desktop-host";
@@ -21,7 +25,8 @@ export interface ServeOptions {
   pnpmPath?: string;
   host?: string;
   authToken?: string;
-  allowedOrigin?: string;
+  /** Browser origins of editors that may pair with this agent, besides the hosted editor. */
+  allowedOrigin?: string | string[];
   /** Set when the Desktop app runs the server inside its own process. */
   desktopHosted?: boolean;
 }
@@ -54,14 +59,64 @@ export async function serveCommand(options: ServeOptions, version: string, cliDi
     userDataPath: options.userData,
     releaseTag,
   });
+  // The Desktop app's own server is reached by its own window; every other agent can be paired.
+  const pairingStore = options.desktopHosted ? undefined : new PairedEditorStore(options.userData);
+  const pairingAbort = new Map<string, AbortController>();
+  // One terminal question at a time, in the order requests arrive.
+  let prompting: Promise<void> = Promise.resolve();
+  const pairing = pairingStore
+    ? new PairingGate({
+        store: pairingStore,
+        origins: resolvePairingOrigins(options.allowedOrigin),
+        onRequest: (request) => {
+          console.log(
+            [
+              "",
+              "An editor asks to pair with this agent:",
+              describePairingRequest(request),
+              "",
+              `Approve it with \`pipelab pair approve ${request.id}\`.`,
+              "",
+            ].join("\n"),
+          );
+          // On a terminal the owner can also answer right here.
+          if (!process.stdin.isTTY) return;
+          const abort = new AbortController();
+          pairingAbort.set(request.id, abort);
+          prompting = prompting.then(async () => {
+            if (abort.signal.aborted) return;
+            const approved = await askYesNo(
+              "The editor shows this exact code. Approve it?",
+              abort.signal,
+            );
+            pairingAbort.delete(request.id);
+            if (abort.signal.aborted) return;
+            try {
+              if (approved) pairingStore.approve(request.id);
+              else pairingStore.deny(request.id);
+            } catch {
+              // Already answered with \`pipelab pair\`.
+            }
+          });
+        },
+        onSettled: (request, outcome) => {
+          pairingAbort.get(request.id)?.abort();
+          pairingAbort.delete(request.id);
+          console.log(
+            outcome === "approved"
+              ? `Paired with ${request.name} (${request.origin}).`
+              : `Pairing request ${request.id} ${outcome === "withdrawn" ? "was withdrawn" : `was ${outcome}`}.`,
+          );
+        },
+      })
+    : undefined;
+  const host = options.host || DEFAULT_SERVER_HOST;
   const security: ServerSecurityOptions & ServerSecurityHost = {
-    host: options.host || DEFAULT_SERVER_HOST,
+    host,
     authToken: options.authToken || process.env.PIPELAB_AUTH_TOKEN,
+    pairing,
     allowUnauthenticated: isDev,
-    allowedOrigins: [
-      ...DEFAULT_ALLOWED_ORIGINS,
-      ...(options.allowedOrigin ? [options.allowedOrigin] : []),
-    ],
+    allowedOrigins: [...DEFAULT_ALLOWED_ORIGINS, ...[options.allowedOrigin ?? []].flat()],
   };
   let rawAssetFolder: string | undefined;
   let securityHeaders: ReturnType<typeof rendererSecurityHeaders> | undefined;
@@ -111,6 +166,20 @@ export async function serveCommand(options: ServeOptions, version: string, cliDi
     console.log(`UI available at http://localhost:${uiDevPort}`);
   } else {
     console.log(`UI available at http://127.0.0.1:${boundPort}`);
+  }
+  if (pairing) {
+    console.log(
+      `Editors served from ${pairing.origins.join(", ")} can pair with this agent. Requests are approved here or with \`pipelab pair\`.`,
+    );
+    if (!isLoopbackHost(host))
+      console.log(
+        "This agent listens beyond this machine: put it behind HTTPS (a reverse proxy or tunnel), since a hosted editor only reaches secure agents.",
+      );
+    webSocketServer.onClientChange((event, name) =>
+      console.log(
+        event === "connected" ? `Editor connected: ${name}.` : `Editor disconnected: ${name}.`,
+      ),
+    );
   }
 
   await registerAllHandlers({

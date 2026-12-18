@@ -16,13 +16,19 @@ const iconFontStylesheets = [
   "/primeicons/primeicons.css",
 ] as const;
 
-function cspConnectOrigins(supabaseUrl: string | undefined, cloudWorkerUrl: string | undefined) {
+function cspConnectOrigins(
+  supabaseUrl: string | undefined,
+  cloudWorkerUrl: string | undefined,
+  hosted: boolean,
+) {
   const origins = new Set([
     "'self'",
     "https://eu.i.posthog.com",
-    // The CLI's local agent port is selected at runtime.
+    // An agent on this machine uses a runtime-selected port.
     "ws://localhost:*",
     "ws://127.0.0.1:*",
+    // A hosted editor reaches the agents its user pairs with, whose addresses are not known here.
+    ...(hosted ? ["wss:"] : []),
   ]);
 
   if (supabaseUrl) {
@@ -52,6 +58,7 @@ function cspConnectOrigins(supabaseUrl: string | undefined, cloudWorkerUrl: stri
 function reportOnlyCsp(
   supabaseUrl: string | undefined,
   cloudWorkerUrl: string | undefined,
+  hosted: boolean,
 ): Plugin {
   const policy = [
     "default-src 'self'",
@@ -66,7 +73,7 @@ function reportOnlyCsp(
     "style-src-attr 'none'",
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob:",
-    `connect-src ${cspConnectOrigins(supabaseUrl, cloudWorkerUrl)}`,
+    `connect-src ${cspConnectOrigins(supabaseUrl, cloudWorkerUrl, hosted)}`,
     "frame-src 'self'",
     "worker-src 'self'",
   ].join("; ");
@@ -159,7 +166,7 @@ export default defineConfig(({ mode }) => {
         // with project types like Steps, Message, etc.
         // resolvers: [PrimeVueResolver()]
       }),
-      reportOnlyCsp(env.SUPABASE_URL, cloudWorkerUrl),
+      reportOnlyCsp(env.SUPABASE_URL, cloudWorkerUrl, env.VITE_PIPELAB_MODE === "hosted"),
     ],
     define: {
       "process.env.SUPABASE_URL": JSON.stringify(env.SUPABASE_URL),

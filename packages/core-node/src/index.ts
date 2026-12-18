@@ -27,6 +27,9 @@ export {
 } from "./release/preflight";
 export { builtInProviders } from "./providers-registry";
 export * from "./server";
+export * from "./paired-editors";
+export { PairingGate, resolvePairingOrigins } from "./pairing-gate";
+export { askYesNo, describePairedEditor, describePairingRequest } from "./pairing-owner";
 export * from "./desktop-host";
 export * from "./pipelab-cloud-auth";
 export * from "./utils";

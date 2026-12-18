@@ -368,10 +368,8 @@ Release workflows are not scheduled by Pipelab's current workflow format. The
 workflow runs when you choose **Ship** in the editor or on the dashboard, or
 invoke it through the CLI.
 
-In hosted mode, the new-workflow wizard also lets you inspect and edit packaged
-source, build, and destination fields in a browser-only draft. File paths and
-dynamic provider options are not validated there; connect a Pipelab agent for
-inspection, runtime readiness, saving, and execution. If an agent attaches while
-the wizard is open, the draft stays in place while native path controls and
-live target availability become available. Hosted mode controls startup
-connection policy; it does not keep the browser in a permanent offline mode.
+The new-workflow wizard needs a connected agent: it reads the available sources,
+builds, and destinations from the agent, validates file paths there, and saves
+the workflow on it. In the hosted editor, **New workflow** stays disabled until
+you connect an agent. If the agent disconnects while the wizard is open, the
+wizard locks until it is back.

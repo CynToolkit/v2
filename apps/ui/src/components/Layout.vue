@@ -207,8 +207,12 @@
         <div
           v-if="!isElectron || !isReady"
           class="sidebar-status-item"
-          :class="connectionState"
+          :class="[connectionState, { 'is-actionable': canPairFromStatus }]"
+          :role="canPairFromStatus ? 'button' : undefined"
+          :tabindex="canPairFromStatus ? 0 : undefined"
           v-tooltip.right="isSidebarCollapsed ? connectionText : undefined"
+          @click="canPairFromStatus && (pairingDialogVisible = true)"
+          @keydown.enter="canPairFromStatus && (pairingDialogVisible = true)"
         >
           <span class="status-dot" :class="connectionState" />
           <LoadingIndicator v-if="connectionState === 'connecting'" :aria-label="connectionText" />
@@ -427,7 +431,14 @@
           }}</span>
         </div>
         <Button
-          v-if="!isBrowser"
+          v-if="isHostedEditor"
+          :label="$t('hosted-pairing.connect-agent')"
+          icon="mdi mdi-lan-connect"
+          size="small"
+          @click="pairingDialogVisible = true"
+        />
+        <Button
+          v-else-if="!isBrowser"
           :label="$t('layout.reconnect')"
           icon="mdi mdi-refresh"
           text
@@ -579,7 +590,7 @@ import {
 import { useAuth } from "@renderer/store/auth";
 import { OpenUpgradeDialogKey } from "../utils/injection-keys";
 import { useShell } from "@renderer/composables/use-shell";
-import { uiEnvironment } from "@renderer/composables/ui-runtime";
+import { isHostedEditor, uiEnvironment } from "@renderer/composables/ui-runtime";
 interface MenuItem {
   label?: string;
   icon?: string;
@@ -620,6 +631,7 @@ import { registerTelemetryProperties, trackEvent } from "../plugins/posthog";
 import { handle } from "@renderer/composables/handlers";
 import { websocketManager } from "@renderer/composables/websocket-manager";
 import { useAgentAvailability } from "@renderer/composables/useAgentAvailability";
+import { pairingDialogVisible } from "@renderer/composables/hosted-pairing";
 import { useAppStore } from "@renderer/store/app";
 
 const Settings = defineAsyncComponent(() => import("@renderer/components/Settings.vue"));
@@ -629,6 +641,8 @@ const { logger } = useLogger();
 const shell = useShell();
 const { isReady, status: agentStatus, reconnect } = useAgentAvailability();
 const isBrowser = uiEnvironment === "browser";
+// On the hosted editor, the disconnected indicator opens the pairing dialog.
+const canPairFromStatus = computed(() => isHostedEditor && !isReady.value);
 const appStore = useAppStore();
 const fileStore = useFiles();
 const integrationNeeds = useProjectIntegrationNeeds();
@@ -1545,6 +1559,19 @@ handle("update:set-status", async (_event, { value }) => {
   flex-direction: column;
   gap: 2px;
   padding: 0 8px;
+}
+
+.sidebar-status-item.is-actionable {
+  cursor: pointer;
+
+  &:hover {
+    background: var(--pl-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--pl-focus);
+    outline-offset: 2px;
+  }
 }
 
 .sidebar-status-item {

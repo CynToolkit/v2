@@ -6,9 +6,11 @@ import {
   isAuthorizedRequest,
   isLoopbackHost,
   isTokenEnforced,
+  needsPairingHandshake,
   requiresAuthentication,
 } from "./server-security";
 import { partialDouble } from "@pipelab/shared/test-doubles";
+import type { PairingGate } from "./pairing-gate";
 
 const request = (headers: Record<string, string>, url = "/") =>
   partialDouble<IncomingMessage>({ headers, url });
@@ -142,5 +144,41 @@ describe("server security policy", () => {
         ),
       ).toBe(true);
     });
+  });
+});
+
+describe("routing editors from other origins to the pairing handshake", () => {
+  const pairing = partialDouble<PairingGate>({
+    isPairingOrigin: (origin: string | undefined) => origin === "https://editor.example",
+  });
+  const options = { pairing, authToken: "secret" };
+
+  test("sends a pairing origin through the handshake", () => {
+    expect(needsPairingHandshake(request({ origin: "https://editor.example" }), { pairing })).toBe(
+      true,
+    );
+  });
+
+  test("leaves other origins, and requests without an origin, to the regular checks", () => {
+    expect(needsPairingHandshake(request({ origin: "https://other.example" }), { pairing })).toBe(
+      false,
+    );
+    expect(needsPairingHandshake(request({}), { pairing })).toBe(false);
+    expect(needsPairingHandshake(request({ origin: "https://editor.example" }), {})).toBe(false);
+  });
+
+  test("keeps an editor that already carries the server token on the token path", () => {
+    expect(
+      needsPairingHandshake(
+        request({ origin: "https://editor.example" }, "/?token=secret"),
+        options,
+      ),
+    ).toBe(false);
+    expect(
+      needsPairingHandshake(
+        request({ origin: "https://editor.example" }, "/?token=wrong"),
+        options,
+      ),
+    ).toBe(true);
   });
 });

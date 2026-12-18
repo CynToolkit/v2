@@ -14,7 +14,6 @@ import {
   releaseWizardCanCreate,
   releaseWizardDestination,
   releaseWizardHasSource,
-  releaseWizardIsOfflineBrowserDraft,
   releaseWizardNextStep,
   releaseWizardPreviousStep,
   releaseWizardRecap,
@@ -247,12 +246,6 @@ describe("ReleaseFlowWizard state", () => {
 
     expect(RELEASE_WIZARD_STEPS).not.toContain("builds");
     expect(buildReleaseWizardConfig(draft, "project-1", "release-1").builds).toEqual(draft.builds);
-  });
-
-  it("uses live readiness for browser draft controls, independent of startup policy", () => {
-    expect(releaseWizardIsOfflineBrowserDraft(true, false)).toBe(true);
-    expect(releaseWizardIsOfflineBrowserDraft(true, true)).toBe(false);
-    expect(releaseWizardIsOfflineBrowserDraft(false, false)).toBe(false);
   });
 
   it("shows live target availability after the agent attaches", () => {
