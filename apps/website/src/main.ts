@@ -28,5 +28,5 @@ app.use(router);
 app.mount("#app");
 
 void router.isReady().then(() => {
-  loadThirdPartyScripts(router.currentRoute.value.path);
+  loadThirdPartyScripts();
 });

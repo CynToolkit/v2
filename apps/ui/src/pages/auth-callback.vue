@@ -53,6 +53,7 @@ import Button from "primevue/button";
 import Password from "primevue/password";
 import { useAuth } from "@renderer/store/auth";
 import { useI18n } from "vue-i18n";
+import { getPasswordErrorKey } from "@renderer/utils/password-rules";
 
 type CallbackStatus = "processing" | "verified" | "recovery" | "updated" | "error";
 
@@ -95,12 +96,19 @@ const processCallback = async () => {
     url.searchParams.get("type") === "recovery" || hash.get("type") === "recovery";
   await clearCallbackParameters();
 
-  if (callbackError || !code) {
+  // Recovery links requested from Desktop use the implicit flow: the session tokens arrive in
+  // the URL hash instead of a PKCE code.
+  const accessToken = hash.get("access_token");
+  const refreshToken = hash.get("refresh_token");
+  const credentials =
+    code ?? (isRecoveryLink && accessToken && refreshToken ? { accessToken, refreshToken } : null);
+
+  if (callbackError || !credentials) {
     status.value = "error";
     return;
   }
 
-  const result = await auth.completeAuthCallback(code);
+  const result = await auth.completeAuthCallback(credentials);
   if (result.error) {
     status.value = "error";
     return;
@@ -110,8 +118,9 @@ const processCallback = async () => {
 
 const savePassword = async () => {
   errorMessage.value = "";
-  if (password.value.length < 10) {
-    errorMessage.value = t("auth-callback.password-min-length");
+  const passwordErrorKey = getPasswordErrorKey(password.value);
+  if (passwordErrorKey) {
+    errorMessage.value = t(passwordErrorKey);
     return;
   }
   if (password.value !== confirmPassword.value) {

@@ -691,7 +691,13 @@ export const useAuth = defineStore("auth", () => {
     }
   };
 
-  const completeAuthCallback = async (code: string): Promise<ResetPasswordResult> => {
+  /**
+   * Completes an emailed link. Browser-initiated links carry a PKCE `code`; links requested
+   * from Desktop use the implicit flow and carry the session tokens instead.
+   */
+  const completeAuthCallback = async (
+    credentials: string | { accessToken: string; refreshToken: string },
+  ): Promise<ResetPasswordResult> => {
     if (!isBrowserRuntime || !browserClient) {
       return { error: new Error(i18n.global.t("auth.browser-auth-unavailable-runtime")) };
     }
@@ -706,15 +712,26 @@ export const useAuth = defineStore("auth", () => {
     });
     try {
       const { data, error } = await withRequestTimeout(
-        browserClient.auth.exchangeCodeForSession(code),
+        typeof credentials === "string"
+          ? browserClient.auth.exchangeCodeForSession(credentials)
+          : browserClient.auth.setSession({
+              access_token: credentials.accessToken,
+              refresh_token: credentials.refreshToken,
+            }),
         i18n.global.t("auth.account-link-verification-timeout"),
       );
       if (requestId !== authRequestId)
         return { error: new Error(i18n.global.t("auth.account-link-cancelled")) };
       if (error) throw error;
-      // Supabase emits SIGNED_IN when exchangeCodeForSession completes a PKCE flow,
-      // including recovery links; the callback route uses the URL type to choose its UI.
-      if (!data.session || !data.user || callbackEvent !== "SIGNED_IN") {
+      // The exchange emits SIGNED_IN for verification links and PASSWORD_RECOVERY for
+      // recovery links; the callback route uses the URL type to choose its UI.
+      const verifiedEvents: AuthChangeEvent[] = ["SIGNED_IN", "PASSWORD_RECOVERY"];
+      if (
+        !data.session ||
+        !data.user ||
+        !callbackEvent ||
+        !verifiedEvents.includes(callbackEvent)
+      ) {
         throw new Error(i18n.global.t("auth.account-link-unverified"));
       }
       applyBrowserSession(data.session);

@@ -41,17 +41,6 @@ const router = createRouter({
       name: "Construct3",
       component: () => import("../views/construct3.vue"),
     },
-    {
-      path: "/auth",
-      name: "Authentication",
-      children: [
-        {
-          path: "auth-success",
-          name: "AuthenticationSuccess",
-          component: () => import("../views/auth/auth-success.vue"),
-        },
-      ],
-    },
   ],
   scrollBehavior(to, _from, _savedPosition) {
     if (to.hash) {
