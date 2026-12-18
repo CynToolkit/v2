@@ -66,6 +66,9 @@ importers:
       playwright:
         specifier: 1.66.0
         version: 1.66.0
+      supabase:
+        specifier: ^3.6.0
+        version: 3.6.0
       turbo:
         specifier: ^2.11.14
         version: 2.11.14
@@ -414,9 +417,6 @@ importers:
       primevue:
         specifier: ^5.0.6
         version: 5.0.6(vue@3.5.47(typescript@5.9.3))
-      supabase:
-        specifier: ^3.6.0
-        version: 3.6.0
       vue:
         specifier: ^3.5.47
         version: 3.5.47(typescript@5.9.3)

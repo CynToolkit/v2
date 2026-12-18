@@ -32,10 +32,9 @@
       "entry": ["src/phase-types.typecheck.ts"]
     }
   },
-  "ignore": ["apps/website/src/database.types.ts"],
   "ignoreIssues": {
     "packages/providers/src/*/index.ts": ["duplicates"]
   },
   "ignoreDependencies": ["@pipelab/tsconfig"],
-  "ignoreBinaries": ["tsx", "supabase", "taskkill.exe"]
+  "ignoreBinaries": ["tsx", "taskkill.exe"]
 }

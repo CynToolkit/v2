@@ -1,4 +1,4 @@
-export type PasswordRuleId = "min-length" | "lowercase" | "uppercase" | "number" | "symbol";
+type PasswordRuleId = "min-length" | "lowercase" | "uppercase" | "number" | "symbol";
 
 export interface PasswordRule {
   id: PasswordRuleId;
