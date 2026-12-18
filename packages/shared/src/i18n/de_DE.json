@@ -411,8 +411,7 @@
     "availability-unknown": "Verfügbarkeit: Unbekannt (Agent erforderlich)",
     "available-device": "Auf diesem Gerät verfügbar",
     "availability-check-not-required": "Keine Host-Verfügbarkeitsprüfung erforderlich",
-    "unavailable-reason": "Nicht verfügbar: {reason}",
-    "connect-to-save": "Verbinden Sie einen Agenten, um diesen Workflow zu prüfen und zu speichern."
+    "unavailable-reason": "Nicht verfügbar: {reason}"
   },
   "release-fields": {
     "required": " (erforderlich)",

@@ -11,6 +11,7 @@
           :aria-label="$t('workflow-plan.refresh')"
           v-tooltip.top="$t('workflow-plan.refresh')"
           :loading="planning"
+          :disabled="!agent.isReady.value"
           @click="load"
         />
       </header>

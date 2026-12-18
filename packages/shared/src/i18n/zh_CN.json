@@ -411,8 +411,7 @@
     "availability-unknown": "可用性：未知（需要代理）",
     "available-device": "此设备上可用",
     "availability-check-not-required": "无需检查主机可用性",
-    "unavailable-reason": "不可用：{reason}",
-    "connect-to-save": "连接代理以验证并保存此工作流。"
+    "unavailable-reason": "不可用：{reason}"
   },
   "release-fields": {
     "required": "（必填）",

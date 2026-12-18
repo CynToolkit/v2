@@ -6,7 +6,7 @@
           v-tour="'new-workflow'"
           :label="$t('home.new-workflow')"
           icon="mdi mdi-plus"
-          :disabled="!isBrowser && (!filesReady || !agent.isReady.value || !activeProjectId)"
+          :disabled="!filesReady || !agent.isReady.value || !activeProjectId"
           @click="openWorkflowWizard"
         />
       </template>
@@ -76,7 +76,7 @@
           <Button
             :label="$t('home.new-workflow')"
             icon="mdi mdi-rocket-launch-outline"
-            :disabled="!isBrowser && (!filesReady || !agent.isReady.value || !activeProjectId)"
+            :disabled="!filesReady || !agent.isReady.value || !activeProjectId"
             @click="openWorkflowWizard"
           />
         </div>
@@ -262,7 +262,6 @@ import { loadWorkflowEntries, mergeWorkflowLoadState } from "./workflow-load-sta
 import { readableProviderId } from "./workflow-presentation";
 import { getDashboardDisplayState } from "./dashboard-state";
 import { useAgentAvailability } from "@renderer/composables/useAgentAvailability";
-import { uiEnvironment } from "@renderer/composables/ui-runtime";
 import type { WorkflowsEnhanced } from "./workflows.types";
 import Menu from "primevue/menu";
 import Dialog from "primevue/dialog";
@@ -288,7 +287,6 @@ const confirm = useConfirm();
 const toast = useToast();
 const appStore = useAppStore();
 const agent = useAgentAvailability();
-const isBrowser = uiEnvironment === "browser";
 
 // Table data
 const fileStore = useFiles();
@@ -639,7 +637,7 @@ const workflowMenuItems = computed(() => [
 watch(
   [() => route.query.create, filesReady, agent.isReady, activeProjectId],
   ([create, ready, connected, projectId]) => {
-    if (create !== "new" || (!isBrowser && (!ready || !connected || !projectId))) return;
+    if (create !== "new" || !ready || !connected || !projectId) return;
     isWorkflowWizardVisible.value = true;
     void router.replace({ path: "/workflows" });
   },

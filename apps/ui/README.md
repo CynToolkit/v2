@@ -57,7 +57,9 @@ VITE_PIPELAB_MODE=hosted pnpm --filter @pipelab/ui build
 ```
 
 The hosted startup policy skips agent discovery and keeps navigation and
-browser preferences available without an agent. It only controls startup:
+browser preferences available without an agent; every action that needs an
+agent (new workflow, builds, runs, plan refresh) is disabled until one is
+connected. It only controls startup:
 after secure pairing is available, the browser can attach an agent in the same
 session, and agent-backed capabilities follow the live connection state.
 

@@ -411,8 +411,7 @@
     "availability-unknown": "Disponibilidade: desconhecida (agente necessário)",
     "available-device": "Disponível neste dispositivo",
     "availability-check-not-required": "Nenhuma verificação de disponibilidade do host necessária",
-    "unavailable-reason": "Indisponível: {reason}",
-    "connect-to-save": "Conecte um agente para validar e salvar este workflow."
+    "unavailable-reason": "Indisponível: {reason}"
   },
   "release-fields": {
     "required": " (obrigatório)",

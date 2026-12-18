@@ -23,6 +23,7 @@
         v-tour="'builds-add'"
         :label="$t('workflow-builds.add-build')"
         icon="pi pi-plus"
+        :disabled="!agent.isReady.value || !flow"
         @click="openAddBuild"
       />
     </Teleport>
