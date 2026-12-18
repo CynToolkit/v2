@@ -1595,20 +1595,20 @@ handle("update:set-status", async (_event, { value }) => {
   &.connected {
     .nav-icon,
     .status-dot {
-      color: #22c55e;
+      color: var(--pl-ok);
     }
   }
   &.connecting {
     .nav-icon,
     .status-dot {
-      color: #f59e0b;
+      color: var(--pl-warn);
     }
   }
   &.disconnected,
   &.error {
     .nav-icon,
     .status-dot {
-      color: #ef4444;
+      color: var(--pl-danger);
     }
   }
   &.hosted {
@@ -1915,7 +1915,7 @@ handle("update:set-status", async (_event, { value }) => {
 .agent-notice-icon {
   flex: 0 0 auto;
   font-size: 1.1rem;
-  color: var(--p-orange-500);
+  color: var(--pl-danger);
 }
 
 .agent-notice-copy {

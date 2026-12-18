@@ -3291,8 +3291,8 @@ watch([flowId, projectId], () => {
 }
 .job-card.unavailable {
   border-style: dashed;
-  background: var(--p-surface-100, var(--surface-ground));
-  color: var(--p-text-muted-color, var(--text-color-secondary));
+  background: var(--pl-sunken);
+  color: var(--pl-muted);
 }
 .job-card.unavailable .provider-icon {
   filter: grayscale(1);
