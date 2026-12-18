@@ -737,8 +737,8 @@ const toggleEnvironmentBinding = () => {
 }
 .alias-edit:hover,
 .alias-edit:focus-visible {
-  background: var(--p-surface-100, var(--surface-hover));
-  color: var(--text-color);
+  background: var(--pl-hover);
+  color: var(--p-text-color);
 }
 .field-help :deep(strong) {
   color: var(--p-text-color);

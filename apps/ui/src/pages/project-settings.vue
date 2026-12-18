@@ -1,9 +1,5 @@
 <template>
-  <PageShell
-    :title="$t('home.project-settings')"
-    :eyebrow="project?.name"
-    :description="$t('project-settings.description')"
-  >
+  <PageShell :title="$t('home.project-settings')" :description="$t('project-settings.description')">
     <p v-if="!project" class="project-settings-empty">
       {{ $t("project-integrations.no-project") }}
     </p>
