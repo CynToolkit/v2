@@ -359,6 +359,30 @@ describe("hosted browser authentication", () => {
     activeAuthStore = undefined;
   });
 
+  it.each(["SIGNED_IN", "PASSWORD_RECOVERY"] as const)(
+    "completes an emailed link that signs in with a %s event",
+    async (event) => {
+      const user = makeUser("callback-user");
+      const session = { user, access_token: "access-token", refresh_token: "refresh-token" };
+      let listener: ((event: string) => void) | undefined;
+      browserClient.auth.onAuthStateChange.mockImplementation((callback) => {
+        listener = callback;
+        return { data: { subscription: { unsubscribe: vi.fn() } } };
+      });
+      browserClient.auth.exchangeCodeForSession.mockImplementation(async () => {
+        listener?.(event);
+        return { data: { session, user }, error: null };
+      });
+
+      const auth = useAuth();
+      activeAuthStore = auth;
+      const result = await auth.completeAuthCallback("one-time-code");
+
+      expect(result.error).toBeNull();
+      expect(auth.authState).toBe("SIGNED_IN");
+    },
+  );
+
   it("loads billing for a signed-in browser without a build flag", async () => {
     const user = makeUser("browser-user");
     browserClient.auth.getSession.mockResolvedValue({

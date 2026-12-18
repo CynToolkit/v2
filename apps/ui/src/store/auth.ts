@@ -712,9 +712,15 @@ export const useAuth = defineStore("auth", () => {
       if (requestId !== authRequestId)
         return { error: new Error(i18n.global.t("auth.account-link-cancelled")) };
       if (error) throw error;
-      // Supabase emits SIGNED_IN when exchangeCodeForSession completes a PKCE flow,
-      // including recovery links; the callback route uses the URL type to choose its UI.
-      if (!data.session || !data.user || callbackEvent !== "SIGNED_IN") {
+      // exchangeCodeForSession emits SIGNED_IN for verification links and PASSWORD_RECOVERY
+      // for recovery links; the callback route uses the URL type to choose its UI.
+      const verifiedEvents: AuthChangeEvent[] = ["SIGNED_IN", "PASSWORD_RECOVERY"];
+      if (
+        !data.session ||
+        !data.user ||
+        !callbackEvent ||
+        !verifiedEvents.includes(callbackEvent)
+      ) {
         throw new Error(i18n.global.t("auth.account-link-unverified"));
       }
       applyBrowserSession(data.session);
