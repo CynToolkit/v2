@@ -331,8 +331,7 @@ import { useToast } from "primevue/usetoast";
 import { useConfirm } from "primevue/useconfirm";
 import { toTypedSchema } from "@vee-validate/valibot";
 import { check, email, nonEmpty, object, pipe, string } from "valibot";
-import { PASSWORD_RULES } from "@pipelab/constants";
-import { passwordRuleLabelKey, passwordRuleMessageKey } from "@renderer/utils/password-rules";
+import { PASSWORD_RULES } from "@renderer/utils/password-rules";
 import InputText from "primevue/inputtext";
 import Password from "primevue/password";
 import Button from "primevue/button";
@@ -388,7 +387,7 @@ const validationSchema = computed<TypedSchema<AuthFormValues>>(() => {
         ),
         password: pipe(
           string(t("auth.password-required")),
-          ...PASSWORD_RULES.map((rule) => check(rule.test, t(passwordRuleMessageKey(rule)))),
+          ...PASSWORD_RULES.map((rule) => check(rule.test, t(rule.messageKey))),
         ),
         confirmPassword: pipe(
           string(t("auth.confirm-password-required")),
@@ -429,7 +428,7 @@ watch(activeTab, () => {
 const passwordRequirements = computed(() => {
   const pwd = passwordModel.value || "";
   return PASSWORD_RULES.map((rule) => ({
-    label: t(passwordRuleLabelKey(rule)),
+    label: t(rule.labelKey),
     isValid: rule.test(pwd),
   }));
 });

@@ -1,4 +1,5 @@
 import { useLogger, isSupabaseAvailable } from "@pipelab/shared";
+import { defaultHostedEditorOrigin } from "@pipelab/constants";
 import { useAPI } from "../ipc-core";
 import { getServerCloudAuth } from "../pipelab-cloud-auth";
 import type { PipelabContext } from "../context";
@@ -25,14 +26,15 @@ const normalizeFunctionError = (error: unknown) => {
 /**
  * Registers authentication handlers for the CLI/system backend.
  */
-const DEFAULT_WEBSITE_URL = "https://pipelab.app";
-
-/** Desktop has no web origin of its own, so recovery links return to the hosted website. */
-const defaultPasswordResetRedirectUrl = () =>
-  new URL(
-    "/auth/reset-password",
-    process.env.PIPELAB_WEBSITE_URL || DEFAULT_WEBSITE_URL,
-  ).toString();
+/** Desktop has no web origin of its own, so recovery links open the hosted editor. */
+const defaultPasswordResetRedirectUrl = () => {
+  const url = new URL(
+    "/auth/callback",
+    process.env.PIPELAB_EDITOR_URL || defaultHostedEditorOrigin,
+  );
+  url.searchParams.set("type", "recovery");
+  return url.toString();
+};
 
 export const registerAuthHandlers = (context: PipelabContext) => {
   const { handle } = useAPI();

@@ -96,12 +96,19 @@ const processCallback = async () => {
     url.searchParams.get("type") === "recovery" || hash.get("type") === "recovery";
   await clearCallbackParameters();
 
-  if (callbackError || !code) {
+  // Recovery links requested from Desktop use the implicit flow: the session tokens arrive in
+  // the URL hash instead of a PKCE code.
+  const accessToken = hash.get("access_token");
+  const refreshToken = hash.get("refresh_token");
+  const credentials =
+    code ?? (isRecoveryLink && accessToken && refreshToken ? { accessToken, refreshToken } : null);
+
+  if (callbackError || !credentials) {
     status.value = "error";
     return;
   }
 
-  const result = await auth.completeAuthCallback(code);
+  const result = await auth.completeAuthCallback(credentials);
   if (result.error) {
     status.value = "error";
     return;

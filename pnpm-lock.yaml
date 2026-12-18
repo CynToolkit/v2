@@ -396,15 +396,9 @@ importers:
 
   apps/website:
     dependencies:
-      '@pipelab/constants':
-        specifier: workspace:*
-        version: link:../../packages/constants
       '@primevue/themes':
         specifier: ^4.5.4
         version: 4.5.4
-      '@supabase/supabase-js':
-        specifier: ^2.120.0
-        version: 2.120.0(@opentelemetry/api@1.9.1)
       date-fns:
         specifier: ^4.4.0
         version: 4.4.0
@@ -426,9 +420,6 @@ importers:
       vue:
         specifier: ^3.5.47
         version: 3.5.47(typescript@5.9.3)
-      vue-confetti-explosion:
-        specifier: ^1.0.2
-        version: 1.0.2(vue@3.5.47(typescript@5.9.3))
       vue-router:
         specifier: ^5.7.1
         version: 5.7.1(@vue/compiler-sfc@3.5.47)(esbuild@0.28.2)(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.47(typescript@5.9.3)))(rolldown@1.5.0)(rollup@4.60.1)(vite@8.4.2)(vue@3.5.47(typescript@5.9.3))
@@ -7925,12 +7916,6 @@ packages:
 
   vue-component-type-helpers@3.3.11:
     resolution: {integrity: sha512-LwcxzeliO9fkQcpJG0PoX8X5kmAhKmH9wkpDLxNabwzkQ9Zeib2YVHwFV4pcWmMLfXVfjr/dSV+DaJ3cIPgSNA==}
-
-  vue-confetti-explosion@1.0.2:
-    resolution: {integrity: sha512-80OboM3/6BItIoZ6DpNcZFqGpF607kjIVc5af56oKgtFmt5yWehvJeoYhkzYlqxrqdBe0Ko4Ie3bWrmLau+dJw==}
-    engines: {node: '>=12'}
-    peerDependencies:
-      vue: ^3.0.5
 
   vue-demi@0.14.10:
     resolution: {integrity: sha512-nMZBOwuzabUO0nLgIcc6rycZEebF6eeUfaiQx9+WSk8e29IbLvPU9feI6tqW4kTo3hvoYAJkMh8n8D0fuISphg==}
@@ -15511,10 +15496,6 @@ snapshots:
   vscode-uri@3.1.0: {}
 
   vue-component-type-helpers@3.3.11: {}
-
-  vue-confetti-explosion@1.0.2(vue@3.5.47(typescript@5.9.3)):
-    dependencies:
-      vue: 3.5.47(typescript@5.9.3)
 
   vue-demi@0.14.10(vue@3.5.47(typescript@5.8.3)):
     dependencies:

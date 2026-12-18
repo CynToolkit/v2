@@ -1,10 +1,10 @@
 import { fileURLToPath, URL } from "node:url";
 
-import { defineConfig, loadEnv, type Plugin } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import vue from "@vitejs/plugin-vue";
 import Icons from "unplugin-icons/vite";
 
-function cspConnectOrigins(supabaseUrl: string | undefined) {
+function cspConnectOrigins() {
   const origins = new Set([
     "'self'",
     "https://api.github.com",
@@ -12,22 +12,10 @@ function cspConnectOrigins(supabaseUrl: string | undefined) {
     "https://tally.so",
   ]);
 
-  if (supabaseUrl) {
-    try {
-      const url = new URL(supabaseUrl);
-      if (url.protocol === "https:" || url.protocol === "http:") {
-        origins.add(url.origin);
-        origins.add(`${url.protocol === "https:" ? "wss:" : "ws:"}//${url.host}`);
-      }
-    } catch {
-      // An absent or malformed public URL should not broaden the policy.
-    }
-  }
-
   return [...origins].join(" ");
 }
 
-function reportOnlyCsp(supabaseUrl: string | undefined): Plugin {
+function reportOnlyCsp(): Plugin {
   const policy = [
     "default-src 'self'",
     "base-uri 'self'",
@@ -40,7 +28,7 @@ function reportOnlyCsp(supabaseUrl: string | undefined): Plugin {
     "style-src-attr 'none'",
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob:",
-    `connect-src ${cspConnectOrigins(supabaseUrl)}`,
+    `connect-src ${cspConnectOrigins()}`,
     "frame-src 'self' https://www.youtube.com https://tally.so",
     "worker-src 'self'",
   ].join("; ");
@@ -59,10 +47,8 @@ function reportOnlyCsp(supabaseUrl: string | undefined): Plugin {
 }
 
 // https://vitejs.dev/config/
-export default defineConfig((env) => {
-  const environment = loadEnv(env.mode, process.cwd(), "");
-  const supabasePublishableKey = environment.SUPABASE_PUBLISHABLE_KEY;
-  const plugins = [vue(), Icons(), reportOnlyCsp(environment.SUPABASE_URL)];
+export default defineConfig(() => {
+  const plugins = [vue(), Icons(), reportOnlyCsp()];
 
   return {
     plugins,
@@ -73,11 +59,6 @@ export default defineConfig((env) => {
       alias: {
         "@": fileURLToPath(new URL("./src", import.meta.url)),
       },
-    },
-    define: {
-      __SUPABASE_URL__: JSON.stringify(environment.SUPABASE_URL),
-      __SUPABASE_PUBLISHABLE_KEY__: JSON.stringify(supabasePublishableKey),
-      __SUPABASE_PROJECT_ID__: JSON.stringify(environment.SUPABASE_PROJECT_ID),
     },
   };
 });

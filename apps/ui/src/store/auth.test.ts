@@ -26,6 +26,7 @@ const {
       resetPasswordForEmail: vi.fn(),
       updateUser: vi.fn(),
       exchangeCodeForSession: vi.fn(),
+      setSession: vi.fn(),
     },
     functions: { invoke: vi.fn() },
   };
@@ -105,6 +106,7 @@ describe("auth startup and subscription loading", () => {
     browserClient.auth.resetPasswordForEmail.mockReset();
     browserClient.auth.updateUser.mockReset();
     browserClient.auth.exchangeCodeForSession.mockReset();
+    browserClient.auth.setSession.mockReset();
     browserClient.functions.invoke
       .mockReset()
       .mockResolvedValue({ data: { subscriptions: [] }, error: null });
@@ -347,6 +349,7 @@ describe("hosted browser authentication", () => {
     browserClient.auth.resetPasswordForEmail.mockReset();
     browserClient.auth.updateUser.mockReset();
     browserClient.auth.exchangeCodeForSession.mockReset();
+    browserClient.auth.setSession.mockReset();
     browserClient.functions.invoke
       .mockReset()
       .mockResolvedValue({ data: { subscriptions: [] }, error: null });
@@ -382,6 +385,35 @@ describe("hosted browser authentication", () => {
       expect(auth.authState).toBe("SIGNED_IN");
     },
   );
+
+  it("completes a Desktop-requested recovery link from its session tokens", async () => {
+    const user = makeUser("desktop-recovery-user");
+    const session = { user, access_token: "access-token", refresh_token: "refresh-token" };
+    let listener: ((event: string) => void) | undefined;
+    browserClient.auth.onAuthStateChange.mockImplementation((callback) => {
+      listener = callback;
+      return { data: { subscription: { unsubscribe: vi.fn() } } };
+    });
+    browserClient.auth.setSession.mockImplementation(async () => {
+      listener?.("SIGNED_IN");
+      return { data: { session, user }, error: null };
+    });
+
+    const auth = useAuth();
+    activeAuthStore = auth;
+    const result = await auth.completeAuthCallback({
+      accessToken: "access-token",
+      refreshToken: "refresh-token",
+    });
+
+    expect(browserClient.auth.setSession).toHaveBeenCalledWith({
+      access_token: "access-token",
+      refresh_token: "refresh-token",
+    });
+    expect(browserClient.auth.exchangeCodeForSession).not.toHaveBeenCalled();
+    expect(result.error).toBeNull();
+    expect(auth.authState).toBe("SIGNED_IN");
+  });
 
   it("loads billing for a signed-in browser without a build flag", async () => {
     const user = makeUser("browser-user");

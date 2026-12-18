@@ -1,18 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { getPasswordError } from "@pipelab/constants";
+import { getPasswordErrorKey } from "./password-rules";
 
-describe("getPasswordError", () => {
+describe("getPasswordErrorKey", () => {
   it("accepts a password meeting every rule", () => {
-    expect(getPasswordError("Str0ng!Passw0rd")).toBeUndefined();
+    expect(getPasswordErrorKey("Str0ng!Passw0rd")).toBeUndefined();
   });
 
   it.each([
-    ["Sh0rt!a", "at least 10 characters"],
-    ["ALLUPPER1!PASS", "lowercase"],
-    ["alllower1!pass", "uppercase"],
-    ["NoDigits!Passwd", "number"],
-    ["NoSymbols1Passwd", "symbol"],
-  ])("rejects %s", (password, fragment) => {
-    expect(getPasswordError(password)).toContain(fragment);
+    ["Sh0rt!a", "auth.password-min-length"],
+    ["ALLUPPER1!PASS", "auth.password-lowercase"],
+    ["alllower1!pass", "auth.password-uppercase"],
+    ["NoDigits!Passwd", "auth.password-number"],
+    ["NoSymbols1Passwd", "auth.password-symbol"],
+  ])("rejects %s", (password, key) => {
+    expect(getPasswordErrorKey(password)).toBe(key);
   });
 });

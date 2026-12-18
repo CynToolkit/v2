@@ -186,7 +186,7 @@ describe("auth:invoke error serialization", () => {
     expect(serializedLogs).not.toContain(password);
   });
 
-  it("sends desktop recovery links to the hosted website reset page", async () => {
+  it("sends desktop recovery links to the hosted editor callback", async () => {
     registerAuthHandlers({} as PipelabContext);
     const resetHandler = handle.mock.calls.find(
       ([channel]) => channel === "auth:resetPasswordForEmail",
@@ -197,7 +197,7 @@ describe("auth:invoke error serialization", () => {
     );
 
     expect(authMethods.resetPasswordForEmail).toHaveBeenCalledWith("user@example.test", {
-      redirectTo: "https://pipelab.app/auth/reset-password",
+      redirectTo: "https://editor.pipelab.app/auth/callback?type=recovery",
     });
   });
 });

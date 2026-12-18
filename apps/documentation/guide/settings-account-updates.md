@@ -92,11 +92,13 @@ account and billing requests to succeed.
 Configure the deployed HTTPS origin as an allowed Supabase Auth redirect URL
 and serve the UI's `/auth/callback` route through the SPA fallback.
 Email verification returns to the hosted app, while password-reset links open a
-page to choose a new password; the new password must meet the same rules as
-registration (10+ characters with lowercase, uppercase, a number and a symbol). Desktop keeps its `pipelab://` verification
-return flow. Desktop password-reset emails link to the website's `/auth/reset-password`
-page (`https://pipelab.app` by default, or `PIPELAB_WEBSITE_URL`), which must be an allowed
-Supabase Auth redirect URL; after saving, its "Open Pipelab" button returns to the app. Privileged Supabase and billing secrets stay on the server and
+page there to choose a new password; the new password must meet the same rules as
+registration (10+ characters with lowercase, uppercase, a number and a symbol).
+All account pages live in the Editor; the marketing website has no sign-in or reset
+pages. Desktop keeps its `pipelab://` verification return flow. Desktop password-reset
+emails open the hosted Editor's `/auth/callback` page (`https://editor.pipelab.app` by
+default, or `PIPELAB_EDITOR_URL`), which must be an allowed Supabase Auth redirect URL.
+Privileged Supabase and billing secrets stay on the server and
 must not be added to UI build settings.
 
 If account data fails to load, check the connection and retry. Missing Supabase
