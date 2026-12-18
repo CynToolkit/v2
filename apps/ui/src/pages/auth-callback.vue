@@ -53,6 +53,7 @@ import Button from "primevue/button";
 import Password from "primevue/password";
 import { useAuth } from "@renderer/store/auth";
 import { useI18n } from "vue-i18n";
+import { getPasswordErrorKey } from "@renderer/utils/password-rules";
 
 type CallbackStatus = "processing" | "verified" | "recovery" | "updated" | "error";
 
@@ -110,8 +111,9 @@ const processCallback = async () => {
 
 const savePassword = async () => {
   errorMessage.value = "";
-  if (password.value.length < 10) {
-    errorMessage.value = t("auth-callback.password-min-length");
+  const passwordErrorKey = getPasswordErrorKey(password.value);
+  if (passwordErrorKey) {
+    errorMessage.value = t(passwordErrorKey);
     return;
   }
   if (password.value !== confirmPassword.value) {

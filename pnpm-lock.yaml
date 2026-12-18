@@ -396,6 +396,9 @@ importers:
 
   apps/website:
     dependencies:
+      '@pipelab/constants':
+        specifier: workspace:*
+        version: link:../../packages/constants
       '@primevue/themes':
         specifier: ^4.5.4
         version: 4.5.4

@@ -25,6 +25,15 @@ const normalizeFunctionError = (error: unknown) => {
 /**
  * Registers authentication handlers for the CLI/system backend.
  */
+const DEFAULT_WEBSITE_URL = "https://pipelab.app";
+
+/** Desktop has no web origin of its own, so recovery links return to the hosted website. */
+const defaultPasswordResetRedirectUrl = () =>
+  new URL(
+    "/auth/reset-password",
+    process.env.PIPELAB_WEBSITE_URL || DEFAULT_WEBSITE_URL,
+  ).toString();
+
 export const registerAuthHandlers = (context: PipelabContext) => {
   const { handle } = useAPI();
   const { logger } = useLogger();
@@ -110,9 +119,9 @@ export const registerAuthHandlers = (context: PipelabContext) => {
   });
 
   handle("auth:resetPasswordForEmail", async (_, { value, send }) => {
-    const { email } = value;
+    const { email, redirectTo = defaultPasswordResetRedirectUrl() } = value;
     logger().info("[Auth] resetPasswordForEmail");
-    const { error } = await client.auth.resetPasswordForEmail(email);
+    const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo });
     return send({ type: "end", data: { type: "success", result: { error } } });
   });
 

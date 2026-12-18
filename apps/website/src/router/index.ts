@@ -50,6 +50,11 @@ const router = createRouter({
           name: "AuthenticationSuccess",
           component: () => import("../views/auth/auth-success.vue"),
         },
+        {
+          path: "reset-password",
+          name: "ResetPassword",
+          component: () => import("../views/auth/reset-password.vue"),
+        },
       ],
     },
   ],
