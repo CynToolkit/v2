@@ -1,5 +1,11 @@
 # @pipelab/ui
 
+## 2.0.0-beta.51
+
+### Patch Changes
+
+- [#142](https://github.com/CynToolkit/v2/pull/142) [`c3062a6`](https://github.com/CynToolkit/v2/commit/c3062a640be8d1bffc9a4262903ab68c2b8b53f0) Thanks [@Armaldio](https://github.com/Armaldio)! - Make the editor's light and dark themes consistent: neutral page background, theme-aware status colours and unavailable-destination rows, and no project-name eyebrow on Project settings.
+
 ## 2.0.0-beta.50
 
 ### Minor Changes
