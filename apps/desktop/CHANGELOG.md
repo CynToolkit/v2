@@ -1,5 +1,9 @@
 # @pipelab/app
 
+## 2.0.0-beta.51
+
+No changes in this release.
+
 ## 2.0.0-beta.50
 
 No changes in this release.

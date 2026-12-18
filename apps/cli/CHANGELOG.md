@@ -1,5 +1,9 @@
 # @pipelab/cli
 
+## 2.0.0-beta.51
+
+No changes in this release.
+
 ## 2.0.0-beta.50
 
 ### Minor Changes
