@@ -1,5 +1,14 @@
 # @pipelab/providers
 
+## 1.0.0-beta.5
+
+### Patch Changes
+
+- Updated dependencies [[`70d47bb`](https://github.com/CynToolkit/v2/commit/70d47bb42d4ad8dbbc30290f1ccaab59bad9115f)]:
+  - @pipelab/constants@1.0.0-beta.36
+  - @pipelab/shared@1.0.0-beta.37
+  - @pipelab/plugin-core@1.0.0-beta.43
+
 ## 1.0.0-beta.4
 
 ### Minor Changes
