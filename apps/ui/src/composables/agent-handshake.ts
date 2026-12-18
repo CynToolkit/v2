@@ -32,7 +32,7 @@ const sign = async (privateKey: CryptoKey, nonce: string, origin: string): Promi
   );
 
 /** A new key whose private half cannot be exported, ever. */
-export const generateEditorKey = async () => {
+const generateEditorKey = async () => {
   const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, [
     "sign",
     "verify",

@@ -34,8 +34,12 @@ describe("paired editor store", () => {
   });
   afterEach(() => rmSync(directory, { recursive: true, force: true }));
 
-  test("starts empty and keeps the file private once written", () => {
+  test("starts empty", () => {
     expect(store.list()).toEqual([]);
+  });
+
+  // Windows has no POSIX modes: the file inherits the user's profile permissions there.
+  test.skipIf(process.platform === "win32")("keeps the file private once written", () => {
     store.addRequest(input("key-one"));
     expect(statSync(store.file).mode & 0o777).toBe(0o600);
   });
