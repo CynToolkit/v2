@@ -25,7 +25,7 @@ describe("Electron provider host integration", () => {
     "packages a host Electron artifact and compatible Linux targets through isolated installs",
     // pnpm fetches the git-hosted @electron/node-gyp tarball from GitHub, which fails
     // intermittently on CI. Each attempt gets a fresh sandbox, so retrying is safe.
-    { timeout: 30 * 60 * 1000, retry: 2 },
+    { timeout: 10 * 60 * 1000, retry: 2 },
     async () => {
       sandbox = await createSandbox("electron-e2e");
       // 1. Setup a dummy project to package
