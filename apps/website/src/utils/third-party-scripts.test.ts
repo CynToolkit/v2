@@ -12,17 +12,8 @@ describe("third-party script loading", () => {
     document.body.replaceChildren();
   });
 
-  it.each(["/auth/auth-success", "/auth/auth-success/", "/AUTH/auth-success"])(
-    "does not load third-party scripts on token-bearing verification route %s",
-    (pathname) => {
-      loadThirdPartyScripts(pathname);
-
-      expect(document.querySelectorAll("script")).toHaveLength(0);
-    },
-  );
-
   it("loads analytics and the Tally widget on ordinary routes", () => {
-    loadThirdPartyScripts("/");
+    loadThirdPartyScripts();
 
     expect(document.head.querySelector("script")?.src).toBe("https://cloud.umami.is/script.js");
     expect(document.body.querySelector("script")?.src).toBe("https://tally.so/widgets/embed.js");

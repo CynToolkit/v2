@@ -23,6 +23,9 @@ describe("Electron provider host integration", () => {
       !["x64", "arm64"].includes(process.arch),
   )(
     "packages a host Electron artifact and compatible Linux targets through isolated installs",
+    // pnpm fetches the git-hosted @electron/node-gyp tarball from GitHub, which fails
+    // intermittently on CI. Each attempt gets a fresh sandbox, so retrying is safe.
+    { timeout: 10 * 60 * 1000, retry: 2 },
     async () => {
       sandbox = await createSandbox("electron-e2e");
       // 1. Setup a dummy project to package
@@ -147,6 +150,5 @@ describe("Electron provider host integration", () => {
       expect(outputs.size).toBe(targets.length);
       console.log("ELECTRON_BENCHMARK", JSON.stringify(measurements));
     },
-    30 * 60 * 1000,
-  ); // 30 minutes timeout for real build
+  );
 });

@@ -330,7 +330,8 @@ import { useForm, type TypedSchema } from "vee-validate";
 import { useToast } from "primevue/usetoast";
 import { useConfirm } from "primevue/useconfirm";
 import { toTypedSchema } from "@vee-validate/valibot";
-import { email, minLength, nonEmpty, object, pipe, regex, string } from "valibot";
+import { check, email, nonEmpty, object, pipe, string } from "valibot";
+import { PASSWORD_RULES } from "@renderer/utils/password-rules";
 import InputText from "primevue/inputtext";
 import Password from "primevue/password";
 import Button from "primevue/button";
@@ -386,11 +387,7 @@ const validationSchema = computed<TypedSchema<AuthFormValues>>(() => {
         ),
         password: pipe(
           string(t("auth.password-required")),
-          minLength(10, t("auth.password-min-length")),
-          regex(/[a-z]/, t("auth.password-lowercase")),
-          regex(/[A-Z]/, t("auth.password-uppercase")),
-          regex(/[0-9]/, t("auth.password-number")),
-          regex(/[!@#$%^&*()_+-=[\]{};':"|<>?,./`~.]/, t("auth.password-symbol")),
+          ...PASSWORD_RULES.map((rule) => check(rule.test, t(rule.messageKey))),
         ),
         confirmPassword: pipe(
           string(t("auth.confirm-password-required")),
@@ -430,13 +427,10 @@ watch(activeTab, () => {
 // Password criteria checks
 const passwordRequirements = computed(() => {
   const pwd = passwordModel.value || "";
-  return [
-    { label: t("auth.ten-plus-characters"), isValid: pwd.length >= 10 },
-    { label: t("auth.lowercase-letter"), isValid: /[a-z]/.test(pwd) },
-    { label: t("auth.uppercase-letter"), isValid: /[A-Z]/.test(pwd) },
-    { label: t("auth.numeric-digit"), isValid: /[0-9]/.test(pwd) },
-    { label: t("auth.special-symbol"), isValid: /[!@#$%^&*()_+-=[\]{};':"|<>?,./`~.]/.test(pwd) },
-  ];
+  return PASSWORD_RULES.map((rule) => ({
+    label: t(rule.labelKey),
+    isValid: rule.test(pwd),
+  }));
 });
 
 // Dynamic submit label

@@ -1,4 +1,5 @@
 import { useLogger, isSupabaseAvailable } from "@pipelab/shared";
+import { defaultHostedEditorOrigin } from "@pipelab/constants";
 import { useAPI } from "../ipc-core";
 import { getServerCloudAuth } from "../pipelab-cloud-auth";
 import type { PipelabContext } from "../context";
@@ -25,6 +26,16 @@ const normalizeFunctionError = (error: unknown) => {
 /**
  * Registers authentication handlers for the CLI/system backend.
  */
+/** Desktop has no web origin of its own, so recovery links open the hosted editor. */
+const defaultPasswordResetRedirectUrl = () => {
+  const url = new URL(
+    "/auth/callback",
+    process.env.PIPELAB_EDITOR_URL || defaultHostedEditorOrigin,
+  );
+  url.searchParams.set("type", "recovery");
+  return url.toString();
+};
+
 export const registerAuthHandlers = (context: PipelabContext) => {
   const { handle } = useAPI();
   const { logger } = useLogger();
@@ -110,9 +121,9 @@ export const registerAuthHandlers = (context: PipelabContext) => {
   });
 
   handle("auth:resetPasswordForEmail", async (_, { value, send }) => {
-    const { email } = value;
+    const { email, redirectTo = defaultPasswordResetRedirectUrl() } = value;
     logger().info("[Auth] resetPasswordForEmail");
-    const { error } = await client.auth.resetPasswordForEmail(email);
+    const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo });
     return send({ type: "end", data: { type: "success", result: { error } } });
   });
 

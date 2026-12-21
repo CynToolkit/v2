@@ -267,6 +267,8 @@ export interface AuthSignInWithPasswordInput {
 
 export interface AuthResetPasswordForEmailInput {
   email: string;
+  /** Where the emailed recovery link returns; defaults to the hosted editor callback. */
+  redirectTo?: string;
 }
 
 export interface AuthInvokeInput {

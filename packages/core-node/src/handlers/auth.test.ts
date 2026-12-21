@@ -185,4 +185,19 @@ describe("auth:invoke error serialization", () => {
     expect(serializedLogs).not.toContain(email);
     expect(serializedLogs).not.toContain(password);
   });
+
+  it("sends desktop recovery links to the hosted editor callback", async () => {
+    registerAuthHandlers({} as PipelabContext);
+    const resetHandler = handle.mock.calls.find(
+      ([channel]) => channel === "auth:resetPasswordForEmail",
+    )?.[1] as WebSocketHandler<"auth:resetPasswordForEmail"> | undefined;
+    await resetHandler?.(
+      { sender: "test" },
+      { value: { email: "user@example.test" }, send: async () => undefined },
+    );
+
+    expect(authMethods.resetPasswordForEmail).toHaveBeenCalledWith("user@example.test", {
+      redirectTo: "https://editor.pipelab.app/auth/callback?type=recovery",
+    });
+  });
 });
