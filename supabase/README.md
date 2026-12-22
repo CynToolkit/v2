@@ -2,10 +2,44 @@
 
 Cloudflare Workers under the repository's root `workers/` directory own the authenticated artifact API and hourly cleanup. Desktop and the local CLI send the user's Supabase access token to the `pipelab-cloud` Worker; the Worker verifies it with Supabase Auth, resolves paid plans through `polar-user-plan`, and stores objects in R2. The browser UI uses `PIPELAB_CLOUD_WORKER_URL` for the Cloud Files page. CI uploads and CI tokens are deferred.
 
-## Deploy
+## Production Supabase deployment
 
-1. Apply the artifact migrations in order: `20260916000000_pipelab_cloud_artifacts.sql`, `20261026000000_pipelab_cloud_artifact_identity.sql`, `20261027000000_pipelab_cloud_warning_claim_fix.sql`, `20261028000000_pipelab_cloud_reconcile_before_deletion.sql`, `20261029000000_pipelab_cloud_lifecycle_retries.sql`, and `20261030000000_pipelab_cloud_indie_plan_limit.sql`.
-2. Deploy all Supabase Edge Functions in this checkout, including browser billing and `pipelab-cloud-reconcile`, to the approved project with `SUPABASE_PROJECT_REF` set. Configure the existing production Polar credentials and endpoint values listed below in the target project's Edge Function environment.
+The two 2025 migration files preserve production version IDs without recreating
+the retired `polar_supabase` table. **Keep automatic deployment off** until the
+database owner has backed up production and reviewed the six pending Cloud
+migrations below. Check the approved project before and after the one-time rollout:
+
+```sh
+supabase migration list --remote="$SUPABASE_PROJECT_REF"
+supabase db push --remote="$SUPABASE_PROJECT_REF" --skip-vault --dry-run
+```
+
+If only the six reviewed migrations are pending, the owner can apply them once
+with `supabase db push --remote="$SUPABASE_PROJECT_REF" --skip-vault` after
+approval. Stop on any mismatch. Confirm matching history through `20261030000000`
+and an empty dry run. Never mark missing SQL as applied.
+
+Before enabling, approve adding `c3-export` and `pipelab-cloud-reconcile` and
+turning gateway JWT verification off for `polar-available-plans`. Both legacy
+webhooks stay deployed. Verify production CORS, Polar endpoints and organization
+below. In staging with Polar sandbox, check `polar-user-plan` for a linked paid
+user (subscription), a user without a Polar customer (empty list) and a simulated
+upstream failure (sanitized 502).
+
+Store `SUPABASE_ACCESS_TOKEN` in the main-only GitHub environment
+`supabase-production`. **Enable** by setting repository variable
+`SUPABASE_PRODUCTION_PROJECT_REF` to `uehmyyeqheqnxmzhctcd`. Every green main
+push applies pending migrations then deploys all local functions. Retry from
+**CI & Release** on current main with `deploy_supabase` checked.
+
+On failure, unset the variable, let active writes finish and inspect history
+and function versions. Restore previous functions and JWT settings if needed.
+Coordinate SQL recovery with the database owner before retrying.
+
+## Cloud deployment dependencies
+
+1. The reviewed baseline must include these artifact migrations in order: `20260916000000_pipelab_cloud_artifacts.sql`, `20261026000000_pipelab_cloud_artifact_identity.sql`, `20261027000000_pipelab_cloud_warning_claim_fix.sql`, `20261028000000_pipelab_cloud_reconcile_before_deletion.sql`, `20261029000000_pipelab_cloud_lifecycle_retries.sql`, and `20261030000000_pipelab_cloud_indie_plan_limit.sql`.
+2. Use the rollout above for Edge Functions. Configure the existing production Polar credentials and endpoint values listed below in the target project's Edge Function environment.
 3. Provide these server-only Worker variables in the process environment or the ignored root `.env`: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `PIPELAB_CLOUD_LINK_ENCRYPTION_KEY`, `RESEND_API_KEY`, and `PIPELAB_CLOUD_FROM_EMAIL`. Set `CLOUDFLARE_API_TOKEN` in the deployment process environment for Wrangler.
 4. The last migration seeds a Basic allowance for the production Polar Indie product ID `4f3a3e6f-5195-4583-9488-e06108ac7547`: `quota_bytes = 1073741824` (1 GiB) and 30-day history retention. It leaves an existing row for that product unchanged; verify any existing row has the intended values. The owner approved the allowance using the internal four-target Electron sample as synthetic quota evidence. Its ZIPs total 575,081,265 bytes, leaving 498,660,559 bytes of headroom. This confirms packaged-byte accounting but does not represent customer game sizes. Higher-tier numeric values remain unset. Configure production endpoint URLs for hosted functions so production subscriptions match the seeded production product row. Uploads fail closed without a matching enabled row.
 5. Run `mise run deploy:artifacts`. Wrangler deploys the Worker and uploads the supplied values as Worker secrets.
@@ -70,7 +104,7 @@ For the production Supabase project, configure these Edge Function values:
 
 Supabase supplies `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEYS` (a JSON
 dictionary; billing reads its `default` key), and `SUPABASE_SERVICE_ROLE_KEY` to
-Edge Functions. Authenticate the Supabase CLI,
+Edge Functions. For isolated staging only, authenticate the Supabase CLI,
 set `SUPABASE_PROJECT_REF` to the approved project, then deploy all Edge
 Functions in this checkout, including billing and Cloud reconciliation:
 
