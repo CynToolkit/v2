@@ -399,12 +399,6 @@ importers:
 
   apps/website:
     dependencies:
-      '@primevue/themes':
-        specifier: ^4.5.4
-        version: 4.5.4
-      date-fns:
-        specifier: ^4.4.0
-        version: 4.4.0
       pinia:
         specifier: ^4.1.0
         version: 4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.47(typescript@5.9.3))
@@ -414,9 +408,6 @@ importers:
       primeicons:
         specifier: ^8.1.0
         version: 8.1.0
-      primevue:
-        specifier: ^5.0.6
-        version: 5.0.6(vue@3.5.47(typescript@5.9.3))
       vue:
         specifier: ^3.5.47
         version: 3.5.47(typescript@5.9.3)
@@ -433,9 +424,6 @@ importers:
       '@iconify-json/simple-icons':
         specifier: ^1.2.107
         version: 1.2.107
-      '@iconify/vue':
-        specifier: ^5.0.6
-        version: 5.0.6(vue@3.5.47(typescript@5.9.3))
       '@playwright/test':
         specifier: 1.66.0
         version: 1.66.0
@@ -1708,11 +1696,6 @@ packages:
 
   '@iconify/utils@3.1.8':
     resolution: {integrity: sha512-+O6OVI44LJv3GEgH9SLfRiT0lII6WQtIaoUDj3/likUG8+Dc9DR6Q9UXs3d63wi7bYi+ogAlqZ/L2EhDeebHTA==}
-
-  '@iconify/vue@5.0.6':
-    resolution: {integrity: sha512-Ed63Difh5rXCDC1XysRb2vP0f+sg4zG9tcQL5FJEvQZF9dVCBaq8NH13T6CUPrh0vXGxzajiuH5kU9tZfTZI3w==}
-    peerDependencies:
-      vue: '>=3.0.0'
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -5069,9 +5052,6 @@ packages:
 
   dataloader@2.2.3:
     resolution: {integrity: sha512-y2krtASINtPFS1rSDjacrFgn1dcUuoREVabwlOGOe4SdxenREqwjwjElAdwvbGM7kgZz9a3KVicWR7vcz8rnzA==}
-
-  date-fns@4.4.0:
-    resolution: {integrity: sha512-+1UMbeh68lH1SegH83CGWwpb6OHHbpSgr3+s5Eww5M4CAgswBpoWS0AjTOfEJ33HiYKz1hdj/KTFprzXHmq/6w==}
 
   dayjs@1.11.23:
     resolution: {integrity: sha512-QDTCU0M0MxR3hQfnlDJfwekQiaanm1ubOD231u73WBckQ/fsamwRLiE2GBz6D3a/xF1NgfiDLJjXBa1hYOYTtQ==}
@@ -9239,11 +9219,6 @@ snapshots:
       '@iconify/types': 2.0.0
       import-meta-resolve: 4.2.0
 
-  '@iconify/vue@5.0.6(vue@3.5.47(typescript@5.9.3))':
-    dependencies:
-      '@iconify/types': 2.0.0
-      vue: 3.5.47(typescript@5.9.3)
-
   '@img/colour@1.1.0': {}
 
   '@img/sharp-darwin-arm64@0.35.5':
@@ -10259,12 +10234,6 @@ snapshots:
       '@primeuix/utils': 0.8.3
       vue: 3.5.47(typescript@5.8.3)
 
-  '@primeicons/vue@8.1.0(vue@3.5.47(typescript@5.9.3))':
-    dependencies:
-      '@primeicons/core': 8.1.0
-      '@primeuix/utils': 0.8.3
-      vue: 3.5.47(typescript@5.9.3)
-
   '@primeui/license-manager@1.1.0': {}
 
   '@primeuix/motion@1.0.0':
@@ -10302,24 +10271,11 @@ snapshots:
       '@primeuix/utils': 0.8.3
       vue: 3.5.47(typescript@5.8.3)
 
-  '@primevue/core@5.0.6(vue@3.5.47(typescript@5.9.3))':
-    dependencies:
-      '@primeui/license-manager': 1.1.0
-      '@primeuix/styled': 1.2.0
-      '@primeuix/utils': 0.8.3
-      vue: 3.5.47(typescript@5.9.3)
-
   '@primevue/icons@5.0.6(vue@3.5.47(typescript@5.8.3))':
     dependencies:
       '@primeuix/utils': 0.8.3
       '@primevue/core': 5.0.6(vue@3.5.47(typescript@5.8.3))
       vue: 3.5.47(typescript@5.8.3)
-
-  '@primevue/icons@5.0.6(vue@3.5.47(typescript@5.9.3))':
-    dependencies:
-      '@primeuix/utils': 0.8.3
-      '@primevue/core': 5.0.6(vue@3.5.47(typescript@5.9.3))
-      vue: 3.5.47(typescript@5.9.3)
 
   '@primevue/metadata@5.0.6': {}
 
@@ -12303,8 +12259,6 @@ snapshots:
 
   dataloader@2.2.3: {}
 
-  date-fns@4.4.0: {}
-
   dayjs@1.11.23: {}
 
   de-indent@1.0.2: {}
@@ -14123,18 +14077,6 @@ snapshots:
       '@primevue/core': 5.0.6(vue@3.5.47(typescript@5.8.3))
       '@primevue/icons': 5.0.6(vue@3.5.47(typescript@5.8.3))
       vue: 3.5.47(typescript@5.8.3)
-
-  primevue@5.0.6(vue@3.5.47(typescript@5.9.3)):
-    dependencies:
-      '@primeicons/vue': 8.1.0(vue@3.5.47(typescript@5.9.3))
-      '@primeui/license-manager': 1.1.0
-      '@primeuix/motion': 1.0.0
-      '@primeuix/styled': 1.2.0
-      '@primeuix/styles': 3.1.1
-      '@primeuix/utils': 0.8.3
-      '@primevue/core': 5.0.6(vue@3.5.47(typescript@5.9.3))
-      '@primevue/icons': 5.0.6(vue@3.5.47(typescript@5.9.3))
-      vue: 3.5.47(typescript@5.9.3)
 
   proc-log@6.1.0: {}
 

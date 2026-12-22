@@ -12,12 +12,9 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@primevue/themes": "^4.5.4",
-    "date-fns": "^4.4.0",
     "pinia": "^4.1.0",
     "primeflex": "^4.0.0",
     "primeicons": "^8.1.0",
-    "primevue": "^5.0.6",
     "vue": "^3.5.47",
     "vue-router": "^5.7.1"
   },
@@ -25,7 +22,6 @@
     "@iconify-json/line-md": "^1.2.11",
     "@iconify-json/mdi": "^1.2.3",
     "@iconify-json/simple-icons": "^1.2.107",
-    "@iconify/vue": "^5.0.6",
     "@playwright/test": "1.66.0",
     "@tsconfig/node20": "^20.1.11",
     "@types/jsdom": "^30.0.0",
