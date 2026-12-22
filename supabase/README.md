@@ -4,16 +4,20 @@ Cloudflare Workers under the repository's root `workers/` directory own the auth
 
 ## Production Supabase deployment
 
-**Keep deployment off until the schema and migration history agree.** Production
-only records `20250221142202 add-polar-link` and `20250221142345 initial-schema`,
-both missing here. Back up the database and deployed functions first.
-Reconcile with the database owner separately. Confirm matching history through
-`20261030000000` and an empty first plan with the approved project ref:
+The two 2025 migration files preserve production version IDs without recreating
+the retired `polar_supabase` table. **Keep automatic deployment off** until the
+database owner has backed up production and reviewed the six pending Cloud
+migrations below. Check the approved project before and after the one-time rollout:
 
 ```sh
 supabase migration list --remote="$SUPABASE_PROJECT_REF"
 supabase db push --remote="$SUPABASE_PROJECT_REF" --skip-vault --dry-run
 ```
+
+If only the six reviewed migrations are pending, the owner can apply them once
+with `supabase db push --remote="$SUPABASE_PROJECT_REF" --skip-vault` after
+approval. Stop on any mismatch. Confirm matching history through `20261030000000`
+and an empty dry run. Never mark missing SQL as applied.
 
 Before enabling, approve adding `c3-export` and `pipelab-cloud-reconcile` and
 turning gateway JWT verification off for `polar-available-plans`. Both legacy

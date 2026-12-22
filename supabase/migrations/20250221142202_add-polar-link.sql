@@ -1,0 +1,1 @@
+-- Legacy production history only. No SQL was recorded for add-polar-link.

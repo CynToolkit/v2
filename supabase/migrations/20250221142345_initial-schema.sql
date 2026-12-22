@@ -1,0 +1,2 @@
+-- Legacy production history only. The original migration created polar_supabase.
+-- The table is gone. Do not recreate it or its client grants on fresh installs.
