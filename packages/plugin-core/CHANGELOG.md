@@ -1,5 +1,12 @@
 # @pipelab/plugin-core
 
+## 1.0.0-beta.44
+
+### Patch Changes
+
+- Updated dependencies [[`3716a32`](https://github.com/CynToolkit/v2/commit/3716a323a655bf402b6e7bd778c7e8a78539fbb1)]:
+  - @pipelab/shared@1.0.0-beta.38
+
 ## 1.0.0-beta.43
 
 ### Patch Changes
