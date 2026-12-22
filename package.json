@@ -39,7 +39,7 @@
     "playwright": "1.66.0",
     "supabase": "^3.6.0",
     "turbo": "^2.11.14",
-    "typescript": "5.9.3"
+    "typescript": "7.1.2"
   },
   "resolutions": {
     "@codemirror/state": "6.4.1",
