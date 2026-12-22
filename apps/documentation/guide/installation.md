@@ -1,16 +1,16 @@
 # Install and start Pipelab
 
 Download a published desktop release from the
-[Pipelab GitHub releases page](https://github.com/CynToolkit/v2/releases/latest).
+[Pipelab GitHub releases page](https://github.com/CynToolkit/v2/releases).
 Release assets are generated for Linux x64, Windows x64, macOS x64, and macOS
 arm64. The release formats are a Windows NSIS installer (`.exe`), macOS DMG and ZIP,
 and Linux AppImage and ZIP. Minimum operating-system versions and Linux distribution
 compatibility are not specified by the release configuration.
 
-The website download cards select assets by filename, and those filters do not
-currently match every name produced by the desktop release workflow. If a card
-does not offer the right file, use the GitHub releases page and choose an asset
-for your operating system and architecture.
+The Pipelab v2 download page lists files from the latest published desktop
+release, including beta versions. On macOS, choose
+**Apple silicon** or **Intel** to match your Mac. If a download is unavailable
+or you need an older version, use the GitHub releases page.
 
 macOS prereleases may be ad-hoc signed and not notarized until Apple release
 credentials are configured. Gatekeeper may block first launch; approve that

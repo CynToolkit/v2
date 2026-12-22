@@ -1,66 +1,57 @@
-<template>
-  <div class="os-card">
-    <div class="flex align-items-center mb-4">
-      <span class="text-4xl mr-2"> <Icon height="22" :icon="getOsIcon(os)" /></span>
-      <h2 class="text-2xl font-semibold">{{ os }}</h2>
-    </div>
-    <div
-      v-for="option in options"
-      :key="option.value"
-      class="flex justify-content-between align-items-center mb-2"
-    >
-      <span>{{ option.label }}</span>
-      <Button
-        :disabled="!option.value"
-        as="a"
-        :href="option.value"
-        icon="pi pi-download"
-        text
-        rounded
-        class="p-button-sm primary-btn"
-      />
-    </div>
-  </div>
-</template>
+<script setup lang="ts">
+import Apple from "~icons/mdi/apple";
+import Windows from "~icons/mdi/microsoft-windows";
+import Linux from "~icons/mdi/linux";
 
-<script setup>
-import { defineProps } from "vue";
-import Button from "primevue/button";
-import { Icon } from "@iconify/vue";
-
-const props = defineProps({
-  os: String,
-  options: Array,
-});
-
-const getOsIcon = (os) => {
-  switch (os) {
-    case "macOS":
-      return "simple-icons:apple";
-    case "Windows":
-      return "simple-icons:windows10";
-    case "Linux":
-      return "simple-icons:linux";
-    default:
-      return "";
-  }
-};
-</script>
-
-<style lang="scss" scoped>
-.os-card {
-  background-color: #fff;
-  border-radius: 16px;
-  padding: 1rem 1rem;
-  transition:
-    transform 0.3s ease,
-    box-shadow 0.3s ease;
-  position: relative;
-  border: 1px solid #f1f1f1;
-  width: 300px;
+const icons = { macOS: Apple, Windows, Linux };
+interface DownloadOption {
+  label: string;
+  value: string | undefined;
 }
-
+defineProps<{ os: keyof typeof icons; options: DownloadOption[] }>();
+</script>
+<template>
+  <section>
+    <h2><component :is="icons[os]" />{{ os }}</h2>
+    <a
+      v-for="option in options"
+      :key="option.label"
+      :href="option.value"
+      :aria-disabled="!option.value"
+      :aria-label="'Download ' + os + ' ' + option.label"
+    >
+      {{ option.label }} <i class="pi pi-download" />
+    </a>
+  </section>
+</template>
+<style scoped>
+section {
+  border: 1px solid #393656;
+  background: #111127;
+  border-radius: 12px;
+  padding: 24px;
+  width: min(290px, 88vw);
+}
+h2,
 a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+h2 {
+  margin: 0 0 20px;
+}
+a {
+  justify-content: space-between;
+  color: #c5b7ff;
   text-decoration: none;
+  padding: 14px 0;
+  border-top: 1px solid #ffffff20;
+}
+a[href]:hover {
+  color: white;
+}
+a[aria-disabled="true"] {
+  opacity: 0.6;
 }
 </style>

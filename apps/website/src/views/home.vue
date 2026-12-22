@@ -1,772 +1,488 @@
-<template>
-  <div>
-    <section class="hero">
-      <div class="hero-background"></div>
-      <div class="container">
-        <div class="grid hero-grid">
-          <div class="col-12">
-            <div class="hero-content">
-              <div class="hero-text">
-                <h1 class="hero-title fade-in mb-6">
-                  <div>Game releases, simplified</div>
-                  <div><span>Fully </span><span class="accent">Automated</span></div>
-                </h1>
-                <div class="hero-description mt-4 fade-in-delay">
-                  <div class="mb-2">
-                    Configure release workflows to build your game for desktop and publish it to
-                    platforms like Steam and itch.io.
-                  </div>
-                </div>
-                <div class="trusted-by fade-in-delay">
-                  <span class="trusted-by-text">Trusted by</span>
-                  <div class="trusted-by-avatars">
-                    <img
-                      v-for="testimonial in testimonials"
-                      :key="testimonial.name"
-                      :src="testimonial.avatar"
-                      :alt="testimonial.name + ' avatar'"
-                      class="trusted-by-avatar"
-                      :title="testimonial.name"
-                    />
-                  </div>
-                </div>
-              </div>
-              <div class="hero-animation">
-                <div class="node" ref="$firstNode">
-                  <MdiImageSizeSelectActual class="icon left-icon"></MdiImageSizeSelectActual>
-                  <div class="title">Compress images</div>
-                  <CircleConfirm
-                    color="green"
-                    ref="$firstIcon"
-                    class="icon right-icon"
-                  ></CircleConfirm>
-                </div>
-                <AnimatedArrow ref="$arrow1" />
-                <div class="node" ref="$secondNode">
-                  <MdiPackage class="icon left-icon"></MdiPackage>
-                  <div class="title">Package for desktop</div>
-                  <CircleConfirm
-                    color="green"
-                    ref="$secondIcon"
-                    class="icon right-icon"
-                  ></CircleConfirm>
-                </div>
-                <AnimatedArrow ref="$arrow2" />
-                <div class="node" ref="$thirdNode">
-                  <SimpleIconsSteam class="icon left-icon"></SimpleIconsSteam>
-                  <div class="title">Upload to Steam</div>
-                  <CircleConfirm
-                    color="green"
-                    ref="$thirdIcon"
-                    class="icon right-icon"
-                  ></CircleConfirm>
-                </div>
-              </div>
-            </div>
-            <div class="hero-cta fade-in-delay-2">
-              <Button
-                as="router-link"
-                label="Download now"
-                class="p-button-lg primary-btn cta-primary"
-                icon="pi pi-arrow-right"
-                iconPos="right"
-                :to="{ name: 'Download' }"
-              ></Button>
-              <Button
-                as="router-link"
-                label="For Construct 3 Users"
-                class="p-button-lg p-button-secondary p-button-outlined ml-3 primary-btn cta-secondary"
-                :to="{ name: 'Construct3' }"
-              ></Button>
-              <!-- <Button
-                label="Watch Demo"
-                class="p-button-lg p-button-outlined ml-3 primary-btn"
-                icon="pi pi-play"
-                iconPos="left"
-              ></Button> -->
-            </div>
-            <div class="video">
-              <iframe
-                width="560"
-                height="315"
-                src="https://www.youtube.com/embed/akMziFN6PFA?si=RCAfSgOMLtBoj_jF"
-                title="YouTube video player"
-                frameborder="0"
-                allow="
-                  accelerometer;
-                  autoplay;
-                  clipboard-write;
-                  encrypted-media;
-                  gyroscope;
-                  picture-in-picture;
-                  web-share;
-                "
-                referrerpolicy="strict-origin-when-cross-origin"
-                allowfullscreen
-              ></iframe>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from "vue";
+import ShipRocket from "@/components/ShipRocket.vue";
+import PlanSources from "@/components/PlanSources.vue";
+import PlanIcon from "@/components/PlanIcon.vue";
+import ReleasePlan from "@/components/ReleasePlan.vue";
+import { releasePlans } from "@/data/releasePlans";
 
-    <section class="features" id="features">
-      <div class="container">
-        <h2 class="section-title text-center mb-5 fade-in">Powerful Features</h2>
-        <div class="grid">
-          <div
-            class="col-12 sm:col-12 md:col-6 lg:col-4 p-3 fade-in-delay"
-            v-for="(feature, index) in features"
-            :key="feature.title"
-          >
-            <div
-              class="feature-card"
-              :class="{
-                'feature-card--in-development': feature.inDevelopment,
-              }"
-            >
-              <div class="feature-card-icon">
-                <i :class="feature.icon"></i>
-              </div>
-              <h3>{{ feature.title }}</h3>
-              <p>{{ feature.description }}</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <TestimonialSection />
-
-    <section class="cta">
-      <div class="container text-center">
-        <h2 class="fade-in">Ready to streamline your next game release?</h2>
-        <Button
-          label="Download now"
-          class="p-button-lg mt-3 fade-in-delay primary-btn"
-          icon="pi pi-arrow-right"
-          iconPos="right"
-          as="router-link"
-          :to="{ name: 'Download' }"
-        ></Button>
-      </div>
-    </section>
-  </div>
-</template>
-
-<script lang="ts" setup>
-import { ref } from "vue";
-import Button from "primevue/button";
-import "primeflex/primeflex.css";
-import "primeicons/primeicons.css";
-import type CircleConfirm from "@/components/CircleConfirm.vue";
-import type AnimatedArrow from "@/components/AnimatedArrow.vue";
-import TestimonialSection from "@/components/TestimonialSection.vue";
-import { testimonials } from "@/data/testimonials";
-import PlatformBadge from "@/components/PlatformBadge.vue";
-import SimpleIconsSteam from "~icons/simple-icons/steam";
-import SimpleIconsWindows from "~icons/simple-icons/windows";
-import SimpleIconsApple from "~icons/simple-icons/apple";
-import SimpleIconsLinux from "~icons/simple-icons/linux";
-import SimpleIconsItchdotio from "~icons/simple-icons/itchdotio";
-import MdiImageSizeSelectActual from "~icons/mdi/image-size-select-actual";
-import MdiPackage from "~icons/mdi/package";
-
-const features = ref([
-  {
-    title: "Cross-Platform Support",
-    description:
-      "Package your game effortlessly for multiple platforms including Windows, macOS, and Linux.",
-    inDevelopment: false,
-    icon: "pi pi-desktop",
-  },
-  {
-    title: "Deploy anywhere",
-    description: "Upload your game to platforms like Steam and itch.io for quick deployments.",
-    inDevelopment: false,
-    icon: "pi pi-cloud",
-  },
-  {
-    title: "Integrate with anything",
-    description: "Seamlessly integrate with popular game editors like Construct 3 and Godot.",
-    inDevelopment: false,
-    icon: "pi pi-code",
-  },
-  {
-    title: "Release workflows",
-    description:
-      "Choose a source, configure build profiles, and connect the destinations for your release.",
-    inDevelopment: false,
-    icon: "pi pi-check-circle",
-  },
-  {
-    title: "Build and publish",
-    description:
-      "Build for desktop targets and publish releases to supported destinations such as Steam and itch.io.",
-    inDevelopment: false,
-    icon: "pi pi-code",
-  },
-  {
-    title: "Run history and artifacts",
-    description: "Review recent workflow runs and inspect the files they produced.",
-    inDevelopment: false,
-    icon: "pi pi-history",
-  },
-]);
-
-const $firstIcon = ref<InstanceType<typeof CircleConfirm>>();
-const $secondIcon = ref<InstanceType<typeof CircleConfirm>>();
-const $thirdIcon = ref<InstanceType<typeof CircleConfirm>>();
-
-const $firstNode = ref<HTMLDivElement>();
-const $secondNode = ref<HTMLDivElement>();
-const $thirdNode = ref<HTMLDivElement>();
-
-const $arrow1 = ref<InstanceType<typeof AnimatedArrow>>();
-const $arrow2 = ref<InstanceType<typeof AnimatedArrow>>();
-
-const delay = ref(0);
-
-const interval = setInterval(() => {
-  console.log("delay.value", delay.value);
-  if (delay.value === 0) {
-    if ($firstNode.value) {
-      $firstNode.value.classList.add("animate-node");
+const features = ref<HTMLElement>();
+const launcher = ref<InstanceType<typeof ShipRocket>>();
+const selected = ref(0);
+const plan = computed(() => releasePlans[selected.value]!);
+const overview = computed(() => plan.value.overview);
+const edges = computed(() => overview.value.stages.flat());
+const fullPlan = ref<InstanceType<typeof ReleasePlan>>();
+const stage = ref(-1);
+const running = computed(() => stage.value >= 0);
+const replay = ref(0);
+let timer: number;
+function run() {
+  launcher.value?.reset();
+  window.clearInterval(timer);
+  replay.value++;
+  stage.value = 0;
+  timer = window.setInterval(() => {
+    if (stage.value + 1 < overview.value.stages.length) stage.value++;
+    else {
+      stage.value = -1;
+      window.clearInterval(timer);
     }
-  }
-
-  if (delay.value === 1) {
-    if ($arrow1.value) {
-      $arrow1.value.animateHead();
-      $arrow1.value.animateLine();
-    }
-  }
-
-  if (delay.value === 2) {
-    if ($secondNode.value) {
-      $secondNode.value.classList.add("animate-node");
-    }
-  }
-
-  if (delay.value === 3) {
-    if ($arrow2.value) {
-      $arrow2.value.animateHead();
-      $arrow2.value.animateLine();
-    }
-  }
-
-  if (delay.value === 4) {
-    if ($thirdNode.value) {
-      $thirdNode.value.classList.add("animate-node");
-    }
-  }
-
-  if (delay.value === 5) {
-    if ($firstIcon.value) {
-      $firstIcon.value.start();
-    }
-  }
-
-  if (delay.value === 6) {
-    if ($secondIcon.value) {
-      $secondIcon.value.start();
-    }
-  }
-
-  if (delay.value === 7) {
-    if ($thirdIcon.value) {
-      $thirdIcon.value.start();
-    }
-  }
-
-  if (delay.value >= 10) {
-    clearInterval(interval);
-  }
-
-  delay.value += 1;
-}, 500);
+  }, 760);
+}
+function openPlan() {
+  launcher.value?.reset();
+  window.clearInterval(timer);
+  stage.value = -1;
+  fullPlan.value?.open();
+}
+function arrived(id: string) {
+  return (
+    !running.value ||
+    overview.value.stages
+      .slice(0, stage.value)
+      .some((group) => group.some((edge) => edge.to === id))
+  );
+}
+onMounted(() => {
+  if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) run();
+});
+onUnmounted(() => window.clearInterval(timer));
 </script>
-
-<style lang="scss" scoped>
-.primary-btn {
-  text-decoration: none;
-}
-
-.cta-primary {
-  background: linear-gradient(135deg, var(--primary-color), #6a11cb) !important;
-  border: none !important;
-  box-shadow:
-    0 8px 25px -5px rgba(106, 17, 203, 0.3),
-    0 8px 10px -6px rgba(106, 17, 203, 0.2) !important;
-  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
-  transform: translateY(0);
-
-  &:hover {
-    transform: translateY(-2px);
-    box-shadow:
-      0 12px 35px -5px rgba(106, 17, 203, 0.4),
-      0 12px 15px -6px rgba(106, 17, 203, 0.3) !important;
-  }
-
-  &:active {
-    transform: translateY(1px);
-  }
-}
-
-.cta-secondary {
-  border-color: var(--primary-color) !important;
-  color: var(--primary-color) !important;
-  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
-
-  &:hover {
-    background: linear-gradient(
-      135deg,
-      rgba(106, 17, 203, 0.1),
-      rgba(106, 17, 203, 0.05)
-    ) !important;
-    border-color: var(--primary-color) !important;
-    transform: translateY(-1px);
-  }
-}
-
-.primary-btn:not(.p-button-outlined) {
-  background: var(--primary-color) !important;
-  border-color: var(--primary-color) !important;
-  color: white !important;
-}
-
-.primary-btn.p-button-outlined {
-  color: var(--primary-color);
-  border-color: var(--primary-color);
-
-  &:hover {
-    color: var(--primary-color) !important;
-    border-color: var(--primary-color) !important;
-    background: var(--primary-color_hover) !important;
-  }
-}
-
-.hero {
-  background: linear-gradient(135deg, var(--surface-ground) 0%, rgba(245, 245, 250, 1) 100%);
-  padding: 6rem 0 4rem;
-  position: relative;
-  overflow: hidden;
-}
-
-.hero-background {
+<template>
+  <section class="scene" aria-labelledby="headline">
+    <ShipRocket ref="launcher" :overview="features" @ship="run">
+      <h1 id="headline">
+        Make the <img src="/game.svg" alt="game." width="390" height="100" />
+        <span>We do the <strong>shipping.</strong></span>
+      </h1>
+    </ShipRocket>
+    <RouterLink class="download" to="/download"
+      ><i class="pi pi-download" />Download the beta</RouterLink
+    >
+    <div
+      ref="features"
+      id="features"
+      class="overview"
+      role="group"
+      aria-label="Example game release"
+    >
+      <PlanSources v-model="selected" @update:model-value="run" />
+      <div class="graph" :key="selected">
+        <svg
+          v-for="layout in ['wide', 'phone'] as const"
+          :key="layout"
+          :class="layout"
+          :viewBox="layout === 'wide' ? '0 0 1000 180' : '0 0 360 236'"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <path
+            v-for="edge in edges"
+            :key="edge.from + edge.to"
+            :data-from="edge.from"
+            :data-to="edge.to"
+            :d="edge[layout]"
+          />
+          <g v-if="layout === 'wide' && overview.bridge">
+            <path :d="overview.bridge" stroke="#29194b" stroke-width="5" />
+            <path :d="overview.bridge" />
+          </g>
+          <circle
+            v-for="[x, y] in overview.junctions?.[layout]"
+            :key="x + '-' + y"
+            :cx="x"
+            :cy="y"
+            r="3.3"
+            fill="#e0d1ff"
+            stroke="#48306e"
+            stroke-width="1"
+          />
+          <g v-if="running" :key="replay + '-' + stage" class="pulses">
+            <path
+              v-for="edge in overview.stages[stage]"
+              :key="edge.from + edge.to"
+              :d="edge[layout]"
+              pathLength="100"
+            />
+          </g>
+        </svg>
+        <div
+          v-for="(node, id) in overview.nodes"
+          :key="id"
+          class="node"
+          :class="[
+            id,
+            {
+              delivery: node.delivery,
+              active: overview.stages[stage]?.some((edge) => edge.from === id),
+            },
+          ]"
+          :style="{
+            '--x': node.wide[0] / 10 + '%',
+            '--y': node.wide[1] + 'px',
+            '--mx': node.phone[0] / 3.6 + '%',
+            '--my': node.phone[1] + 'px',
+          }"
+        >
+          <PlanIcon :icon="node.icon" class="icon" />
+          <span>{{ node.title }}<small v-if="node.detail">{{ node.detail }}</small></span>
+          <i v-if="node.delivery && arrived(id)" class="pi pi-check-circle" aria-hidden="true" />
+        </div>
+      </div>
+      <div class="actions">
+        <button type="button" aria-label="Replay example" @click="run" :disabled="running">
+          <i :class="running ? 'pi pi-spin pi-spinner' : 'pi pi-replay'" aria-hidden="true" />Replay
+        </button>
+        <button type="button" aria-haspopup="dialog" @click="openPlan">
+          <i class="pi pi-window-maximize" aria-hidden="true" />Full plan
+        </button>
+      </div>
+      <span class="sr-only" role="status">{{
+        running
+          ? "Running example release. " + plan.name
+          : "Example complete. " + (overview.summary ?? plan.summary)
+      }}</span>
+    </div>
+    <ReleasePlan ref="fullPlan" v-model="selected" />
+  </section>
+  <p class="closing">Build it. Ship it. Don’t babysit it.</p>
+</template>
+<style scoped>
+.sr-only {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background-image:
-    radial-gradient(circle at 20% 50%, rgba(106, 17, 203, 0.05) 0%, transparent 50%),
-    radial-gradient(circle at 80% 20%, rgba(106, 17, 203, 0.03) 0%, transparent 50%),
-    radial-gradient(circle at 40% 80%, rgba(106, 17, 203, 0.02) 0%, transparent 50%);
-  opacity: 0.3;
-  pointer-events: none;
-}
-
-.hero-grid {
-  justify-content: center;
-}
-
-.hero-content {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 3rem;
-  align-items: center;
-}
-
-.hero-title {
-  font-size: 3.5rem;
-  font-weight: 800;
-  margin: 0;
-  line-height: 1.2;
-  color: var(--text-color);
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  z-index: 2;
-
-  .gradient-text {
-    background: linear-gradient(135deg, var(--primary-color), #6a11cb);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-    text-fill-color: transparent;
-  }
-
-  .accent {
-    color: var(--primary-color);
-    text-decoration: underline;
-  }
-}
-
-.hero-cta {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.video {
-  margin-top: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.video iframe {
-  border-radius: 16px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  width: 1px;
+  height: 1px;
   overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
-
-.hero-description {
-  font-size: 1.25rem;
-  margin-top: 1.5rem;
-  margin-bottom: 2rem;
+.scene {
+  font-family: "Public Sans", Arial, sans-serif;
+  color: #fafaff;
+  position: relative;
+  isolation: isolate;
+  text-align: center;
+  padding: clamp(56px, 5vw, 100px) 5% 0;
+  min-height: clamp(708px, max(55vw, 100svh - 77px), 965px);
+  background: #07081a;
 }
-
-.platform-icons {
-  display: flex;
-  justify-content: center;
-  gap: 1rem;
-  flex-wrap: wrap;
+h1 {
+  font-size: inherit;
+  line-height: 1;
+  font-weight: 720;
+  letter-spacing: -0.068em;
+  margin: 0;
 }
-
-.platform-icon {
-  font-size: 1.5rem;
-  color: var(--primary-color);
-  transition: all 0.3s ease;
-  opacity: 0.8;
-  padding: 8px;
-  background: rgba(106, 17, 203, 0.05);
-  border-radius: 50%;
-
-  &:hover {
-    transform: translateY(-5px) scale(1.2);
-    opacity: 1;
-    color: #6a11cb;
-    box-shadow: 0 8px 15px rgba(106, 17, 203, 0.2);
-  }
+h1 img {
+  width: 2.99em;
+  height: auto;
+  vertical-align: -0.22em;
+  filter: drop-shadow(0 0.05em #6344ad);
+  margin-left: 0.06em;
 }
-
-.windows-icon {
-  animation: platformIconEntrance 0.6s ease-out 0.1s both;
+h1 span {
+  display: block;
+  font-size: 0.57em;
+  margin-top: 0.32em;
+  font-weight: 400;
+  letter-spacing: -0.05em;
+  color: white;
 }
-.apple-icon {
-  animation: platformIconEntrance 0.6s ease-out 0.2s both;
+.closing {
+  margin: 0;
+  padding: 12px 16px 24px;
+  background: #07081a;
+  color: #d0cfe4;
+  text-align: center;
+  font:
+    500 16px/1.5 "Public Sans",
+    Arial,
+    sans-serif;
+  letter-spacing: -0.02em;
 }
-.linux-icon {
-  animation: platformIconEntrance 0.6s ease-out 0.3s both;
-}
-.steam-icon {
-  animation: platformIconEntrance 0.6s ease-out 0.4s both;
-}
-.itch-icon {
-  animation: platformIconEntrance 0.6s ease-out 0.5s both;
-}
-
-.trusted-by {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1rem;
-  margin: 2rem 0;
-  flex-wrap: wrap;
-}
-
-.trusted-by-text {
-  font-size: 1rem;
-  color: #666;
-  font-weight: 500;
-}
-
-.trusted-by-avatars {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-.trusted-by-avatar {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  object-fit: cover;
-  border: 2px solid #fff;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-  transition: transform 0.2s ease;
-}
-
-.trusted-by-avatar:hover {
-  transform: scale(1.1);
-  z-index: 1;
-}
-
-.hero-description .platform-badge {
-  font-size: 0.9rem;
-  padding: 5px 10px;
-  margin: 0 3px;
-}
-
-.platform-badge-wrapper {
+.download {
+  margin-top: 42px;
   display: inline-flex;
   align-items: center;
-  margin: 0 2px;
+  gap: 12px;
+  padding: 0 26px;
+  color: white;
+  height: 52px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  border: 1px solid #ffffff45;
+  border-radius: 9px;
+  text-decoration: none;
+  background: #684def;
+  box-shadow:
+    inset 0 1px #ffffff38,
+    0 5px 24px #4831e155;
+}
+.download:hover {
+  background: #785fff;
 }
 
-.hero-image img {
-  width: 100%;
-  height: auto;
-  border-radius: 8px;
-  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1);
+@media (max-width: 800px) {
+  .scene {
+    padding: 52px 4% 142px;
+    min-height: clamp(680px, 100svh - 67px, 840px);
+  }
+  h1 span {
+    font-size: 0.67em;
+    margin-top: 0.55em;
+  }
+  .download {
+    margin-top: 36px;
+    height: 48px;
+    font-size: 15px;
+  }
 }
-
-.container {
-  max-width: 1300px;
-  margin: 0 auto;
-  padding: 0.5rem 1rem;
-
-  // @media (min-width: 640px) {
-  //   padding: 0 2rem;
-  // }
-}
-
-.features {
-  padding: 2rem 0 4rem;
-  background: #fff;
-}
-
-.demo {
-  background-color: var(--surface-section);
-  padding: 4rem 0;
-}
-
-.section-title {
-  font-size: 2.5rem;
-  color: var(--text-color);
-  margin-bottom: 2rem;
-}
-
-.feature-card {
-  background-color: #fff;
-  border-radius: 16px;
-  padding: 1rem 2rem;
-  height: 100%;
-  box-shadow: 0px 0px 8px rgba(0, 0, 0, 0.05);
-  transition:
-    transform 0.3s ease,
-    box-shadow 0.3s ease;
+h1 strong {
+  color: #c3aaff;
+  letter-spacing: -0.06em;
+  font-weight: 745;
   position: relative;
-  border: 1px solid #f1f1f1;
-
-  &:hover {
-    transform: translateY(-5px);
-    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.15);
-  }
-
-  h3 {
-    color: var(--text-color);
-    margin-top: 1rem;
-    margin-bottom: 0.5rem;
-  }
-
-  &--in-development {
-    &::after {
-      content: "In Development";
-      position: absolute;
-      top: 1rem;
-      right: 1rem;
-      background-color: var(--primary-color);
-      color: white;
-      padding: 0.25rem 0.5rem;
-      border-radius: 4px;
-      font-size: 0.75rem;
-    }
-  }
 }
-
-.feature-card-icon {
-  font-size: 2.5rem;
-  color: var(--primary-color);
-  margin-bottom: 1rem;
+h1 strong::after {
+  content: "";
+  position: absolute;
+  left: 2%;
+  right: 2%;
+  bottom: -0.115em;
+  height: max(2px, 0.05em);
+  background: #b999ff;
 }
-
-.cta {
-  background-color: #fff;
-  padding: 4rem 0;
-  text-align: center;
-
-  h2 {
-    font-size: 2.5rem;
-    color: var(--text-color);
-    margin-bottom: 2rem;
-  }
+.overview {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 18px 12px;
+  width: min(71vw, 970px);
+  margin: clamp(54px, calc(26svh - 120px), 132px) auto 0;
 }
-
-.hero-animation {
+.sources {
+  width: 380px;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+}
+.actions button {
+  font:
+    500 14px "Public Sans",
+    Arial,
+    sans-serif;
   display: flex;
   align-items: center;
-  flex-direction: column;
-  align-content: space-between;
-  // gap: 2.5rem;
-  padding: 16px 0 48px 0;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  background: #100f26ed;
+  color: #efeaff;
+  border: 1px solid #8277a9;
+  border-radius: 9px;
+  padding: 0 14px;
+  cursor: pointer;
+  white-space: nowrap;
 }
-
-@media (max-width: 768px) {
-  .hero-title {
-    font-size: 2.5rem;
-  }
-
-  .hero-description {
-    font-size: 1rem;
-  }
-
-  .hero-image {
-    margin-top: 2rem;
-  }
-
-  .feature-card {
-    margin-bottom: 1rem;
-  }
+.actions button:disabled {
+  cursor: default;
 }
-
-// Subtle fade-in animations
-.fade-in {
-  animation: fadeIn 0.8s ease-out;
+.actions button:hover:enabled {
+  background: #29254a;
 }
-
-.fade-in-delay {
-  animation: fadeIn 0.8s ease-out 0.2s both;
+.actions i {
+  font-size: 13px;
 }
-
-.fade-in-delay-2 {
-  animation: fadeIn 0.8s ease-out 0.4s both;
+button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 3px;
 }
-
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.graph {
+  position: relative;
+  width: 100%;
+  order: 1;
+  height: 180px;
+  text-align: left;
 }
-
-@keyframes slideInFade {
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes platformIconEntrance {
-  from {
-    opacity: 0;
-    transform: translateY(20px) scale(0.8);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-.node {
-  border-radius: 8px;
-  padding: 1rem;
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  transition: transform 0.3s ease;
-  border: 1px solid #1f2937;
-  width: 350px;
+.graph > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
   height: 100%;
-  transform: translateX(50px);
-  opacity: 0;
-  box-shadow: 0px 0px 15px -3px rgba(0, 0, 0, 0.1);
-  background: #f5f5f5;
-  border: 1px solid #dfdfdf;
-
-  &.animate-node {
-    animation:
-      slideInFade 0.5s forwards,
-      slideIn 0.5s forwards;
-  }
-
-  .title {
-    font-size: 1.25rem;
-    color: var(--text-color);
-    height: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: 1;
-  }
-
-  .icon {
-    font-size: 1.2rem;
-    margin-right: 0.5rem;
-    margin-left: 0.5rem;
-  }
-
-  .left-icon {
-    color: var(--primary-color);
-    margin-right: 0.5rem;
-  }
-
-  .right-icon {
-    margin-left: 0.5rem;
+  fill: none;
+  stroke: #d9caff;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 2px #100d25);
+}
+.phone {
+  display: none;
+}
+.node {
+  position: absolute;
+  top: var(--y);
+  left: var(--x);
+  transform: translate(-50%, -50%);
+  width: 19.5%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 50px;
+  padding: 0 13px;
+  background: #100f26fa;
+  color: white;
+  border: 1px solid #776799;
+  border-radius: 9px;
+  box-shadow: 0 4px 14px #06032066;
+  font-size: 15px;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.node.active {
+  border-color: #d6beff;
+  box-shadow: 0 0 15px #8e67fb80;
+}
+.icon {
+  display: grid;
+  place-items: center;
+  object-fit: contain;
+  flex-shrink: 0;
+  width: 25px;
+  height: 25px;
+  color: #dacfff;
+  font-size: 21px;
+}
+.node small {
+  font-size: 12px;
+  display: block;
+  margin-top: 3px;
+  color: #c7c1e0;
+  font-weight: 450;
+}
+.node .pi-check-circle {
+  font-size: 13px;
+  margin-left: auto;
+  color: #71e6c6;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .node .pi-check-circle {
+    animation: delivered 420ms ease-out;
   }
 }
-
-@media (max-width: 1280px) {
-  .hero-content {
-    grid-template-columns: 1fr;
+@keyframes delivered {
+  0% {
+    transform: scale(0.3);
+    opacity: 0;
   }
-
-  .hero-animation {
+  45% {
+    transform: scale(1.4);
+    filter: drop-shadow(0 0 5px #71e6c6);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.pulses {
+  stroke: white;
+  stroke-width: 3;
+  filter: drop-shadow(0 0 5px #a270ff);
+}
+.pulses path {
+  stroke-dasharray: 20 120;
+  animation: pulse 0.72s linear both;
+}
+@keyframes pulse {
+  from {
+    stroke-dashoffset: 20;
+  }
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+@media (max-width: 1160px) {
+  .overview {
+    width: 80vw;
+  }
+  .node {
+    padding: 0 8px;
+    gap: 7px;
+    font-size: 14px;
+  }
+  .icon {
+    width: 21px;
+    height: 21px;
+  }
+  .node small {
+    font-size: 11px;
+  }
+}
+@media (min-width: 801px) and (max-width: 1060px) {
+  .overview {
+    width: 90vw;
+  }
+}
+@media (max-width: 800px) {
+  .overview {
+    width: 100%;
+    max-width: 400px;
+    flex-direction: column;
+    gap: 14px;
+    margin-top: clamp(32px, calc(28svh - 142px), 108px);
+  }
+  .sources {
+    width: 100%;
+  }
+  .graph {
+    order: 0;
+    height: 236px;
+  }
+  .wide {
     display: none;
   }
-}
-
-.red {
-  color: red;
-}
-
-.green {
-  color: green;
-}
-
-.features {
-  list-style: none;
-
-  .feature {
-    .icon {
-      margin-right: 0.5rem;
-    }
-
-    .text {
-      font-size: 0.9rem;
-    }
+  .phone {
+    display: block;
+  }
+  .node {
+    top: var(--my);
+    left: var(--mx);
+    width: 44%;
+    height: 44px;
+    font-size: 14px;
+    padding: 0 9px;
+  }
+  .scene:before {
+    height: 44%;
   }
 }
-
-.get-started-button {
-  text-align: center;
-  margin-top: 1rem;
+@media (max-width: 375px) {
+  .node {
+    gap: 5px;
+    font-size: 13px;
+    padding: 0 5px;
+  }
+  .node small {
+    font-size: 10.5px;
+  }
+  .icon {
+    width: 18px;
+    height: 18px;
+  }
+  .node .pi-check-circle {
+    font-size: 11px;
+  }
 }
-</style>
-
-<style>
-body {
-  margin: 0;
+@media (prefers-reduced-motion: reduce) {
+  .pulses {
+    display: none;
+  }
+  .pi-spin {
+    animation: none;
+  }
 }
 </style>
