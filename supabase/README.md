@@ -2,72 +2,35 @@
 
 Cloudflare Workers under the repository's root `workers/` directory own the authenticated artifact API and hourly cleanup. Desktop and the local CLI send the user's Supabase access token to the `pipelab-cloud` Worker; the Worker verifies it with Supabase Auth, resolves paid plans through `polar-user-plan`, and stores objects in R2. The browser UI uses `PIPELAB_CLOUD_WORKER_URL` for the Cloud Files page. CI uploads and CI tokens are deferred.
 
-## Production Supabase rollout
+## Production Supabase deployment
 
-**Blocked until the owner reconciles history and approves the function changes.**
-The production candidate is `uehmyyeqheqnxmzhctcd`. The December 2026 production
-inventory contains only `20250221142202 add-polar-link` and
-`20250221142345 initial-schema`. Neither version is in this checkout. The six
-Cloud migrations below include index drops and SQL function replacements.
-Enabling CI against that history will fail before any push.
+**Keep deployment off until the schema and migration history agree.** Production
+only records `20250221142202 add-polar-link` and `20250221142345 initial-schema`,
+both missing here. Back up the database and deployed functions first.
+Reconcile with the database owner separately. Confirm matching history through
+`20261030000000` and an empty first plan with the approved project ref:
 
-### Before enabling writes
+```sh
+supabase migration list --remote="$SUPABASE_PROJECT_REF"
+supabase db push --remote="$SUPABASE_PROJECT_REF" --skip-vault --dry-run
+```
 
-1. Confirm the project with its owner. Save a restorable database backup,
-   migration history, deployed function sources, gateway settings and secret
-   configuration references. Verify restoration in isolation. From a clean
-   checkout of current main with the pinned CLI and authorized access, inspect
-   privately with `supabase migration list --remote="$SUPABASE_PROJECT_REF"`
-   and `supabase db push --remote="$SUPABASE_PROJECT_REF" --skip-vault --dry-run`.
-   A history mismatch may stop the dry run. Compare actual schema, grants,
-   policies, data and legacy dependencies with the SQL. Version equality alone
-   cannot prove schema equivalence.
-2. Agree on a separately reviewed baseline with the database owner. Recover
-   and account for the original migrations, rehearse on an isolated copy and
-   handle any missing Cloud changes separately. Do not mark unverified SQL as
-   applied, reset the database, repair history automatically or use
-   `--include-all`. Repeat both checks. Require matching versions through
-   `20261030000000`, no remote-only versions and an empty first push plan.
-3. Review the **entire** function rollout. It adds `c3-export` (default JWT
-   verification) and `pipelab-cloud-reconcile` (gateway JWT off, internal
-   bearer check). It changes `polar-available-plans` from gateway JWT **on to
-   off**, exposing the public catalog. Approve this explicitly. Check the
-   authenticated billing endpoints and preserve both legacy webhook functions
-   absent here. Never prune. Verify the production Polar URLs, organization,
-   token and exact CORS origins listed below before enabling.
-4. Smoke-test on isolated staging with Polar sandbox settings. Check allowed
-   and rejected browser origins, anonymous catalog access and rejection of
-   unauthenticated plan requests. For `polar-user-plan`, verify a known linked
-   paid session returns its subscription, a signed-in user with **no** Polar
-   customer gets an empty list, and a simulated upstream failure returns a
-   sanitized 502. The legacy SDK customer lookup errors do not establish free
-   status. V2 lists subscriptions by external customer ID and organization.
+Before enabling, approve adding `c3-export` and `pipelab-cloud-reconcile` and
+turning gateway JWT verification off for `polar-available-plans`. Both legacy
+webhooks stay deployed. Verify production CORS, Polar endpoints and organization
+below. In staging with Polar sandbox, check `polar-user-plan` for a linked paid
+user (subscription), a user without a Polar customer (empty list) and a simulated
+upstream failure (sanitized 502).
 
-### Activation and recovery
+Store `SUPABASE_ACCESS_TOKEN` in the main-only GitHub environment
+`supabase-production`. **Enable** by setting repository variable
+`SUPABASE_PRODUCTION_PROJECT_REF` to `uehmyyeqheqnxmzhctcd`. Every green main
+push applies pending migrations then deploys all local functions. Retry from
+**CI & Release** on current main with `deploy_supabase` checked.
 
-Create the GitHub environment `supabase-production` restricted to the main
-branch, with variable `SUPABASE_PROJECT_REF` and secret `SUPABASE_ACCESS_TOKEN`
-for a deploy identity with database and function access. CLI v3 uses temporary
-database credentials. No service-role key, database password or Polar token
-belongs in this job. Consider required reviewers for the first rollout.
-Only after sign-off set repository variable `SUPABASE_DEPLOY_ENABLED` to `true`.
-This authorizes **every** successful main push, including unrelated changes,
-so missed deployments catch up. The next push can run immediately.
-
-For the first run or a retry, select **CI & Release** on current main and
-check `deploy_supabase`. Push and manual deployments share one queue after
-`CI passed`. CI checks history, dry-runs migrations, checks main still points
-to the tested SHA, applies pending migrations without Vault updates, then
-publishes all local functions with their checked-in JWT settings. Keep new
-migrations compatible with the previous functions. Workers deploy separately.
-
-On failure, disable the repository variable, check queued and running jobs
-and let active writes finish. Check the last logged phase, actual history and
-function versions privately. Deployment can partially succeed. Restore affected
-function versions and JWT settings from the saved release if necessary.
-Coordinate a reviewed forward migration or backup recovery with the database
-owner before re-enabling and retrying current main. Reverting Git alone
-does not undo SQL.
+On failure, unset the variable, let active writes finish and inspect history
+and function versions. Restore previous functions and JWT settings if needed.
+Coordinate SQL recovery with the database owner before retrying.
 
 ## Cloud deployment dependencies
 
