@@ -1,21 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import { loadThirdPartyScripts } from "./third-party-scripts";
 
-describe("third-party script loading", () => {
-  beforeEach(() => {
-    document.head.replaceChildren();
-    document.body.replaceChildren();
-  });
+afterEach(() => {
+  document.head.replaceChildren();
+  document.body.replaceChildren();
+});
 
-  afterEach(() => {
-    document.head.replaceChildren();
-    document.body.replaceChildren();
-  });
+it("loads only the Umami analytics script", () => {
+  loadThirdPartyScripts();
 
-  it("loads analytics and the Tally widget on ordinary routes", () => {
-    loadThirdPartyScripts();
-
-    expect(document.head.querySelector("script")?.src).toBe("https://cloud.umami.is/script.js");
-    expect(document.body.querySelector("script")?.src).toBe("https://tally.so/widgets/embed.js");
-  });
+  expect(document.scripts).toHaveLength(1);
+  expect(document.scripts[0].src).toBe("https://cloud.umami.is/script.js");
+  expect(document.scripts[0].dataset.websiteId).toBe("909d6f0d-eb16-42bc-a490-167097dc56a1");
 });

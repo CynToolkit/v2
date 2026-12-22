@@ -3,24 +3,11 @@ import "./assets/main.css";
 import { createApp } from "vue";
 import { createPinia } from "pinia";
 
-import PrimeVue from "primevue/config";
-import Aura from "@primevue/themes/aura";
-
 import App from "./App.vue";
 import router from "./router";
 import { loadThirdPartyScripts } from "./utils/third-party-scripts";
 
 const app = createApp(App);
-
-// The hoisted workspace install gives PrimeVue's types a different Vue peer copy.
-app.use(PrimeVue, {
-  theme: {
-    preset: Aura,
-    options: {
-      darkModeSelector: ".my-app-dark",
-    },
-  },
-});
 
 app.use(createPinia());
 app.use(router);

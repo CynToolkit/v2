@@ -5,11 +5,10 @@
         <div class="grid hero-grid">
           <div class="col-12">
             <div class="hero-content">
-              <h1 class="hero-title fade-in">Pipelab for Construct 3 Users</h1>
+              <h1 class="hero-title fade-in">Pipelab for Construct 3</h1>
               <p class="hero-description fade-in-delay">
-                Streamline your Construct 3 game development with Pipelab's release tools. Configure
-                builds and publishing destinations for your Construct 3 game, then focus on
-                creating.
+                Choose your Construct project and where to send it. Pipelab handles the export,
+                packaging and uploads each time you click Ship.
               </p>
             </div>
           </div>
@@ -40,15 +39,10 @@
 
     <section class="cta">
       <div class="container text-center">
-        <h2 class="fade-in">Ready to enhance your Construct 3 workflow?</h2>
-        <Button
-          label="Download now"
-          class="p-button-lg mt-3 fade-in-delay primary-btn"
-          icon="pi pi-arrow-right"
-          iconPos="right"
-          as="router-link"
-          :to="{ name: 'Download' }"
-        ></Button>
+        <h2 class="fade-in">Ship your next Construct 3 build</h2>
+        <RouterLink class="mt-3 fade-in-delay primary-btn" to="/download"
+          >Download Pipelab <i class="pi pi-arrow-right"
+        /></RouterLink>
       </div>
     </section>
   </div>
@@ -56,7 +50,7 @@
 
 <script lang="ts" setup>
 import { ref } from "vue";
-import Button from "primevue/button";
+
 import "primeflex/primeflex.css";
 import "primeicons/primeicons.css";
 
@@ -108,6 +102,11 @@ const benefits = ref<Benefit[]>([
 
 <style lang="scss" scoped>
 .primary-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 22px;
+  border-radius: 8px;
   text-decoration: none;
 }
 
