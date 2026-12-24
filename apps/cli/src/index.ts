@@ -24,7 +24,7 @@ import { websocketPort } from "@pipelab/constants";
 import { isSupabaseAvailable } from "@pipelab/shared";
 import { config } from "dotenv";
 import { PostHog } from "posthog-node";
-import { buildCommandTelemetry } from "./telemetry";
+import { askTelemetryConsent, buildCommandTelemetry, shouldAskTelemetryConsent } from "./telemetry";
 import { registerRunCommands } from "./commands/runs";
 import {
   approvePairCommand,
@@ -78,16 +78,16 @@ program
   .addHelpText(
     "after",
     `
-Anonymous usage reports (the command name only) are off unless you opt in with
-PIPELAB_TELEMETRY=1 or in Desktop's settings. DO_NOT_TRACK=1 or PIPELAB_TELEMETRY=0
-always turns them off. https://docs.pipelab.app/guide/privacy`,
+Anonymous usage reports (the command name only) are off unless you say yes when first
+asked, in Desktop's settings, or with PIPELAB_TELEMETRY=1. DO_NOT_TRACK=1 or
+PIPELAB_TELEMETRY=0 always turns them off. https://docs.pipelab.app/guide/privacy`,
   )
   .exitOverride();
 const args = process.argv.slice(2);
 const flags = args.includes("--") ? args.slice(0, args.indexOf("--")) : args;
 const machine = flags.includes("--json") || (flags.includes("watch") && flags.includes("--events"));
 if (machine) program.configureOutput({ writeErr: () => undefined });
-program.hook("preAction", (_root, command) => {
+program.hook("preAction", async (_root, command) => {
   const { json, events, prompt } = command.optsWithGlobals();
   if (json || events || command.name() === "schema") {
     protectMachineStdout();
@@ -100,6 +100,19 @@ program.hook("preAction", (_root, command) => {
     throw new CliError("INTERACTION_REQUIRED", "This command requires an interactive terminal.");
   if (json && command.name() === "serve")
     throw new CliError("INVALID_ARGUMENTS", "Use the server's readiness protocol with serve.");
+
+  // First launch: ask before anything can be sent. Builds without a key never ask.
+  if (!posthog) return;
+  const userDataPath = getDefaultUserDataPath();
+  const interactive =
+    !json &&
+    !events &&
+    prompt !== false &&
+    command.name() !== "schema" &&
+    !!process.stdin.isTTY &&
+    !!process.stdout.isTTY;
+  if (!shouldAskTelemetryConsent({ userDataPath, env: process.env, interactive })) return;
+  if (!(await askTelemetryConsent(userDataPath))) process.exit(130);
 });
 
 program
@@ -231,7 +244,7 @@ workflows
   .addOption(workflowUserDataOption())
   .action((id, _options, command) => deleteWorkflowCommand(id, command.optsWithGlobals()));
 
-// Opt-in: only after the user granted it in Desktop's settings or set PIPELAB_TELEMETRY=1.
+// Opt-in: only after the user said yes (first-launch prompt or Desktop) or set PIPELAB_TELEMETRY=1.
 // `DO_NOT_TRACK=1` always wins. Checked per command so a later opt-out applies at once.
 program.hook("postAction", (_thisCommand, actionCommand) => {
   if (posthog && isTelemetryEnabledFor(getDefaultUserDataPath())) {

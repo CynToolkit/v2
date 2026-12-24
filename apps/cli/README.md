@@ -11,12 +11,12 @@ Documentation: <https://docs.pipelab.app>
 
 ## Telemetry
 
-Usage reports are **off by default**. The CLI sends one only if you opt in:
+Usage reports are **off by default**. The first time you run a command in a terminal, the CLI asks
+whether to allow them (the default is no) and nothing is sent before you answer. It does not ask in
+CI, with `--json` or `--no-prompt`, or without a terminal, and reporting then stays off.
 
-- set `PIPELAB_TELEMETRY=1`, or
-- allow reports in Pipelab Desktop on the same machine (**Settings → General → Usage and crash
-  reports**).
-
+The answer is shared with Pipelab Desktop on the same machine: change it there in **Settings →
+General → Usage and crash reports**. `PIPELAB_TELEMETRY=1` opts in without being asked.
 `DO_NOT_TRACK=1` or `PIPELAB_TELEMETRY=0` always turns reporting off, whatever else is set.
 
 A report holds the name of the command that ran (`run`, for example), never its arguments or option

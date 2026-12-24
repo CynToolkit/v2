@@ -40,9 +40,11 @@ for upload, quota, retention, and sharing behavior.
 
 ## Usage reports
 
-Command usage reports are off unless you opt in, with `PIPELAB_TELEMETRY=1` or in Pipelab
-Desktop's settings on the same machine. `DO_NOT_TRACK=1` or `PIPELAB_TELEMETRY=0` always turns them
-off. A report holds the command name only. See [Privacy and usage reports](/guide/privacy).
+Command usage reports are off unless you opt in. The first time you run a command in a terminal,
+the CLI asks (the default is no); it does not ask in CI, with `--json` or `--no-prompt`, or without
+a terminal. The answer is shared with Pipelab Desktop on the same machine, where you can change it.
+`PIPELAB_TELEMETRY=1` opts in without being asked, and `DO_NOT_TRACK=1` or `PIPELAB_TELEMETRY=0`
+always turns reports off. A report holds the command name only. See [Privacy and usage reports](/guide/privacy).
 
 Use `pipelab --help` for the command list and `pipelab <command> --help` for a command's options. See the [CLI reference](/cli/reference) for command behavior and Release workflow execution.
 
