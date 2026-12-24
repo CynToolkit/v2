@@ -15,10 +15,14 @@ export const getTelemetryApiKey = (): string | undefined => {
   return key && key !== "${POSTHOG_API_KEY}" ? key : undefined;
 };
 
-/** Only packaged builds report; dev, tests and hosted browser builds never do. */
+/**
+ * Only packaged builds report; dev, tests and hosted browser builds never do. An environment
+ * opt-out also hides the consent question.
+ */
 export const isTelemetryAvailable = (): boolean =>
   typeof window !== "undefined" &&
   window.isPackaged === true &&
+  window.telemetryDisabled !== true &&
   process.env.TEST !== "true" &&
   getTelemetryApiKey() !== undefined;
 

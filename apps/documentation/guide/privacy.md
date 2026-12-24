@@ -1,8 +1,10 @@
 # Privacy and usage reports
 
 Pipelab can send anonymous usage and crash reports to help us fix problems. They are **off until you
-say yes**: the first time you open the desktop app it asks, and **Settings → General → Usage and
-crash reports** changes your answer at any time. Turning it off takes effect immediately.
+say yes**: the desktop app asks the first time you open it, and the command line asks the first time
+you run a command in a terminal. One answer covers both on the same machine. **Settings → General →
+Usage and crash reports** in the desktop app changes it at any time, and turning it off takes effect
+immediately.
 
 ## What is sent when you allow it
 
@@ -30,8 +32,9 @@ Reporting is off unless you opt in, and these always win over the setting:
 - `DO_NOT_TRACK=1` turns every report off.
 - `PIPELAB_TELEMETRY=0` turns every report off.
 
-The command line only reports when you have allowed it in Desktop's settings on the same machine,
-or when `PIPELAB_TELEMETRY=1` is set (for example in CI).
+The command line only reports when you have said yes, at its first-launch question or in Desktop,
+or when `PIPELAB_TELEMETRY=1` is set (for example in CI). It does not ask in CI, with `--json` or
+`--no-prompt`, or without a terminal.
 
 Desktop and server crash reports read your choice each time, so changing it applies at once. A
 build that has no PostHog key (a local build) never sends anything.

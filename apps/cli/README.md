@@ -2,6 +2,29 @@
 
 The standalone engine of Pipelab. It provides workflow execution and serves as the backend for the desktop app.
 
+```sh
+npm install --global @pipelab/cli
+pipelab --help
+```
+
+Documentation: <https://docs.pipelab.app>
+
+## Telemetry
+
+Usage reports are **off by default**. The first time you run a command in a terminal, the CLI asks
+whether to allow them (the default is no) and nothing is sent before you answer. It does not ask in
+CI, with `--json` or `--no-prompt`, or without a terminal, and reporting then stays off.
+
+The answer is shared with Pipelab Desktop on the same machine: change it there in **Settings →
+General → Usage and crash reports**. `PIPELAB_TELEMETRY=1` opts in without being asked.
+`DO_NOT_TRACK=1` or `PIPELAB_TELEMETRY=0` always turns reporting off, whatever else is set.
+
+A report holds the name of the command that ran (`run`, for example), never its arguments or option
+values. It goes to PostHog's European Union region. See
+[Privacy and usage reports](https://docs.pipelab.app/guide/privacy).
+
+Versions `2.0.0-beta.48` and earlier sent reports without asking, so upgrade to a newer version.
+
 ## ⚙️ Core Roles
 
 1.  **WebSocket Server**: When started with `serve`, it acts as a backend for the `@pipelab/ui`, handling workflow execution, real-time logging, and state synchronization.

@@ -8,6 +8,7 @@ declare global {
     pipelab: PipelabBridge;
     version: string;
     isPackaged: boolean;
+    telemetryDisabled: boolean;
   }
 }
 
@@ -50,6 +51,7 @@ const pipelab: PipelabBridge = {
     ipcRenderer.invoke("workflow:environment:read", workflowId),
 };
 const isPackaged = process.env.NODE_ENV !== "development";
+const telemetryDisabled = process.argv.includes("--telemetry-disabled");
 
 if (process.contextIsolated) {
   try {
@@ -57,6 +59,7 @@ if (process.contextIsolated) {
     contextBridge.exposeInMainWorld("pipelab", pipelab);
     contextBridge.exposeInMainWorld("version", version);
     contextBridge.exposeInMainWorld("isPackaged", isPackaged);
+    contextBridge.exposeInMainWorld("telemetryDisabled", telemetryDisabled);
   } catch (error) {
     console.error(error);
   }
@@ -65,4 +68,5 @@ if (process.contextIsolated) {
   window.pipelab = pipelab;
   window.version = version;
   window.isPackaged = isPackaged;
+  window.telemetryDisabled = telemetryDisabled;
 }

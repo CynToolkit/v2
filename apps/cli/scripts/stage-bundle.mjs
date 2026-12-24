@@ -23,6 +23,9 @@ for (const entry of await readdir(assetsRoot, { withFileTypes: true })) {
   });
 }
 
+// npm shows this on the package page; without it the telemetry opt-out is undocumented there.
+await cp(resolve(cliRoot, "README.md"), resolve(cliDist, "README.md"));
+
 await writeFile(
   resolve(cliDist, "package.json"),
   `${JSON.stringify(
