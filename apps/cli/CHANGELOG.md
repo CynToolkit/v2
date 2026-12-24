@@ -1,5 +1,14 @@
 # @pipelab/cli
 
+## 2.0.0-beta.51
+
+### Patch Changes
+
+- Updated dependencies [[`3716a32`](https://github.com/CynToolkit/v2/commit/3716a323a655bf402b6e7bd778c7e8a78539fbb1)]:
+  - @pipelab/core-node@1.0.0-beta.47
+  - @pipelab/shared@1.0.0-beta.38
+  - @pipelab/providers@1.0.0-beta.6
+
 ## 2.0.0-beta.50
 
 ### Minor Changes
