@@ -75,6 +75,13 @@ program
     styleCommandText: (value) => ink(value, "cyan"),
     styleOptionText: (value) => ink(value, "cyan"),
   })
+  .addHelpText(
+    "after",
+    `
+Anonymous usage reports (the command name only) are off unless you opt in with
+PIPELAB_TELEMETRY=1 or in Desktop's settings. DO_NOT_TRACK=1 or PIPELAB_TELEMETRY=0
+always turns them off. https://docs.pipelab.app/guide/privacy`,
+  )
   .exitOverride();
 const args = process.argv.slice(2);
 const flags = args.includes("--") ? args.slice(0, args.indexOf("--")) : args;

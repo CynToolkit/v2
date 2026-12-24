@@ -93,6 +93,20 @@ describe("PostHog consent", () => {
     );
   });
 
+  it("never starts when the environment opts out, even if granted", async () => {
+    vi.stubGlobal("window", {
+      isPackaged: true,
+      telemetryDisabled: true,
+      location: { pathname: "/" },
+    });
+    const { applyTelemetryChoice, isTelemetryAvailable } = await load();
+
+    applyTelemetryChoice("granted");
+
+    expect(isTelemetryAvailable()).toBe(false);
+    expect(posthog.init).not.toHaveBeenCalled();
+  });
+
   it("does nothing without a key or outside a packaged build", async () => {
     vi.stubEnv("POSTHOG_API_KEY", "");
     const withoutKey = await load();

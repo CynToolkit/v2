@@ -18,7 +18,7 @@ import { registerIpcHandlers } from "./main/ipc-handlers";
 import { isExternalHttpUrl, isTrustedRendererUrl } from "./main/trusted-origin";
 import { installUpdateAfterServerStops } from "./main/update-shutdown";
 import { createUpdater, resolveAvailableUpdate } from "./main/updater";
-import type { UpdateChannel, UpdateState } from "@pipelab/shared";
+import { isTelemetryDisabledByEnv, type UpdateChannel, type UpdateState } from "@pipelab/shared";
 import {
   buildCoreReleaseRegistry,
   fetchLatestDesktopRelease,
@@ -252,7 +252,11 @@ function createWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
       devTools: is.dev,
-      additionalArguments: [`--app-version=${app.getVersion()}`],
+      additionalArguments: [
+        `--app-version=${app.getVersion()}`,
+        // The editor cannot read the environment, so Desktop passes the opt-out on.
+        ...(isTelemetryDisabledByEnv(process.env) ? ["--telemetry-disabled"] : []),
+      ],
     },
   });
 

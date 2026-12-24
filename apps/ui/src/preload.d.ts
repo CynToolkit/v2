@@ -6,6 +6,8 @@ declare global {
     electron: ElectronAPI;
     version?: string;
     isPackaged?: boolean;
+    /** Set by Desktop when `DO_NOT_TRACK` or `PIPELAB_TELEMETRY=0` is in its environment. */
+    telemetryDisabled?: boolean;
     isTest?: boolean;
     isCI?: boolean;
     pipelab?: PipelabBridge;
